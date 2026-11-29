@@ -77,7 +77,7 @@ fn agents_read_access_token(user_id: &str) -> String {
     }))
 }
 
-async fn usage_response(uri: &str) -> (StatusCode, String) {
+async fn backend_read_response(uri: &str) -> (StatusCode, String) {
     let app = test_app();
     let response = app
         .oneshot(
@@ -108,7 +108,7 @@ fn backend_usage_routes_are_served_with_agents_read_permission() {
             "/backend/v3/api/ai/usage/summary",
             "/backend/v3/api/ai/usage/records",
         ] {
-            let (status, body) = usage_response(uri).await;
+            let (status, body) = backend_read_response(uri).await;
             assert_eq!(status, StatusCode::OK, "{uri}: {body}");
             assert!(
                 body.contains("\"data\""),
@@ -120,22 +120,57 @@ fn backend_usage_routes_are_served_with_agents_read_permission() {
         // produces grouped totals (an empty repository answers with an empty
         // array rather than inventing attribution).
         let (status, body) =
-            usage_response("/backend/v3/api/ai/usage/summary?group_by=application").await;
+            backend_read_response("/backend/v3/api/ai/usage/summary?group_by=application").await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert!(body.contains("\"groups\":[]"), "{body}");
 
         // A department filter is rejected: no durable department attribution
         // exists, and returning a tenant total would fabricate one.
         let (status, body) =
-            usage_response("/backend/v3/api/ai/usage/summary?department_id=dept.engineering").await;
+            backend_read_response("/backend/v3/api/ai/usage/summary?department_id=dept.engineering").await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert!(body.contains("department"), "{body}");
 
         // An unknown grouping dimension is a validation error.
         let (status, body) =
-            usage_response("/backend/v3/api/ai/usage/summary?group_by=tenant").await;
+            backend_read_response("/backend/v3/api/ai/usage/summary?group_by=tenant").await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert!(body.contains("group_by"), "{body}");
+    });
+}
+
+#[test]
+fn backend_expert_catalog_routes_are_served_to_administration_reads() {
+    let _guard = env_test_lock();
+    std::env::set_var("SDKWORK_ENV", "dev");
+    std::env::set_var("SDKWORK_IAM_ALLOW_DEV_AUTH_FALLBACK", "true");
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        // The in-memory state carries an empty catalog, so list endpoints answer
+        // an empty page. What this proves is that the routes exist on the
+        // backend surface and are authorized by the agent read permission the
+        // route manifest declares (a missing permission would be a 403 here).
+        for uri in [
+            "/backend/v3/api/ai/expert_divisions",
+            "/backend/v3/api/ai/experts",
+            "/backend/v3/api/ai/expert_teams",
+            "/backend/v3/api/ai/expert_personas",
+            "/backend/v3/api/ai/expert_collections",
+        ] {
+            let (status, body) = backend_read_response(uri).await;
+            assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+            assert!(body.contains("\"data\""), "{uri}: {body}");
+            assert!(body.contains("\"items\""), "{uri}: {body}");
+        }
+
+        // Detail reads reach the handler and report the catalog miss honestly.
+        for uri in [
+            "/backend/v3/api/ai/experts/not-a-real-expert",
+            "/backend/v3/api/ai/expert_teams/team-not-a-real-team",
+        ] {
+            let (status, body) = backend_read_response(uri).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{uri}: {body}");
+            assert!(body.contains("40401"), "{uri}: {body}");
+        }
     });
 }
 

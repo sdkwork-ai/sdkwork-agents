@@ -1571,6 +1571,48 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         tag: "ai",
         operation_id: "agents.usage.records.list",
     },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/expert_divisions",
+        tag: "ai",
+        operation_id: "agents.experts.divisions.list",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/experts",
+        tag: "ai",
+        operation_id: "agents.experts.list",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/experts/{slug}",
+        tag: "ai",
+        operation_id: "agents.experts.retrieve",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/expert_teams",
+        tag: "ai",
+        operation_id: "agents.expertTeams.list",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/expert_teams/{teamId}",
+        tag: "ai",
+        operation_id: "agents.expertTeams.retrieve",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/expert_personas",
+        tag: "ai",
+        operation_id: "agents.expertPersonas.list",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/expert_collections",
+        tag: "ai",
+        operation_id: "agents.expertCollections.list",
+    },
 ];
 
 #[cfg(test)]
@@ -1758,6 +1800,71 @@ mod tests {
                     operation_id,
                 );
             }
+        }
+    }
+
+    #[test]
+    fn backend_expert_catalog_operations_are_registered_with_agents_read_permission() {
+        let backend_openapi = include_str!("../specs/openapi/agents-backend-api.openapi.yaml");
+        let app_openapi = include_str!("../specs/openapi/agents-app-api.openapi.yaml");
+        // The read-only catalog mounts one handler pair: the backend-admin
+        // operation and the app operation stay equivalent. The app surface keeps
+        // its `ai.experts.read` classification (tier 0-2, not manifest gated),
+        // while backend-admin reads are gated by the module's registered agent
+        // read permission.
+        for (path, app_path, operation_id, app_operation_id) in [
+            (
+                "/backend/v3/api/ai/expert_divisions",
+                "/app/v3/api/ai/expert_divisions",
+                "agents.experts.divisions.list",
+                "experts.divisions.list",
+            ),
+            (
+                "/backend/v3/api/ai/experts",
+                "/app/v3/api/ai/experts",
+                "agents.experts.list",
+                "experts.list",
+            ),
+            (
+                "/backend/v3/api/ai/experts/{slug}",
+                "/app/v3/api/ai/experts/{slug}",
+                "agents.experts.retrieve",
+                "experts.retrieve",
+            ),
+            (
+                "/backend/v3/api/ai/expert_teams",
+                "/app/v3/api/ai/expert_teams",
+                "agents.expertTeams.list",
+                "expertTeams.list",
+            ),
+            (
+                "/backend/v3/api/ai/expert_teams/{teamId}",
+                "/app/v3/api/ai/expert_teams/{teamId}",
+                "agents.expertTeams.retrieve",
+                "expertTeams.retrieve",
+            ),
+            (
+                "/backend/v3/api/ai/expert_personas",
+                "/app/v3/api/ai/expert_personas",
+                "agents.expertPersonas.list",
+                "expertPersonas.list",
+            ),
+            (
+                "/backend/v3/api/ai/expert_collections",
+                "/app/v3/api/ai/expert_collections",
+                "agents.expertCollections.list",
+                "expertCollections.list",
+            ),
+        ] {
+            assert_operation(AGENT_BACKEND_API_OPERATIONS, "GET", path, operation_id);
+            assert_openapi_permission(
+                backend_openapi,
+                "get",
+                path,
+                crate::infrastructure::IAM_PERMISSION_AGENTS_READ,
+            );
+            assert_operation(AGENT_APP_API_OPERATIONS, "GET", app_path, app_operation_id);
+            assert_openapi_permission(app_openapi, "get", app_path, "ai.experts.read");
         }
     }
 
@@ -2018,7 +2125,7 @@ mod tests {
 
         assert_eq!(AGENT_OPEN_API_OPERATIONS.len(), 56);
         assert_eq!(AGENT_APP_API_OPERATIONS.len(), 134);
-        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 69);
+        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 76);
 
         assert_eq!(
             AGENT_OPEN_API_OPERATIONS.len(),

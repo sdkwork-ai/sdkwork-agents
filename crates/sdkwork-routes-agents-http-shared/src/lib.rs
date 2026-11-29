@@ -72,4 +72,43 @@ mod route_manifest_contracts {
             .match_route("GET", "/app/v3/api/ai/expert_collections")
             .is_some());
     }
+
+    #[test]
+    fn backend_route_manifest_mirrors_the_expert_catalog_read_surface() {
+        // The backend-admin catalog mounts the same handlers as the app surface,
+        // so the generated backend manifest must carry the mirrored routes.
+        let manifest = backend_route_manifest();
+        for (path, operation_id) in [
+            (
+                "/backend/v3/api/ai/expert_divisions",
+                "agents.experts.divisions.list",
+            ),
+            ("/backend/v3/api/ai/experts", "agents.experts.list"),
+            (
+                "/backend/v3/api/ai/experts/{slug}",
+                "agents.experts.retrieve",
+            ),
+            (
+                "/backend/v3/api/ai/expert_teams",
+                "agents.expertTeams.list",
+            ),
+            (
+                "/backend/v3/api/ai/expert_teams/{teamId}",
+                "agents.expertTeams.retrieve",
+            ),
+            (
+                "/backend/v3/api/ai/expert_personas",
+                "agents.expertPersonas.list",
+            ),
+            (
+                "/backend/v3/api/ai/expert_collections",
+                "agents.expertCollections.list",
+            ),
+        ] {
+            let matched = manifest
+                .match_route("GET", path)
+                .unwrap_or_else(|| panic!("backend manifest must carry {path}"));
+            assert_eq!(matched.operation_id, operation_id);
+        }
+    }
 }

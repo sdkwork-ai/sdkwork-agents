@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "d72e70183666ec16d72941ee3e66272a78ea58c75e5dba2ed3f04fa9e868c717"
+      "sha256": "a83cd67801ec440920247dbb44566675a21285810069bd87d178a540fc86fed0"
     },
     {
       "path": "src/api/base.ts",
@@ -535,12 +535,72 @@
       "sha256": "52185c50133afee5115089622a6bc60341be4ddb8c96bff4c8e7f9469d3351ac"
     },
     {
+      "path": "src/types/expert-collection-list-response.ts",
+      "sha256": "b31606f33f5c7c0f6bfc3b0ba9396100874da9093d7deae44f7d5c4dbc68f48f"
+    },
+    {
+      "path": "src/types/expert-collection-member.ts",
+      "sha256": "f469907bc293a6be5436ed209c655affc86feec50c95ae4efedd30c4d2e02af9"
+    },
+    {
+      "path": "src/types/expert-collection-record.ts",
+      "sha256": "7d2fad41a1bebef8295948522f033723e29357ed1115a0f1ae67d7ecc04e11f6"
+    },
+    {
+      "path": "src/types/expert-detail-record.ts",
+      "sha256": "26d1545c478123feed9f9cd212e513887b41eee6c160de37330b0cddc741d517"
+    },
+    {
+      "path": "src/types/expert-detail-response.ts",
+      "sha256": "53a6521dbd27856c000ae52bf531c7314dbce11b209cc8205152c64b7cce48f0"
+    },
+    {
+      "path": "src/types/expert-division-list-response.ts",
+      "sha256": "3a2679dfa1ea9cd1c29c5bab2c30d9b711ed22b124b4964a6c54262fb1189628"
+    },
+    {
+      "path": "src/types/expert-division-record.ts",
+      "sha256": "bb00b05ac31cc2af320a6ebe955661c9f0a6eb31cab2256860561b2355a6a856"
+    },
+    {
+      "path": "src/types/expert-list-response.ts",
+      "sha256": "ddfe20fc00d56daf78a3eb54cf9be6d4d01d5fcf1fb240b9302856d0dce88bb2"
+    },
+    {
+      "path": "src/types/expert-persona-list-response.ts",
+      "sha256": "4a874d93b1643ac6ff10175bfa8f0fd02eb6de7c380d83cf3f2021107a4c7424"
+    },
+    {
+      "path": "src/types/expert-persona-record.ts",
+      "sha256": "1aff2589a1a2da2048b254f9d333119973a8dd6e783b4fdfede7f13d2d216eca"
+    },
+    {
+      "path": "src/types/expert-record.ts",
+      "sha256": "46f0a0128084ee1d4cd558a227976a8fa800e09ff4cd32400f30ba1995be9ee2"
+    },
+    {
+      "path": "src/types/expert-team-list-response.ts",
+      "sha256": "77649bedcf0a9e4b24ba082aecd1b0781c51ea11198ac6dfadd1f8acbf60cd71"
+    },
+    {
+      "path": "src/types/expert-team-member.ts",
+      "sha256": "c3e507a2dce5ac8445be5aaa2ccd52234aebce0323757d6ef3b95b763a310e85"
+    },
+    {
+      "path": "src/types/expert-team-record.ts",
+      "sha256": "d89a0429254048b4af0299c549b87f45a3ffe242eed71019ae8d661a616cb8f8"
+    },
+    {
+      "path": "src/types/expert-team-response.ts",
+      "sha256": "15d2790de8b434c2a34aa44fd162bc10df02e73150099790ca31d0c76b230805"
+    },
+    {
       "path": "src/types/field-error.ts",
       "sha256": "42a6fa8075158788edab6b0526980efa4dea09519ea1ce1fee054c0052a497a1"
     },
     {
       "path": "src/types/index.ts",
-      "sha256": "8ae65374cf1008d4fdc21be9e200d2032fda8b81bd78ec49b23a29d2627021fc"
+      "sha256": "0d820d788ea7178b6f66c07e83d889713beaa48af0c4196405d024d16a37f40b"
     },
     {
       "path": "src/types/int64-string.ts",

@@ -1,11 +1,16 @@
-//! App-facing expert catalog read surface
-//! (`/app/v3/api/ai/expert_divisions`, `/experts`, `/expert_teams`,
-//! `/expert_collections`).
+//! Expert catalog read surface (`/app/v3/api/ai/expert_divisions`, `/experts`,
+//! `/expert_teams`, `/expert_collections`) and its backend-admin mirror.
 //!
 //! The catalog is read-only: it is authored in `sdkwork-specs` and seeded into
 //! the managed-agent tables, so this module never writes. List endpoints follow
 //! the standard offset pagination contract; detail endpoints add the localized
 //! persona (expert) or the localized team shape.
+//!
+//! The backend-admin surface (`/backend/v3/api/ai/...`) mounts the very same
+//! handlers through [`backend_routes`]: an administration read of seeded data is
+//! the same query as the app read, so it must not grow a second implementation.
+//! The surfaces differ only in their route prefix and in the IAM permission the
+//! route manifest enforces (`ai.agents.read` on backend-admin).
 
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, Query, State};
@@ -37,19 +42,46 @@ pub(crate) fn routes() -> Router<AgentHttpState> {
     Router::new()
         .route(
             "/app/v3/api/ai/expert_divisions",
-            get(app_list_expert_divisions),
+            get(list_expert_divisions),
         )
-        .route("/app/v3/api/ai/experts", get(app_list_experts))
-        .route("/app/v3/api/ai/experts/{slug}", get(app_get_expert))
-        .route("/app/v3/api/ai/expert_teams", get(app_list_expert_teams))
-        .route("/app/v3/api/ai/expert_personas", get(app_list_expert_personas))
+        .route("/app/v3/api/ai/experts", get(list_experts))
+        .route("/app/v3/api/ai/experts/{slug}", get(retrieve_expert))
+        .route("/app/v3/api/ai/expert_teams", get(list_expert_teams))
+        .route("/app/v3/api/ai/expert_personas", get(list_expert_personas))
         .route(
             "/app/v3/api/ai/expert_collections",
-            get(app_list_expert_collections),
+            get(list_expert_collections),
         )
         .route(
             "/app/v3/api/ai/expert_teams/{teamId}",
-            get(app_get_expert_team),
+            get(retrieve_expert_team),
+        )
+}
+
+/// Backend-admin router fragment mirroring the read-only catalog surface.
+///
+/// Every route mounts the exact handler the app surface mounts: the catalog is
+/// seeded read-only data, so the administration view is the same query. The
+/// backend OpenAPI authority declares `x-sdkwork-permission: ai.agents.read`
+/// for these operations, and `sdkwork-web-framework` enforces that declared
+/// permission against the route manifest.
+pub(crate) fn backend_routes() -> Router<AgentHttpState> {
+    Router::new()
+        .route(
+            "/backend/v3/api/ai/expert_divisions",
+            get(list_expert_divisions),
+        )
+        .route("/backend/v3/api/ai/experts", get(list_experts))
+        .route("/backend/v3/api/ai/experts/{slug}", get(retrieve_expert))
+        .route("/backend/v3/api/ai/expert_teams", get(list_expert_teams))
+        .route("/backend/v3/api/ai/expert_personas", get(list_expert_personas))
+        .route(
+            "/backend/v3/api/ai/expert_collections",
+            get(list_expert_collections),
+        )
+        .route(
+            "/backend/v3/api/ai/expert_teams/{teamId}",
+            get(retrieve_expert_team),
         )
 }
 
@@ -306,7 +338,8 @@ fn resolve_persona(
     Ok(None)
 }
 
-async fn app_list_expert_divisions(
+/// Serves both `/app` and `/backend` expert division lists.
+async fn list_expert_divisions(
     State(state): State<AgentHttpState>,
     Extension(context): Extension<AgentRequestContext>,
     Extension(web_ctx): Extension<WebRequestContext>,
@@ -331,7 +364,8 @@ async fn app_list_expert_divisions(
     finish_api_json(&web_ctx, result)
 }
 
-async fn app_list_experts(
+/// Serves both `/app` and `/backend` expert lists.
+async fn list_experts(
     State(state): State<AgentHttpState>,
     Extension(context): Extension<AgentRequestContext>,
     Extension(web_ctx): Extension<WebRequestContext>,
@@ -359,7 +393,8 @@ async fn app_list_experts(
     finish_api_json(&web_ctx, result)
 }
 
-async fn app_get_expert(
+/// Serves both `/app` and `/backend` expert details.
+async fn retrieve_expert(
     State(state): State<AgentHttpState>,
     Extension(context): Extension<AgentRequestContext>,
     Extension(web_ctx): Extension<WebRequestContext>,
@@ -408,7 +443,8 @@ async fn app_get_expert(
     finish_api_json(&web_ctx, result)
 }
 
-async fn app_list_expert_teams(
+/// Serves both `/app` and `/backend` expert team lists.
+async fn list_expert_teams(
     State(state): State<AgentHttpState>,
     Extension(context): Extension<AgentRequestContext>,
     Extension(web_ctx): Extension<WebRequestContext>,
@@ -442,7 +478,8 @@ async fn app_list_expert_teams(
 /// Curated collections (the market's featured shelf). The payload carries both
 /// display locales; the resolved locale selects which language the keyword
 /// filter reads.
-async fn app_list_expert_collections(
+/// Serves both `/app` and `/backend` curated collection lists.
+async fn list_expert_collections(
     State(state): State<AgentHttpState>,
     Extension(context): Extension<AgentRequestContext>,
     Extension(web_ctx): Extension<WebRequestContext>,
@@ -482,7 +519,8 @@ async fn app_list_expert_collections(
     finish_api_json(&web_ctx, result)
 }
 
-async fn app_get_expert_team(
+/// Serves both `/app` and `/backend` expert team details.
+async fn retrieve_expert_team(
     State(state): State<AgentHttpState>,
     Extension(context): Extension<AgentRequestContext>,
     Extension(web_ctx): Extension<WebRequestContext>,
@@ -653,7 +691,8 @@ struct ExpertPersonaResponse {
     content_sha256: String,
 }
 
-async fn app_list_expert_personas(
+/// Serves both `/app` and `/backend` persona sync lists.
+async fn list_expert_personas(
     State(state): State<AgentHttpState>,
     Extension(context): Extension<AgentRequestContext>,
     Extension(web_ctx): Extension<WebRequestContext>,

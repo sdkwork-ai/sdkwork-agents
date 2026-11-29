@@ -3180,6 +3180,341 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/expert_divisions:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: List expert catalog divisions (admin)
+      description: >-
+        The SDKWork expert catalog divisions (the expert taxonomy level) with
+        their expert counts, served to the enterprise administration console.
+
+        The catalog is read-only seed data owned by this module, so this
+        administration read reuses the same repository query as the app-api
+        expert catalog. It requires `ai.agents.read` because it is an agent
+        catalog read, and it is tenant scoped.
+      operationId: agents.experts.divisions.list
+      x-sdkwork-pagination-mode: offset
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: expert_divisions
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/SearchQ'
+      responses:
+        '200':
+          description: Expert division list response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertDivisionListResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/experts:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: List experts (admin)
+      description: >-
+        Expert summaries from the SDKWork expert catalog, filterable by division
+        and keyword, served to the enterprise administration console.
+
+        The catalog is read-only seed data owned by this module, so this
+        administration read reuses the same repository query as the app-api
+        expert catalog. It requires `ai.agents.read` and is tenant scoped.
+      operationId: agents.experts.list
+      x-sdkwork-pagination-mode: offset
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: experts
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/SearchQ'
+      - name: division
+        in: query
+        required: false
+        description: Expert division code (`expert-<division>` or the bare division
+          code).
+        schema:
+          type: string
+          maxLength: 64
+      responses:
+        '200':
+          description: Expert list response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertListResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/experts/{slug}:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Retrieve one expert (admin)
+      description: >-
+        One expert summary plus its persona body for the requested locale, served
+        to the enterprise administration console. The catalog is read-only seed
+        data owned by this module, so this administration read reuses the same
+        repository query as the app-api expert catalog. It requires
+        `ai.agents.read` and is tenant scoped.
+      operationId: agents.experts.retrieve
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: experts
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,127}$'
+      - name: locale
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+          default: zh-CN
+      responses:
+        '200':
+          description: Expert detail response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertDetailResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/expert_teams:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: List expert teams (admin)
+      description: >-
+        Expert teams with their ordered members, localized for the requested
+        locale, served to the enterprise administration console. The catalog is
+        read-only seed data owned by this module, so this administration read
+        reuses the same repository query as the app-api expert catalog. It
+        requires `ai.agents.read` and is tenant scoped.
+      operationId: agents.expertTeams.list
+      x-sdkwork-pagination-mode: offset
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: expert_teams
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/SearchQ'
+      - name: locale
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+          default: zh-CN
+      responses:
+        '200':
+          description: Expert team list response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertTeamListResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/expert_teams/{teamId}:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Retrieve one expert team (admin)
+      description: >-
+        One expert team with its ordered members, localized for the requested
+        locale, served to the enterprise administration console. The catalog is
+        read-only seed data owned by this module, so this administration read
+        reuses the same repository query as the app-api expert catalog. It
+        requires `ai.agents.read` and is tenant scoped.
+      operationId: agents.expertTeams.retrieve
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: expert_teams
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^team-[a-z][a-z0-9-]{0,63}$'
+      - name: locale
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+          default: zh-CN
+      responses:
+        '200':
+          description: Expert team detail response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertTeamResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/expert_personas:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: List expert personas for one locale (admin)
+      description: >-
+        Every expert persona body for the requested locale, served to the
+        enterprise administration console. The catalog is read-only seed data
+        owned by this module, so this administration read reuses the same
+        repository query as the app-api expert catalog. It requires
+        `ai.agents.read` and is tenant scoped.
+      operationId: agents.expertPersonas.list
+      x-sdkwork-pagination-mode: offset
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: expert_personas
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: locale
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+          default: zh-CN
+      responses:
+        '200':
+          description: Expert persona list response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertPersonaListResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/expert_collections:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: List expert collections (admin)
+      description: >-
+        Curated expert collections (the market's featured shelf) with their
+        bilingual name and description, cover key and ordered members, served to
+        the enterprise administration console. The catalog is read-only seed
+        data owned by this module, so this administration read reuses the same
+        repository query as the app-api expert catalog. It requires
+        `ai.agents.read` and is tenant scoped.
+      operationId: agents.expertCollections.list
+      x-sdkwork-pagination-mode: offset
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: expert_collections
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/SearchQ'
+      - name: locale
+        in: query
+        required: false
+        description: Locale used by the keyword filter; the payload carries both
+          display locales.
+        schema:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+          default: zh-CN
+      responses:
+        '200':
+          description: Expert collection list response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertCollectionListResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
 components:
   securitySchemes:
     AuthToken:
@@ -8098,6 +8433,387 @@ components:
           maximum: 40099
           description: Optional field-level validation subcode when ProblemDetail.code
             is 40001 VALIDATION_ERROR.
+    ExpertDivisionRecord:
+      type: object
+      required:
+      - code
+      - name
+      - sortOrder
+      - expertCount
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        sortOrder:
+          type: integer
+        expertCount:
+          type: integer
+    ExpertDivisionListResponse:
+      description: Paginated expert division list response following SdkWorkApiResponse
+        envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkPageData'
+            - type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ExpertDivisionRecord'
+    ExpertRecord:
+      type: object
+      required:
+      - slug
+      - agentId
+      - name
+      - description
+      - emoji
+      - divisionCode
+      - tags
+      - usageCount
+      - badgeCode
+      - sortOrder
+      - publishedAt
+      properties:
+        slug:
+          type: string
+        agentId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        emoji:
+          type: string
+        divisionCode:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        usageCount:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Curated editorial usage figure for the expert market; never
+            telemetry.
+        badgeCode:
+          type: string
+          nullable: true
+        sortOrder:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Catalog order of the expert inside its division.
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+    ExpertListResponse:
+      description: Paginated expert list response following SdkWorkApiResponse
+        envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkPageData'
+            - type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ExpertRecord'
+    ExpertDetailRecord:
+      description: One expert summary plus the persona served for the resolved
+        locale.
+      allOf:
+      - $ref: '#/components/schemas/ExpertRecord'
+      - type: object
+        required:
+        - persona
+        - personaLocale
+        - personaLocales
+        - contentSha256
+        properties:
+          persona:
+            type: string
+          personaLocale:
+            type: string
+            enum:
+            - zh-CN
+            - en-US
+          personaLocales:
+            type: array
+            items:
+              type: string
+              enum:
+              - zh-CN
+              - en-US
+          contentSha256:
+            type: string
+    ExpertDetailResponse:
+      description: Single expert response following SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/ExpertDetailRecord'
+    ExpertTeamMember:
+      type: object
+      required:
+      - expertSlug
+      - expertAgentId
+      - duty
+      - instructions
+      properties:
+        expertSlug:
+          type: string
+        expertAgentId:
+          type: string
+        duty:
+          type: string
+        instructions:
+          type: string
+    ExpertTeamRecord:
+      type: object
+      required:
+      - teamId
+      - name
+      - description
+      - tags
+      - goal
+      - constraints
+      - deliveryRequirements
+      - examples
+      - coordinatorMode
+      - coordinatorTemplateId
+      - coordinatorPrompt
+      - locale
+      - members
+      properties:
+        teamId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        goal:
+          type: string
+        constraints:
+          type: string
+          description: The team's shared constraints. The catalog authors them once,
+            so every locale serves the same text.
+        deliveryRequirements:
+          type: string
+        examples:
+          type: array
+          items:
+            type: string
+        coordinatorMode:
+          type: string
+          enum:
+          - template
+          - custom
+        coordinatorTemplateId:
+          type: string
+          enum:
+          - general
+          - product
+          - technical
+          - content
+          - data
+          - research
+        coordinatorPrompt:
+          type: string
+          description: A custom coordinator's own prompt; empty for a template
+            coordinator, whose text the app resolves from coordinatorTemplateId.
+        locale:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpertTeamMember'
+    ExpertTeamListResponse:
+      description: Paginated expert team list response following SdkWorkApiResponse
+        envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkPageData'
+            - type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ExpertTeamRecord'
+    ExpertTeamResponse:
+      description: Single expert team response following SdkWorkApiResponse
+        envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/ExpertTeamRecord'
+    ExpertPersonaRecord:
+      type: object
+      required:
+      - expertSlug
+      - agentId
+      - locale
+      - persona
+      - contentSha256
+      properties:
+        expertSlug:
+          type: string
+        agentId:
+          type: string
+        locale:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+        persona:
+          type: string
+        contentSha256:
+          type: string
+    ExpertPersonaListResponse:
+      description: Paginated expert persona list response following
+        SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkPageData'
+            - type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ExpertPersonaRecord'
+    ExpertCollectionMember:
+      type: object
+      required:
+      - expertSlug
+      - expertAgentId
+      - label
+      - labelEn
+      properties:
+        expertSlug:
+          type: string
+        expertAgentId:
+          type: string
+        label:
+          type: string
+        labelEn:
+          type: string
+    ExpertCollectionRecord:
+      type: object
+      required:
+      - collectionCode
+      - name
+      - nameEn
+      - description
+      - descriptionEn
+      - coverKey
+      - sortOrder
+      - experts
+      properties:
+        collectionCode:
+          type: string
+        name:
+          type: string
+        nameEn:
+          type: string
+        description:
+          type: string
+        descriptionEn:
+          type: string
+        coverKey:
+          type: string
+          description: Stable key the client maps to its own illustration.
+        sortOrder:
+          type: integer
+          format: int32
+          minimum: 0
+        experts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpertCollectionMember'
+    ExpertCollectionListResponse:
+      description: Paginated expert collection list response following
+        SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkPageData'
+            - type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ExpertCollectionRecord'
     ProblemDetail:
       type: object
       additionalProperties: true

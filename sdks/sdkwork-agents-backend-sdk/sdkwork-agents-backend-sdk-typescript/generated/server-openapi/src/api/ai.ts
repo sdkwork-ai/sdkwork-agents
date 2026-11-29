@@ -1,7 +1,7 @@
 import { backendApiPath } from './paths';
 import type { ApiRequestOptions, HttpClient } from '../http/client';
 
-import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, BackendAgentUsageRecord, BackendAgentUsageSummary, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest } from '../types';
+import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, BackendAgentUsageRecord, BackendAgentUsageSummary, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, ExpertCollectionRecord, ExpertDetailRecord, ExpertDivisionRecord, ExpertPersonaRecord, ExpertRecord, ExpertTeamRecord, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest } from '../types';
 
 
 export interface AiAgentCategoriesListParams {
@@ -78,6 +78,163 @@ export class AiExecutionHostsApi {
 /** Register or update one execution host */
   async update(hostId: string, body: ExecutionHostUpsertRequest, requestOptions?: ApiRequestOptions): Promise<ExecutionHostRecord> {
     return this.client.request<ExecutionHostRecord>(backendApiPath(`/ai/execution_hosts/${serializePathParameter(hostId, { name: 'hostId', style: 'simple', explode: false })}`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'PUT' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
+  }
+}
+
+export interface AiAgentsExpertCollectionsListParams {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  locale?: 'zh-CN' | 'en-US';
+}
+
+export class AiAgentsExpertCollectionsApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** List expert collections (admin) */
+  async list(params?: AiAgentsExpertCollectionsListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: ExpertCollectionRecord[]; }> {
+    const query = buildQueryString([
+      { name: 'page', value: params?.page, style: 'form', explode: true, allowReserved: false },
+      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
+      { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
+      { name: 'locale', value: params?.locale, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<SdkWorkPageData & { items: ExpertCollectionRecord[]; }>(appendQueryString(backendApiPath(`/ai/expert_collections`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
+  }
+}
+
+export interface AiAgentsExpertPersonasListParams {
+  page?: number;
+  pageSize?: number;
+  locale?: 'zh-CN' | 'en-US';
+}
+
+export class AiAgentsExpertPersonasApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** List expert personas for one locale (admin) */
+  async list(params?: AiAgentsExpertPersonasListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: ExpertPersonaRecord[]; }> {
+    const query = buildQueryString([
+      { name: 'page', value: params?.page, style: 'form', explode: true, allowReserved: false },
+      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
+      { name: 'locale', value: params?.locale, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<SdkWorkPageData & { items: ExpertPersonaRecord[]; }>(appendQueryString(backendApiPath(`/ai/expert_personas`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
+  }
+}
+
+export interface AiAgentsExpertTeamsListParams {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  locale?: 'zh-CN' | 'en-US';
+}
+
+export interface AiAgentsExpertTeamsRetrieveParams {
+  locale?: 'zh-CN' | 'en-US';
+}
+
+export class AiAgentsExpertTeamsApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** List expert teams (admin) */
+  async list(params?: AiAgentsExpertTeamsListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: ExpertTeamRecord[]; }> {
+    const query = buildQueryString([
+      { name: 'page', value: params?.page, style: 'form', explode: true, allowReserved: false },
+      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
+      { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
+      { name: 'locale', value: params?.locale, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<SdkWorkPageData & { items: ExpertTeamRecord[]; }>(appendQueryString(backendApiPath(`/ai/expert_teams`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
+  }
+
+/** Retrieve one expert team (admin) */
+  async retrieve(teamId: string, params?: AiAgentsExpertTeamsRetrieveParams, requestOptions?: ApiRequestOptions): Promise<ExpertTeamRecord> {
+    const query = buildQueryString([
+      { name: 'locale', value: params?.locale, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<ExpertTeamRecord>(appendQueryString(backendApiPath(`/ai/expert_teams/${serializePathParameter(teamId, { name: 'teamId', style: 'simple', explode: false })}`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'item' });
+  }
+}
+
+export interface AiAgentsExpertsDivisionsListParams {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+}
+
+export class AiAgentsExpertsDivisionsApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** List expert catalog divisions (admin) */
+  async list(params?: AiAgentsExpertsDivisionsListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: ExpertDivisionRecord[]; }> {
+    const query = buildQueryString([
+      { name: 'page', value: params?.page, style: 'form', explode: true, allowReserved: false },
+      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
+      { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<SdkWorkPageData & { items: ExpertDivisionRecord[]; }>(appendQueryString(backendApiPath(`/ai/expert_divisions`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
+  }
+}
+
+export interface AiAgentsExpertsListParams {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  division?: string;
+}
+
+export interface AiAgentsExpertsRetrieveParams {
+  locale?: 'zh-CN' | 'en-US';
+}
+
+export class AiAgentsExpertsApi {
+  private client: HttpClient;
+  public readonly divisions: AiAgentsExpertsDivisionsApi;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+    this.divisions = new AiAgentsExpertsDivisionsApi(client);
+  }
+
+
+/** List experts (admin) */
+  async list(params?: AiAgentsExpertsListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: ExpertRecord[]; }> {
+    const query = buildQueryString([
+      { name: 'page', value: params?.page, style: 'form', explode: true, allowReserved: false },
+      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
+      { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
+      { name: 'division', value: params?.division, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<SdkWorkPageData & { items: ExpertRecord[]; }>(appendQueryString(backendApiPath(`/ai/experts`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
+  }
+
+/** Retrieve one expert (admin) */
+  async retrieve(slug: string, params?: AiAgentsExpertsRetrieveParams, requestOptions?: ApiRequestOptions): Promise<ExpertDetailRecord> {
+    const query = buildQueryString([
+      { name: 'locale', value: params?.locale, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<ExpertDetailRecord>(appendQueryString(backendApiPath(`/ai/experts/${serializePathParameter(slug, { name: 'slug', style: 'simple', explode: false })}`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'item' });
   }
 }
 
@@ -725,6 +882,10 @@ export class AiAgentsApi {
   public readonly compositionSlots: AiAgentsCompositionSlotsApi;
   public readonly tools: AiAgentsToolsApi;
   public readonly usage: AiAgentsUsageApi;
+  public readonly experts: AiAgentsExpertsApi;
+  public readonly expertTeams: AiAgentsExpertTeamsApi;
+  public readonly expertPersonas: AiAgentsExpertPersonasApi;
+  public readonly expertCollections: AiAgentsExpertCollectionsApi;
 
   constructor(client: HttpClient) {
     this.client = client;
@@ -743,6 +904,10 @@ export class AiAgentsApi {
     this.compositionSlots = new AiAgentsCompositionSlotsApi(client);
     this.tools = new AiAgentsToolsApi(client);
     this.usage = new AiAgentsUsageApi(client);
+    this.experts = new AiAgentsExpertsApi(client);
+    this.expertTeams = new AiAgentsExpertTeamsApi(client);
+    this.expertPersonas = new AiAgentsExpertPersonasApi(client);
+    this.expertCollections = new AiAgentsExpertCollectionsApi(client);
   }
 
 

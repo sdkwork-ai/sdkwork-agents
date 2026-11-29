@@ -4,7 +4,7 @@
 
 - Version: `6.0.0`
 - Status: active
-- Total operations: 259
+- Total operations: 266
 - Domain model: `AgentWorkspace -> AgentProject -> AgentSession -> AgentTurn -> AgentSessionItem -> AgentInteraction`
 
 ## 1. Authorities
@@ -15,7 +15,7 @@ deterministic inventory and must be regenerated after an authority change.
 | Surface | Prefix | Operations | Authentication | Consumer SDK |
 | --- | --- | ---: | --- | --- |
 | App API | `/app/v3/api` | 134 | `Authorization` and `Access-Token` through the global app session | `@sdkwork/agents-app-sdk` and `sdkwork_agents_app_sdk` |
-| Backend API | `/backend/v3/api` | 69 | `Authorization` and `Access-Token` for operator context | `@sdkwork/agents-backend-sdk` |
+| Backend API | `/backend/v3/api` | 76 | `Authorization` and `Access-Token` for operator context | `@sdkwork/agents-backend-sdk` |
 | Open API | `/agent/v3/api` | 56 | `X-API-Key` | `@sdkwork/agents-sdk` |
 
 ## 2. Common Contract
@@ -261,6 +261,13 @@ Authority: [agents-backend-api.openapi.yaml](../../../crates/sdkwork-intelligenc
 | 67 | POST | `/backend/v3/api/ai/agent_categories/{categoryCode}/move` | `agentCategories.move` | Move one managed agent category among its siblings (admin) |
 | 68 | GET | `/backend/v3/api/ai/usage/summary` | `agents.usage.summary.retrieve` | Aggregate AI usage totals with member, department, and application dimensions |
 | 69 | GET | `/backend/v3/api/ai/usage/records` | `agents.usage.records.list` | List turn-level AI usage records with member, department, and application filters |
+| 70 | GET | `/backend/v3/api/ai/expert_divisions` | `agents.experts.divisions.list` | List expert catalog divisions (admin) |
+| 71 | GET | `/backend/v3/api/ai/experts` | `agents.experts.list` | List experts (admin) |
+| 72 | GET | `/backend/v3/api/ai/experts/{slug}` | `agents.experts.retrieve` | Retrieve one expert (admin) |
+| 73 | GET | `/backend/v3/api/ai/expert_teams` | `agents.expertTeams.list` | List expert teams (admin) |
+| 74 | GET | `/backend/v3/api/ai/expert_teams/{teamId}` | `agents.expertTeams.retrieve` | Retrieve one expert team (admin) |
+| 75 | GET | `/backend/v3/api/ai/expert_personas` | `agents.expertPersonas.list` | List expert personas for one locale (admin) |
+| 76 | GET | `/backend/v3/api/ai/expert_collections` | `agents.expertCollections.list` | List expert collections (admin) |
 
 ### 4.3 Open API
 

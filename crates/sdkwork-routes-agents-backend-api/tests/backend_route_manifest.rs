@@ -28,3 +28,40 @@ fn backend_route_manifest_covers_all_openapi_operations() {
         assert_eq!(matched.operation_id, entry.operation_id);
     }
 }
+
+/// The backend-admin expert catalog reads are gated by the module's registered
+/// agent read permission (`ai.agents.read`). The app-api catalog classification
+/// is `ai.experts.read`, which is a consumer tier 0-2 code and is intentionally
+/// not manifest gated; backend-admin reads must use a permission the IAM
+/// catalog actually grants, otherwise every console read fails closed.
+#[test]
+fn backend_expert_catalog_routes_require_agents_read_permission() {
+    let manifest = backend_route_manifest();
+    for (operation_id, path) in [
+        (
+            "agents.experts.divisions.list",
+            "/backend/v3/api/ai/expert_divisions",
+        ),
+        ("agents.experts.list", "/backend/v3/api/ai/experts"),
+        ("agents.experts.retrieve", "/backend/v3/api/ai/experts/{slug}"),
+        ("agents.expertTeams.list", "/backend/v3/api/ai/expert_teams"),
+        (
+            "agents.expertTeams.retrieve",
+            "/backend/v3/api/ai/expert_teams/{teamId}",
+        ),
+        (
+            "agents.expertPersonas.list",
+            "/backend/v3/api/ai/expert_personas",
+        ),
+        (
+            "agents.expertCollections.list",
+            "/backend/v3/api/ai/expert_collections",
+        ),
+    ] {
+        let matched = manifest
+            .match_route("GET", path)
+            .unwrap_or_else(|| panic!("missing backend expert catalog route {path}"));
+        assert_eq!(matched.operation_id, operation_id);
+        assert_eq!(matched.required_permission, Some("ai.agents.read"));
+    }
+}

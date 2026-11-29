@@ -3676,6 +3676,7 @@ pub fn build_backend_routes() -> Router<AgentHttpState> {
             get(backend_get_execution_host).put(backend_update_execution_host),
         )
         .merge(agent_categories::routes())
+        .merge(expert_catalog::backend_routes())
         .layer(axum::middleware::from_fn(
             middleware::reject_client_scope_selectors,
         ))
@@ -18912,8 +18913,8 @@ mod expert_catalog_http_tests {
     use super::testing::test_web_context;
     use super::{build_combined_routes, AgentHttpState};
     use crate::expert_catalog::{
-        ExpertCollectionItemRow, ExpertCollectionRow, ExpertDivisionRecord, ExpertRecord,
-        ExpertTeamMemberRow, ExpertTeamRow, InMemoryExpertCatalogStore,
+        ExpertCollectionItemRow, ExpertCollectionRow, ExpertDivisionRecord, ExpertPersonaRecord,
+        ExpertRecord, ExpertTeamMemberRow, ExpertTeamRow, InMemoryExpertCatalogStore,
     };
     use crate::infrastructure::{
         IamGatedPolicyProvider, InMemoryAgentAuditSink, InMemoryAgentRepository,
@@ -18921,6 +18922,13 @@ mod expert_catalog_http_tests {
 
     fn store() -> InMemoryExpertCatalogStore {
         InMemoryExpertCatalogStore::new()
+            .with_personas(vec![ExpertPersonaRecord {
+                expert_agent_id: "agent.expert.design-ui".to_owned(),
+                expert_slug: "design-ui".to_owned(),
+                locale: "zh-CN".to_owned(),
+                persona_text: "# 界面设计师".to_owned(),
+                content_sha256: "0".repeat(64),
+            }])
             .with_divisions(vec![
                 ExpertDivisionRecord {
                     code: "expert-design".to_owned(),
@@ -19156,5 +19164,52 @@ mod expert_catalog_http_tests {
 
         let (status, _) = get_json(&router(), "/app/v3/api/ai/experts/not-a-real-expert").await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    /// The backend-admin surface mounts the same handlers, so every catalog read
+    /// must answer with the app payload byte for byte. This proves the
+    /// administration console consumes the real catalog instead of a second
+    /// implementation that could drift from the market page.
+    #[tokio::test]
+    async fn serves_the_same_expert_catalog_on_the_backend_admin_surface() {
+        for (app_uri, backend_uri) in [
+            (
+                "/app/v3/api/ai/expert_divisions?page=1&page_size=10",
+                "/backend/v3/api/ai/expert_divisions?page=1&page_size=10",
+            ),
+            (
+                "/app/v3/api/ai/experts?page=1&page_size=10",
+                "/backend/v3/api/ai/experts?page=1&page_size=10",
+            ),
+            (
+                "/app/v3/api/ai/experts/design-ui",
+                "/backend/v3/api/ai/experts/design-ui",
+            ),
+            (
+                "/app/v3/api/ai/expert_teams?page=1&page_size=10",
+                "/backend/v3/api/ai/expert_teams?page=1&page_size=10",
+            ),
+            (
+                "/app/v3/api/ai/expert_teams/team-product",
+                "/backend/v3/api/ai/expert_teams/team-product",
+            ),
+            (
+                "/app/v3/api/ai/expert_personas?page=1&page_size=10&locale=zh-CN",
+                "/backend/v3/api/ai/expert_personas?page=1&page_size=10&locale=zh-CN",
+            ),
+            (
+                "/app/v3/api/ai/expert_collections?page=1&page_size=10",
+                "/backend/v3/api/ai/expert_collections?page=1&page_size=10",
+            ),
+        ] {
+            let (app_status, app_body) = get_json(&router(), app_uri).await;
+            let (backend_status, backend_body) = get_json(&router(), backend_uri).await;
+            assert_eq!(app_status, StatusCode::OK, "{app_uri}: {app_body}");
+            assert_eq!(backend_status, StatusCode::OK, "{backend_uri}: {backend_body}");
+            assert_eq!(
+                backend_body, app_body,
+                "{backend_uri} must reuse the app expert catalog query"
+            );
+        }
     }
 }
