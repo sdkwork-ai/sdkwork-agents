@@ -19164,6 +19164,18 @@ mod expert_catalog_http_tests {
 
         let (status, _) = get_json(&router(), "/app/v3/api/ai/experts/not-a-real-expert").await;
         assert_eq!(status, StatusCode::NOT_FOUND);
+
+        // The documented `expert-<division>` spelling filters the same expert rows
+        // the bare code does, so a consumer can pass a division record's own code.
+        let (status, body) = get_json(
+            &router(),
+            "/app/v3/api/ai/experts?page=1&page_size=10&division=expert-engineering",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["data"]["items"].as_array().expect("prefixed division items");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["slug"], "engineering-api");
     }
 
     /// The backend-admin surface mounts the same handlers, so every catalog read

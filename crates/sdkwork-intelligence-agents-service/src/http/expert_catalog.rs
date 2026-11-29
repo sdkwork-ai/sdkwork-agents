@@ -263,6 +263,23 @@ fn normalize_keyword(value: Option<&str>) -> Option<String> {
         .map(|value| value.to_lowercase())
 }
 
+/// Normalizes the documented expert-division filter (API_SPEC-visible
+/// description: "`expert-<division>` or the bare division code") to the bare
+/// stored division code. Expert rows store the bare code while catalog division
+/// rows store the `expert-` prefixed code, so a consumer that passes the
+/// division record's own `code` must still match the expert rows it counted.
+fn normalize_division_filter(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            value
+                .strip_prefix("expert-")
+                .unwrap_or(value)
+                .to_ascii_lowercase()
+        })
+}
+
 fn expert_matches(expert: &ExpertRecord, division: Option<&str>, keyword: Option<&str>) -> bool {
     if let Some(division) = division {
         if expert.division_code != division {
@@ -374,18 +391,14 @@ async fn list_experts(
     let result: ApiResult<PageData<ExpertRecord>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let (tenant_id, organization_id) = scope_ids(context)?;
-        let division = query
-            .division
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty());
+        let division = normalize_division_filter(query.division.as_deref());
         let keyword = normalize_keyword(query.q.as_deref());
         let items = state
             .expert_catalog_store
             .experts(tenant_id, organization_id)
             .map_err(ApiProblem::from_kernel_error)?
             .into_iter()
-            .filter(|expert| expert_matches(expert, division, keyword.as_deref()))
+            .filter(|expert| expert_matches(expert, division.as_deref(), keyword.as_deref()))
             .collect::<Vec<_>>();
         Ok(paginate(items, query.page, query.page_size))
     }
@@ -625,6 +638,26 @@ mod tests {
         assert!(expert_matches(&expert, None, Some("roadmap")));
         assert!(!expert_matches(&expert, Some("engineering"), None));
         assert!(!expert_matches(&expert, None, Some("missing")));
+    }
+
+    #[test]
+    fn normalizes_the_documented_division_filter_to_the_stored_code() {
+        // The catalog division rows carry `expert-<code>` while expert rows store
+        // the bare `<code>`; both documented spellings must match the same rows.
+        assert_eq!(
+            normalize_division_filter(Some("expert-engineering")).as_deref(),
+            Some("engineering")
+        );
+        assert_eq!(
+            normalize_division_filter(Some(" engineering ")).as_deref(),
+            Some("engineering")
+        );
+        assert_eq!(
+            normalize_division_filter(Some("Engineering")).as_deref(),
+            Some("engineering")
+        );
+        assert_eq!(normalize_division_filter(Some("   ")), None);
+        assert_eq!(normalize_division_filter(None), None);
     }
 
     #[test]
