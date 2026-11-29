@@ -67,6 +67,7 @@ Do not load the whole repository or every root spec before identifying the task 
 - API/SDK changes: `../sdkwork-specs/API_SPEC.md`, `../sdkwork-specs/WEB_FRAMEWORK_SPEC.md`, `../sdkwork-specs/SDK_SPEC.md`.
 - Database changes: `../sdkwork-specs/DATABASE_SPEC.md`, `../sdkwork-specs/DATABASE_FRAMEWORK_SPEC.md`.
 - File upload: `../sdkwork-specs/DRIVE_SPEC.md` — must use sdkwork-drive Drive Uploader.
+- Asset libraries, asset profiles, slots, three-view sheets, or speaker clone UI: `../sdkwork-specs/ASSET_SPEC.md`, plus `../sdkwork-specs/DRIVE_SPEC.md` for uploads and `../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md` for the assets and voice SDK clients. Verify with `node ../sdkwork-specs/tools/check-asset-standard.mjs --workspace ..`.
 - Runtime/deployment/release: `../sdkwork-specs/DEPLOYMENT_SPEC.md`, `../sdkwork-specs/GITHUB_WORKFLOW_SPEC.md`.
 - Appstore consumer integration: `specs/AGENTS_APPSTORE_CONSUMER_BOUNDARY_SPEC.md`, `../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md`.
 
