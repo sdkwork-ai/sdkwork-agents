@@ -60,6 +60,85 @@ fn agents_access_token(user_id: &str) -> String {
     }))
 }
 
+/// Access token carrying only the read capability: the backend usage surface
+/// declares `x-sdkwork-permission: ai.agents.read`, so reading usage must not
+/// require the management permission.
+fn agents_read_access_token(user_id: &str) -> String {
+    encode_unsigned_test_jwt(json!({
+        "token_type": "access",
+        "tenant_id": DEFAULT_TENANT_ID,
+        "user_id": user_id,
+        "session_id": DEFAULT_SESSION_ID,
+        "app_id": AGENTS_APP_ID,
+        "environment": "dev",
+        "deployment_mode": "saas",
+        "login_scope": "TENANT",
+        "permission_scope": ["ai.agents.read"]
+    }))
+}
+
+async fn usage_response(uri: &str) -> (StatusCode, String) {
+    let app = test_app();
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(uri)
+                .header("Authorization", agents_auth_token_bearer("30001"))
+                .header("Access-Token", agents_read_access_token("30001"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (status, String::from_utf8_lossy(&body).into_owned())
+}
+
+#[test]
+fn backend_usage_routes_are_served_with_agents_read_permission() {
+    let _guard = env_test_lock();
+    std::env::set_var("SDKWORK_ENV", "dev");
+    std::env::set_var("SDKWORK_IAM_ALLOW_DEV_AUTH_FALLBACK", "true");
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        for uri in [
+            "/backend/v3/api/ai/usage/summary",
+            "/backend/v3/api/ai/usage/records",
+        ] {
+            let (status, body) = usage_response(uri).await;
+            assert_eq!(status, StatusCode::OK, "{uri}: {body}");
+            assert!(
+                body.contains("\"data\""),
+                "{uri} must answer the SdkWorkApiResponse envelope: {body}"
+            );
+        }
+
+        // The member/application dimensions are accepted, and `group_by`
+        // produces grouped totals (an empty repository answers with an empty
+        // array rather than inventing attribution).
+        let (status, body) =
+            usage_response("/backend/v3/api/ai/usage/summary?group_by=application").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert!(body.contains("\"groups\":[]"), "{body}");
+
+        // A department filter is rejected: no durable department attribution
+        // exists, and returning a tenant total would fabricate one.
+        let (status, body) =
+            usage_response("/backend/v3/api/ai/usage/summary?department_id=dept.engineering").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(body.contains("department"), "{body}");
+
+        // An unknown grouping dimension is a validation error.
+        let (status, body) =
+            usage_response("/backend/v3/api/ai/usage/summary?group_by=tenant").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        assert!(body.contains("group_by"), "{body}");
+    });
+}
+
 #[tokio::test]
 async fn backend_router_web_framework_rejects_unauthenticated_requests() {
     let app = test_app();

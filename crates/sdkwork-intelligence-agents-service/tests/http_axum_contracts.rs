@@ -6509,3 +6509,99 @@ async fn app_turn_without_execution_route_keeps_in_process_execution() {
         "the in-process route executes the conversation normally"
     );
 }
+
+#[tokio::test]
+async fn backend_usage_routes_expose_member_and_application_dimensions() {
+    let state = AgentHttpState::new(
+        InMemoryAgentRepository::new(),
+        InMemoryAgentAuditSink::default(),
+        test_policy_provider(),
+    );
+    let app = build_test_app(state);
+
+    // The member dimension filter and the group_by dimension are accepted.
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/backend/v3/api/ai/usage/summary?user_id=100&group_by=application")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let value: Value = serde_json::from_slice(&body).expect("usage summary should be json");
+    assert_eq!(value["data"]["item"]["turnCount"], "0");
+    assert_eq!(value["data"]["item"]["totalTokens"], "0");
+    assert_eq!(value["data"]["item"]["groups"], json!([]));
+
+    // Without group_by the historical totals-only shape is preserved.
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/backend/v3/api/ai/usage/summary")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let value: Value = serde_json::from_slice(&body).expect("usage summary should be json");
+    assert!(value["data"]["item"].get("groups").is_none());
+
+    // The records feed accepts the member/application filters and cursor mode.
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/backend/v3/api/ai/usage/records?user_id=100&application_id=agent.chat.default&page_size=5")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let value: Value = serde_json::from_slice(&body).expect("usage records should be json");
+    assert_eq!(value["data"]["items"], json!([]));
+    assert_eq!(value["data"]["pageInfo"]["mode"], "cursor");
+
+    // A department filter is rejected instead of fabricating a department total.
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/backend/v3/api/ai/usage/summary?department_id=dept.engineering")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    // The app-api surface keeps its backwards-compatible totals-only shape: no
+    // group_by parameter, no groups array, no dimension fields.
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/app/v3/api/ai/usage/summary")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let value: Value = serde_json::from_slice(&body).expect("app usage summary should be json");
+    assert_eq!(value["data"]["item"]["turnCount"], "0");
+    assert!(value["data"]["item"].get("groups").is_none());
+}

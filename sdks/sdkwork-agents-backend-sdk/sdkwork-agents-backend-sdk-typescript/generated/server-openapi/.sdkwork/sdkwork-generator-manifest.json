@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "14ddc18d190d541dfea18fce2f723290a02dae056b78f36abccda43c3202f86f"
+      "sha256": "d72e70183666ec16d72941ee3e66272a78ea58c75e5dba2ed3f04fa9e868c717"
     },
     {
       "path": "src/api/base.ts",
@@ -423,6 +423,26 @@
       "sha256": "b9a5b325388e9feca195f74b8df2ce7304deb5b4174d651610af5d67337fdc43"
     },
     {
+      "path": "src/types/backend-agent-usage-group.ts",
+      "sha256": "f82729e8e53543476ca0965b410134b95f1e7fc78d529f2264e727f494256d1c"
+    },
+    {
+      "path": "src/types/backend-agent-usage-record-list-response.ts",
+      "sha256": "4e0ad01c9697f41eab5e08b7e8bd19b3a66dbb5a7e612f007dc57a409d6c5091"
+    },
+    {
+      "path": "src/types/backend-agent-usage-record.ts",
+      "sha256": "f1b86352d604c53c1860eb8bccb6d39fada41a0093d459751ab85871f1ed3729"
+    },
+    {
+      "path": "src/types/backend-agent-usage-summary-response.ts",
+      "sha256": "8e7f1e68e60205dd0877e9acd3b5f99e526c2227f26deb1704bf02dfbfe701e2"
+    },
+    {
+      "path": "src/types/backend-agent-usage-summary.ts",
+      "sha256": "3aed584f790fa9a21c70e912840166586d794a89ce59cec8fe2bc4080a52e431"
+    },
+    {
       "path": "src/types/cancel-agent-task-request.ts",
       "sha256": "d2124fe27baf80624d8e2748a17799045f5296678f9169f4ca848f72b81a20b2"
     },
@@ -520,7 +540,7 @@
     },
     {
       "path": "src/types/index.ts",
-      "sha256": "a345b8fba7d1143b660eb9bb87c245a7c419b6e7f126f2d05a2515b891c36416"
+      "sha256": "8ae65374cf1008d4fdc21be9e200d2032fda8b81bd78ec49b23a29d2627021fc"
     },
     {
       "path": "src/types/int64-string.ts",

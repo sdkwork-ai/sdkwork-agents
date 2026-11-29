@@ -296,7 +296,11 @@ pub use task_scheduling::{
     AgentTaskRunAttemptStatus, AgentTaskRunRecord, AgentTaskRunStatus, AgentTaskScheduleKind,
     AgentTaskStatus, AgentTaskTriggerKind, TaskSchedule,
 };
-pub use usage::{AgentUsageRecord, AgentUsageSummary, UsageRecordListQuery, UsageSummaryQuery};
+pub use usage::{
+    AgentUsageGroup, AgentUsageRecord, AgentUsageSummary, UsageFilterSet, UsageGroupBy,
+    UsageRecordListQuery, UsageSummaryQuery, USAGE_UNATTRIBUTED_GROUP_KEY,
+    USAGE_UNATTRIBUTED_GROUP_LABEL,
+};
 pub use webhook::{
     AgentWebhookDeliveryRecord, AgentWebhookEventType, AgentWebhookRecord, AgentWebhookTestOutcome,
 };

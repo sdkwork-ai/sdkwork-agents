@@ -2442,6 +2442,225 @@ paths:
                 $ref: '#/components/schemas/ProblemDetail'
         default:
           $ref: '#/components/responses/Problem'
+  /backend/v3/api/ai/usage/summary:
+    get:
+      tags:
+      - ai
+      summary: Aggregate AI usage totals with member, department, and application dimensions
+      description: >-
+        Aggregated token and turn totals for the current tenant scope, computed
+        from the durable turn facts. Supports optional agent, session, model,
+        member (`user_id`), department (`department_id`), and application
+        (`application_id`) filters plus an inclusive-from / exclusive-to RFC
+        3339 time window.
+
+        The `user_id` dimension is served from the durable `ownerUserId`
+        attribution. The `application_id` dimension is the Agents-owned
+        application identity, which is the managed agent definition id, so
+        per-application usage is per-agent usage. Departments are owned by
+        `sdkwork-iam`; no durable department attribution exists on agent turn
+        facts, so a `department_id` filter is rejected with a validation
+        problem instead of silently widening or narrowing the aggregate, and
+        `group_by=department` reports the single `unattributed` group.
+
+        When `group_by` is set the response adds a `groups` array of
+        per-dimension totals ordered by total tokens descending; the top-level
+        totals always cover the same filter window. Group `label` mirrors the
+        stable group key because member names are owned by `sdkwork-iam`; no
+        display name is fabricated here.
+      operationId: agents.usage.summary.retrieve
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agents.usage
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+      - name: session_id
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+      - name: model_id
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+      - name: user_id
+        in: query
+        required: false
+        description: Member dimension filter. Decimal int64 string of the durable
+          `ownerUserId` attribution.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 20
+          pattern: '^[0-9]+$'
+      - name: department_id
+        in: query
+        required: false
+        description: Department dimension filter. Departments are owned by `sdkwork-iam`
+          and agent turn facts carry no department attribution, so this filter
+          is rejected with a validation problem rather than returning a
+          fabricated department total.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: application_id
+        in: query
+        required: false
+        description: Application dimension filter. The Agents-owned application
+          identity is the managed agent definition id.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: group_by
+        in: query
+        required: false
+        description: Reporting dimension for the grouped totals. `department` reports
+          the single `unattributed` group because no durable department
+          attribution exists.
+        schema:
+          type: string
+          enum:
+          - user
+          - department
+          - application
+      responses:
+        '200':
+          description: Usage summary response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackendAgentUsageSummaryResponse'
+        '400':
+          description: Invalid usage filter (for example an unattributable department_id)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          $ref: '#/components/responses/Problem'
+  /backend/v3/api/ai/usage/records:
+    get:
+      tags:
+      - ai
+      summary: List turn-level AI usage records with member, department, and application filters
+      description: >-
+        Turn-level usage feed ordered by (createdAt, id) descending with an
+        opaque scope-bound cursor. Supports the same filters as the summary
+        aggregation, including the member (`user_id`) and application
+        (`application_id`, the managed agent definition id) dimensions. A
+        `department_id` filter is rejected with a validation problem because
+        agent turn facts carry no durable department attribution.
+      operationId: agents.usage.records.list
+      x-sdkwork-pagination-mode: cursor
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agents.usage
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: agent_id
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+      - name: session_id
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+      - name: model_id
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+      - name: user_id
+        in: query
+        required: false
+        description: Member dimension filter. Decimal int64 string of the durable
+          `ownerUserId` attribution.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 20
+          pattern: '^[0-9]+$'
+      - name: department_id
+        in: query
+        required: false
+        description: Department dimension filter. Rejected with a validation problem
+          because agent turn facts carry no durable department attribution.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: application_id
+        in: query
+        required: false
+        description: Application dimension filter. The Agents-owned application
+          identity is the managed agent definition id.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Usage record list response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackendAgentUsageRecordListResponse'
+        '400':
+          description: Invalid usage filter (for example an unattributable department_id)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     AuthToken:
@@ -3250,6 +3469,237 @@ components:
               properties:
                 item:
                   $ref: '#/components/schemas/AgentRecord'
+    BackendAgentUsageSummaryResponse:
+      description: Backend-admin usage aggregation response following SdkWorkApiResponse
+        envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/BackendAgentUsageSummary'
+    BackendAgentUsageSummary:
+      description: Tenant usage totals over the filter window plus, when `group_by`
+        was requested, the per-dimension grouped totals.
+      type: object
+      additionalProperties: false
+      required:
+      - turnCount
+      - sessionCount
+      - inputTokens
+      - outputTokens
+      - cachedTokens
+      - totalTokens
+      properties:
+        turnCount:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        sessionCount:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        inputTokens:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        outputTokens:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        cachedTokens:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        totalTokens:
+          description: inputTokens + outputTokens. Cached tokens are a subset of the
+            input tokens and are not added again.
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        groups:
+          description: Present only when the request supplied `group_by`; ordered by
+            totalTokens descending, then turnCount descending, then key ascending.
+            A `department` grouping reports the single `unattributed` group because
+            no durable department attribution exists.
+          type: array
+          items:
+            $ref: '#/components/schemas/BackendAgentUsageGroup'
+    BackendAgentUsageGroup:
+      description: One grouped usage total for the requested dimension. `key` is the
+        stable dimension identifier (decimal member id, agent/application id, or
+        `unattributed`); `label` mirrors the key because display names are owned by
+        the calling console and are never fabricated here.
+      type: object
+      additionalProperties: false
+      required:
+      - key
+      - label
+      - turnCount
+      - sessionCount
+      - inputTokens
+      - outputTokens
+      - cachedTokens
+      - totalTokens
+      properties:
+        key:
+          type: string
+          minLength: 1
+        label:
+          type: string
+          minLength: 1
+        turnCount:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        sessionCount:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        inputTokens:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        outputTokens:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        cachedTokens:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        totalTokens:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+    BackendAgentUsageRecordListResponse:
+      description: Turn-level usage record list response following SdkWorkApiResponse
+        envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkPageData'
+            - type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/BackendAgentUsageRecord'
+    BackendAgentUsageRecord:
+      description: One turn-level usage fact with the backend-admin reporting
+        dimensions. `applicationId` is the Agents-owned application identity (the
+        managed agent definition id). `departmentId` is absent when the row carries
+        no department attribution; absence is the honest unattributed state.
+      type: object
+      additionalProperties: false
+      required:
+      - turnId
+      - sessionId
+      - agentId
+      - applicationId
+      - userId
+      - ownerUserId
+      - status
+      - inputTokens
+      - outputTokens
+      - cachedTokens
+      - createdAt
+      properties:
+        turnId:
+          type: string
+          minLength: 1
+        sessionId:
+          type: string
+          minLength: 1
+        agentId:
+          type: string
+          minLength: 1
+        applicationId:
+          description: Agents-owned application identity, equal to the managed agent
+            definition id.
+          type: string
+          minLength: 1
+        userId:
+          description: Durable member attribution (`ownerUserId`) as a decimal int64
+            string.
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        ownerUserId:
+          description: Retained for parity with the app-api usage record shape; equal
+            to `userId` on this surface.
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        departmentId:
+          description: Absent when no durable department attribution exists. Departments
+            are owned by `sdkwork-iam`; the value is never fabricated.
+          type: string
+          minLength: 1
+          maxLength: 128
+        status:
+          type: string
+          enum:
+          - requested
+          - running
+          - completed
+          - failed
+          - cancelled
+        modelId:
+          type: string
+        providerId:
+          type: string
+        inputTokens:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        outputTokens:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        cachedTokens:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
     AgentListResponse:
       description: Paginated managed agent list response following SdkWorkApiResponse
         envelope.
@@ -3322,7 +3772,7 @@ components:
           type:
           - string
           - 'null'
-          pattern: ^[0-9]+$
+          pattern: '^[0-9]+$'
           description: Same-tenant parent category id, or null for a top-level category.
         sortOrder:
           type: integer
@@ -3380,7 +3830,7 @@ components:
           type:
           - string
           - 'null'
-          pattern: ^[0-9]+$
+          pattern: '^[0-9]+$'
         sortOrder:
           type: integer
           format: int32
@@ -3411,7 +3861,7 @@ components:
           type:
           - string
           - 'null'
-          pattern: ^[0-9]+$
+          pattern: '^[0-9]+$'
           description: Version the operator last read; a stale value returns HTTP 409.
     AgentCategoryListResponse:
       description: Paginated managed agent category list response following

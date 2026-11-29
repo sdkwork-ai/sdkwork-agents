@@ -4,7 +4,7 @@
 
 - Version: `6.0.0`
 - Status: active
-- Total operations: 255
+- Total operations: 259
 - Domain model: `AgentWorkspace -> AgentProject -> AgentSession -> AgentTurn -> AgentSessionItem -> AgentInteraction`
 
 ## 1. Authorities
@@ -15,7 +15,7 @@ deterministic inventory and must be regenerated after an authority change.
 | Surface | Prefix | Operations | Authentication | Consumer SDK |
 | --- | --- | ---: | --- | --- |
 | App API | `/app/v3/api` | 134 | `Authorization` and `Access-Token` through the global app session | `@sdkwork/agents-app-sdk` and `sdkwork_agents_app_sdk` |
-| Backend API | `/backend/v3/api` | 65 | `Authorization` and `Access-Token` for operator context | `@sdkwork/agents-backend-sdk` |
+| Backend API | `/backend/v3/api` | 69 | `Authorization` and `Access-Token` for operator context | `@sdkwork/agents-backend-sdk` |
 | Open API | `/agent/v3/api` | 56 | `X-API-Key` | `@sdkwork/agents-sdk` |
 
 ## 2. Common Contract
@@ -257,6 +257,10 @@ Authority: [agents-backend-api.openapi.yaml](../../../crates/sdkwork-intelligenc
 | 63 | PUT | `/backend/v3/api/ai/tools/{toolId}/configuration` | `agents.tools.update` | Update one media tool tenant configuration (admin) |
 | 64 | GET | `/backend/v3/api/ai/agent_categories` | `agentCategories.list` | List managed agent categories (admin) |
 | 65 | PUT | `/backend/v3/api/ai/agent_categories/{categoryCode}` | `agentCategories.update` | Upsert one managed agent category (admin) |
+| 66 | DELETE | `/backend/v3/api/ai/agent_categories/{categoryCode}` | `agentCategories.delete` | Soft-delete one managed agent category (admin) |
+| 67 | POST | `/backend/v3/api/ai/agent_categories/{categoryCode}/move` | `agentCategories.move` | Move one managed agent category among its siblings (admin) |
+| 68 | GET | `/backend/v3/api/ai/usage/summary` | `agents.usage.summary.retrieve` | Aggregate AI usage totals with member, department, and application dimensions |
+| 69 | GET | `/backend/v3/api/ai/usage/records` | `agents.usage.records.list` | List turn-level AI usage records with member, department, and application filters |
 
 ### 4.3 Open API
 

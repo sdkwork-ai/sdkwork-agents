@@ -1527,13 +1527,13 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         method: "GET",
         path: "/backend/v3/api/ai/tools",
         tag: "ai",
-        operation_id: "agents.tools.adminList",
+        operation_id: "agents.tools.list",
     },
     ApiOperation {
         method: "PUT",
         path: "/backend/v3/api/ai/tools/{toolId}/configuration",
         tag: "ai",
-        operation_id: "agents.tools.updateConfiguration",
+        operation_id: "agents.tools.update",
     },
     ApiOperation {
         method: "GET",
@@ -1546,6 +1546,30 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         path: "/backend/v3/api/ai/agent_categories/{categoryCode}",
         tag: "ai",
         operation_id: "agentCategories.update",
+    },
+    ApiOperation {
+        method: "DELETE",
+        path: "/backend/v3/api/ai/agent_categories/{categoryCode}",
+        tag: "ai",
+        operation_id: "agentCategories.delete",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/backend/v3/api/ai/agent_categories/{categoryCode}/move",
+        tag: "ai",
+        operation_id: "agentCategories.move",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/usage/summary",
+        tag: "ai",
+        operation_id: "agents.usage.summary.retrieve",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/usage/records",
+        tag: "ai",
+        operation_id: "agents.usage.records.list",
     },
 ];
 
@@ -1734,6 +1758,29 @@ mod tests {
                     operation_id,
                 );
             }
+        }
+    }
+
+    #[test]
+    fn backend_usage_operations_are_registered_with_agents_read_permission() {
+        let backend_openapi = include_str!("../specs/openapi/agents-backend-api.openapi.yaml");
+        for (path, operation_id) in [
+            (
+                "/backend/v3/api/ai/usage/summary",
+                "agents.usage.summary.retrieve",
+            ),
+            (
+                "/backend/v3/api/ai/usage/records",
+                "agents.usage.records.list",
+            ),
+        ] {
+            assert_operation(AGENT_BACKEND_API_OPERATIONS, "GET", path, operation_id);
+            assert_openapi_permission(
+                backend_openapi,
+                "get",
+                path,
+                crate::infrastructure::IAM_PERMISSION_AGENTS_READ,
+            );
         }
     }
 
@@ -1971,7 +2018,7 @@ mod tests {
 
         assert_eq!(AGENT_OPEN_API_OPERATIONS.len(), 56);
         assert_eq!(AGENT_APP_API_OPERATIONS.len(), 134);
-        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 65);
+        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 69);
 
         assert_eq!(
             AGENT_OPEN_API_OPERATIONS.len(),

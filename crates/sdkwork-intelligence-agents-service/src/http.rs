@@ -1465,6 +1465,20 @@ impl AgentRepository for DynAgentRepository {
             .list_stale_runtime_executions(tenant_id, updated_before, limit)
     }
 
+    fn summarize_usage(
+        &self,
+        query: &crate::usage::UsageSummaryQuery,
+    ) -> KernelResult<crate::usage::AgentUsageSummary> {
+        self.0.summarize_usage(query)
+    }
+
+    fn list_usage_records(
+        &self,
+        query: &crate::usage::UsageRecordListQuery,
+    ) -> KernelResult<Vec<crate::usage::AgentUsageRecord>> {
+        self.0.list_usage_records(query)
+    }
+
     fn activate_provider_binding_atomic(
         &self,
         tenant_id: u64,
@@ -3638,6 +3652,14 @@ pub fn build_backend_routes() -> Router<AgentHttpState> {
             post(reconcile_task_run),
         )
         .route(
+            "/backend/v3/api/ai/usage/summary",
+            get(backend_get_usage_summary),
+        )
+        .route(
+            "/backend/v3/api/ai/usage/records",
+            get(backend_list_usage_records),
+        )
+        .route(
             "/backend/v3/api/ai/tools",
             get(backend_list_media_tools),
         )
@@ -5518,6 +5540,81 @@ struct AgentUsageRecordResponse {
     completed_at: Option<String>,
 }
 
+/// One grouped usage total on the backend-admin surface.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackendAgentUsageGroupResponse {
+    key: String,
+    label: String,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    turn_count: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    session_count: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    input_tokens: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    output_tokens: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    cached_tokens: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    total_tokens: i64,
+}
+
+/// Backend-admin usage summary: the tenant totals plus, when `group_by` was
+/// requested, the per-dimension grouped totals.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackendAgentUsageSummaryResponse {
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    turn_count: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    session_count: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    input_tokens: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    output_tokens: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    cached_tokens: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    total_tokens: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    groups: Option<Vec<BackendAgentUsageGroupResponse>>,
+}
+
+/// Backend-admin turn-level usage fact with the reporting dimensions.
+///
+/// `applicationId` is the Agents-owned application identity (the managed agent
+/// definition id). `departmentId` is omitted because no department attribution
+/// exists; its absence is the honest "unattributed" state, never a placeholder.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackendAgentUsageRecordResponse {
+    turn_id: String,
+    session_id: String,
+    agent_id: String,
+    application_id: String,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    user_id: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    owner_user_id: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    department_id: Option<String>,
+    status: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider_id: Option<String>,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    input_tokens: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    output_tokens: i64,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    cached_tokens: i64,
+    created_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    completed_at: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AgentRecordResponse {
@@ -7065,6 +7162,39 @@ struct AppUsageRecordsQueryParams {
     page_size: Option<usize>,
 }
 
+/// Backend-admin usage summary filters. `group_by` selects the reporting
+/// dimension and turns the response into the totals plus per-group breakdown.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BackendUsageQueryParams {
+    agent_id: Option<String>,
+    session_id: Option<String>,
+    model_id: Option<String>,
+    user_id: Option<String>,
+    department_id: Option<String>,
+    application_id: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
+    group_by: Option<String>,
+}
+
+/// Backend-admin usage record filters: the summary filters plus cursor
+/// pagination.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BackendUsageRecordsQueryParams {
+    agent_id: Option<String>,
+    session_id: Option<String>,
+    model_id: Option<String>,
+    user_id: Option<String>,
+    department_id: Option<String>,
+    application_id: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
+    cursor: Option<String>,
+    page_size: Option<usize>,
+}
+
 async fn app_create_agent_version(
     State(state): State<AgentHttpState>,
     Extension(context): Extension<AgentRequestContext>,
@@ -7585,24 +7715,16 @@ async fn app_get_usage_summary(
         let scope = RequestScope::from_context(context);
         let tenant_id = scope.tenant_id_u64()?;
         let organization_id = scope.organization_id_u64()?;
-        let (agent_id, session_id, model_id, from, to) = (
-            query.agent_id,
-            query.session_id,
-            query.model_id,
-            query.from,
-            query.to,
-        );
+        let filters = crate::usage::UsageFilterSet {
+            agent_id: query.agent_id,
+            session_id: query.session_id,
+            model_id: query.model_id,
+            from: query.from,
+            to: query.to,
+            ..crate::usage::UsageFilterSet::default()
+        };
         let summary = with_service(&state, move |service| {
-            service.get_usage_summary(
-                tenant_id,
-                organization_id,
-                agent_id,
-                session_id,
-                model_id,
-                from,
-                to,
-                scope.subject,
-            )
+            service.get_usage_summary(tenant_id, organization_id, filters, None, scope.subject)
         })
         .await?;
         Ok(ResourceData {
@@ -7625,23 +7747,20 @@ async fn app_list_usage_records(
         let page_size = normalized_cursor_page_size(query.page_size)?;
         let tenant_id = scope.tenant_id_u64()?;
         let organization_id = scope.organization_id_u64()?;
-        let (agent_id, session_id, model_id, from, to, cursor_token) = (
-            query.agent_id,
-            query.session_id,
-            query.model_id,
-            query.from,
-            query.to,
-            query.cursor,
-        );
+        let filters = crate::usage::UsageFilterSet {
+            agent_id: query.agent_id,
+            session_id: query.session_id,
+            model_id: query.model_id,
+            from: query.from,
+            to: query.to,
+            ..crate::usage::UsageFilterSet::default()
+        };
+        let cursor_token = query.cursor;
         let records = with_service(&state, move |service| {
             service.list_usage_records(
                 tenant_id,
                 organization_id,
-                agent_id,
-                session_id,
-                model_id,
-                from,
-                to,
+                filters,
                 crate::ports::PaginationParams {
                     page_size,
                     ..crate::ports::PaginationParams::default()
@@ -7655,6 +7774,104 @@ async fn app_list_usage_records(
             .items
             .iter()
             .map(map_usage_record)
+            .collect::<Vec<_>>();
+        Ok(PageData {
+            items,
+            page_info: sdkwork_utils_rust::http_api::cursor_window_page_info(
+                Some(page_size),
+                records.next_page_token,
+                records.has_more,
+            ),
+        })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Parses the optional `group_by` query value into the closed dimension set.
+fn parse_usage_group_by(group_by: Option<String>) -> ApiResult<Option<crate::usage::UsageGroupBy>> {
+    group_by
+        .as_deref()
+        .map(crate::usage::UsageGroupBy::parse)
+        .transpose()
+        .map_err(ApiProblem::from_kernel_error)
+}
+
+async fn backend_get_usage_summary(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<sdkwork_web_core::WebRequestContext>,
+    query: Result<Query<BackendUsageQueryParams>, QueryRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<BackendAgentUsageSummaryResponse>> = async {
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
+        let group_by = parse_usage_group_by(query.group_by)?;
+        let filters = crate::usage::UsageFilterSet {
+            agent_id: query.agent_id,
+            session_id: query.session_id,
+            model_id: query.model_id,
+            user_id: query.user_id,
+            department_id: query.department_id,
+            application_id: query.application_id,
+            from: query.from,
+            to: query.to,
+        };
+        let summary = with_service(&state, move |service| {
+            service.get_usage_summary(tenant_id, organization_id, filters, group_by, scope.subject)
+        })
+        .await?;
+        Ok(ResourceData {
+            item: map_backend_usage_summary(&summary),
+        })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+async fn backend_list_usage_records(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<sdkwork_web_core::WebRequestContext>,
+    query: Result<Query<BackendUsageRecordsQueryParams>, QueryRejection>,
+) -> Response {
+    let result: ApiResult<PageData<BackendAgentUsageRecordResponse>> = async {
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let page_size = normalized_cursor_page_size(query.page_size)?;
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
+        let filters = crate::usage::UsageFilterSet {
+            agent_id: query.agent_id,
+            session_id: query.session_id,
+            model_id: query.model_id,
+            user_id: query.user_id,
+            department_id: query.department_id,
+            application_id: query.application_id,
+            from: query.from,
+            to: query.to,
+        };
+        let cursor_token = query.cursor;
+        let records = with_service(&state, move |service| {
+            service.list_usage_records(
+                tenant_id,
+                organization_id,
+                filters,
+                crate::ports::PaginationParams {
+                    page_size,
+                    ..crate::ports::PaginationParams::default()
+                },
+                cursor_token,
+                scope.subject,
+            )
+        })
+        .await?;
+        let items = records
+            .items
+            .iter()
+            .map(map_backend_usage_record)
             .collect::<Vec<_>>();
         Ok(PageData {
             items,
@@ -14335,6 +14552,71 @@ fn map_usage_summary(summary: &crate::usage::AgentUsageSummary) -> AgentUsageSum
         input_tokens: summary.input_tokens.min(i64::MAX as u64) as i64,
         output_tokens: summary.output_tokens.min(i64::MAX as u64) as i64,
         cached_tokens: summary.cached_tokens.min(i64::MAX as u64) as i64,
+    }
+}
+
+/// Saturating `u64` to wire `i64` conversion shared by the usage projections.
+fn usage_int64(value: u64) -> i64 {
+    value.min(i64::MAX as u64) as i64
+}
+
+fn map_backend_usage_group(
+    group: &crate::usage::AgentUsageGroup,
+) -> BackendAgentUsageGroupResponse {
+    BackendAgentUsageGroupResponse {
+        key: group.key.clone(),
+        label: group.label.clone(),
+        turn_count: usage_int64(group.turn_count),
+        session_count: usage_int64(group.session_count),
+        input_tokens: usage_int64(group.input_tokens),
+        output_tokens: usage_int64(group.output_tokens),
+        cached_tokens: usage_int64(group.cached_tokens),
+        total_tokens: usage_int64(group.total_tokens),
+    }
+}
+
+fn map_backend_usage_summary(
+    summary: &crate::usage::AgentUsageSummary,
+) -> BackendAgentUsageSummaryResponse {
+    let total_tokens = summary.input_tokens.saturating_add(summary.output_tokens);
+    BackendAgentUsageSummaryResponse {
+        turn_count: usage_int64(summary.turn_count),
+        session_count: usage_int64(summary.session_count),
+        input_tokens: usage_int64(summary.input_tokens),
+        output_tokens: usage_int64(summary.output_tokens),
+        cached_tokens: usage_int64(summary.cached_tokens),
+        total_tokens: usage_int64(total_tokens),
+        groups: summary.groups.as_ref().map(|groups| {
+            groups
+                .iter()
+                .map(map_backend_usage_group)
+                .collect::<Vec<_>>()
+        }),
+    }
+}
+
+fn map_backend_usage_record(
+    record: &crate::usage::AgentUsageRecord,
+) -> BackendAgentUsageRecordResponse {
+    let user_id = usage_int64(record.owner_user_id);
+    BackendAgentUsageRecordResponse {
+        turn_id: record.turn_id.clone(),
+        session_id: record.session_id.clone(),
+        agent_id: record.agent_id.clone(),
+        application_id: record.application_id().to_string(),
+        user_id,
+        owner_user_id: user_id,
+        // No durable department attribution exists on the turn facts; the field
+        // stays absent (the honest unattributed state) until attribution lands.
+        department_id: None,
+        status: record.status.clone(),
+        model_id: record.model_id.clone(),
+        provider_id: record.provider_id.clone(),
+        input_tokens: usage_int64(record.input_tokens),
+        output_tokens: usage_int64(record.output_tokens),
+        cached_tokens: usage_int64(record.cached_tokens),
+        created_at: record.created_at.clone(),
+        completed_at: record.completed_at.clone(),
     }
 }
 

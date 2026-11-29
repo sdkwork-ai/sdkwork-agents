@@ -2433,16 +2433,15 @@ where
     }
 
     /// `agents.usage.summary` — aggregated token/turn totals for one tenant
-    /// scope and filter window, computed from the durable turn facts.
+    /// scope and filter window, computed from the durable turn facts. When a
+    /// `group_by` dimension is requested the summary also carries that
+    /// dimension's grouped totals.
     pub fn get_usage_summary(
         &self,
         tenant_id: u64,
         organization_id: u64,
-        agent_id: Option<String>,
-        session_id: Option<String>,
-        model_id: Option<String>,
-        from: Option<String>,
-        to: Option<String>,
+        filters: crate::usage::UsageFilterSet,
+        group_by: Option<crate::usage::UsageGroupBy>,
         requested_by: PolicySubject,
     ) -> KernelResult<crate::usage::AgentUsageSummary> {
         self.authorize(
@@ -2451,27 +2450,9 @@ where
             "agent.business.usage",
             "usage.summary",
         )?;
-        let mut query = crate::usage::UsageSummaryQuery::for_tenant(tenant_id, organization_id);
-        if let Some(agent_id) = normalize_usage_filter(agent_id, "agentId")? {
-            query = query.with_agent(agent_id);
-        }
-        if let Some(session_id) = normalize_usage_filter(session_id, "sessionId")? {
-            query = query.with_session(session_id);
-        }
-        if let Some(model_id) = normalize_usage_filter(model_id, "modelId")? {
-            query = query.with_model(model_id);
-        }
-        if from.is_some() || to.is_some() {
-            let from = from.unwrap_or_default();
-            let to = to.unwrap_or_default();
-            if from.is_empty() || to.is_empty() {
-                return Err(KernelError::validation(
-                    "usage window requires both from and to",
-                ));
-            }
-            query = query.with_window(from, to);
-        }
-        let query = query.validated()?;
+        let normalized = normalize_usage_filters(filters)?;
+        let query =
+            usage_summary_query(tenant_id, organization_id, normalized, group_by).validated()?;
         self.repository.summarize_usage(&query)
     }
 
@@ -2481,11 +2462,7 @@ where
         &self,
         tenant_id: u64,
         organization_id: u64,
-        agent_id: Option<String>,
-        session_id: Option<String>,
-        model_id: Option<String>,
-        from: Option<String>,
-        to: Option<String>,
+        filters: crate::usage::UsageFilterSet,
         pagination: PaginationParams,
         cursor_token: Option<String>,
         requested_by: PolicySubject,
@@ -2496,34 +2473,18 @@ where
             "agent.business.usage",
             "usage.records",
         )?;
-        let mut query = crate::usage::UsageRecordListQuery::for_tenant(tenant_id, organization_id)
-            .with_pagination(pagination);
-        if let Some(agent_id) = normalize_usage_filter(agent_id, "agentId")? {
-            query = query.with_agent(agent_id);
-        }
-        if let Some(session_id) = normalize_usage_filter(session_id, "sessionId")? {
-            query = query.with_session(session_id);
-        }
-        if let Some(model_id) = normalize_usage_filter(model_id, "modelId")? {
-            query = query.with_model(model_id);
-        }
-        if from.is_some() || to.is_some() {
-            let from = from.unwrap_or_default();
-            let to = to.unwrap_or_default();
-            if from.is_empty() || to.is_empty() {
-                return Err(KernelError::validation(
-                    "usage window requires both from and to",
-                ));
-            }
-            query = query.with_window(from, to);
-        }
-        let query = query.validated()?;
+        let normalized = normalize_usage_filters(filters)?;
+        let query =
+            usage_record_query(tenant_id, organization_id, normalized, pagination).validated()?;
         let scope_fingerprint = crate::usage::usage_list_scope_fingerprint(
             query.tenant_id,
             query.organization_id,
             query.agent_id.as_deref(),
             query.session_id.as_deref(),
             query.model_id.as_deref(),
+            query.user_id,
+            query.department_id.as_deref(),
+            query.application_id.as_deref(),
             query.from.as_deref(),
             query.to.as_deref(),
         );
@@ -11860,6 +11821,149 @@ fn is_valid_status_transition(from: AgentBusinessStatus, to: AgentBusinessStatus
 
 fn validate_agent_id(value: &str) -> KernelResult<()> {
     validate_standard_id(value, "agentId", Some(ID_PREFIX_AGENT))
+}
+
+/// Normalized usage filters, ready to build either usage repository query.
+///
+/// `user_id` is parsed from its int64 string wire form; `department_id` is
+/// always absent because a department filter is rejected (no durable
+/// attribution exists on the turn facts).
+#[derive(Debug, Clone, Default)]
+struct NormalizedUsageFilters {
+    agent_id: Option<String>,
+    session_id: Option<String>,
+    model_id: Option<String>,
+    user_id: Option<u64>,
+    department_id: Option<String>,
+    application_id: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
+}
+
+/// Normalizes and validates the optional usage filters.
+///
+/// The application dimension is the managed agent definition id, so it is
+/// validated with the agent-id scheme. The department dimension has no durable
+/// attribution in this module and is rejected explicitly instead of silently
+/// widening or narrowing the aggregate.
+fn normalize_usage_filters(
+    filters: crate::usage::UsageFilterSet,
+) -> KernelResult<NormalizedUsageFilters> {
+    let application_id = normalize_usage_filter(filters.application_id, "applicationId")?;
+    if let Some(application_id) = application_id.as_deref() {
+        validate_agent_id(application_id)?;
+    }
+    let department_id = normalize_usage_filter(filters.department_id, "departmentId")?;
+    if department_id.is_some() {
+        return Err(KernelError::validation(
+            "department_id filtering is unavailable: agent turn facts carry no department attribution; departments are owned by sdkwork-iam",
+        ));
+    }
+    let user_id = match normalize_usage_filter(filters.user_id, "userId")? {
+        Some(value) => Some(crate::validation::parse_int64_string_field(
+            value.as_str(),
+            "user_id",
+        )?),
+        None => None,
+    };
+    let (from, to) = normalize_usage_window(filters.from, filters.to)?;
+    Ok(NormalizedUsageFilters {
+        agent_id: normalize_usage_filter(filters.agent_id, "agentId")?,
+        session_id: normalize_usage_filter(filters.session_id, "sessionId")?,
+        model_id: normalize_usage_filter(filters.model_id, "modelId")?,
+        user_id,
+        department_id,
+        application_id,
+        from,
+        to,
+    })
+}
+
+/// Requires both window bounds when either is supplied, exactly like the
+/// historical usage contract.
+fn normalize_usage_window(
+    from: Option<String>,
+    to: Option<String>,
+) -> KernelResult<(Option<String>, Option<String>)> {
+    if from.is_none() && to.is_none() {
+        return Ok((None, None));
+    }
+    let from = from.unwrap_or_default();
+    let to = to.unwrap_or_default();
+    if from.is_empty() || to.is_empty() {
+        return Err(KernelError::validation(
+            "usage window requires both from and to",
+        ));
+    }
+    Ok((Some(from), Some(to)))
+}
+
+/// Builds the summary repository query from normalized filters.
+fn usage_summary_query(
+    tenant_id: u64,
+    organization_id: u64,
+    filters: NormalizedUsageFilters,
+    group_by: Option<crate::usage::UsageGroupBy>,
+) -> crate::usage::UsageSummaryQuery {
+    let mut query = crate::usage::UsageSummaryQuery::for_tenant(tenant_id, organization_id);
+    if let Some(value) = filters.agent_id {
+        query = query.with_agent(value);
+    }
+    if let Some(value) = filters.session_id {
+        query = query.with_session(value);
+    }
+    if let Some(value) = filters.model_id {
+        query = query.with_model(value);
+    }
+    if let Some(value) = filters.user_id {
+        query = query.with_user(value);
+    }
+    if let Some(value) = filters.department_id {
+        query = query.with_department(value);
+    }
+    if let Some(value) = filters.application_id {
+        query = query.with_application(value);
+    }
+    if let (Some(from), Some(to)) = (filters.from, filters.to) {
+        query = query.with_window(from, to);
+    }
+    if let Some(group_by) = group_by {
+        query = query.with_group_by(group_by);
+    }
+    query
+}
+
+/// Builds the record-list repository query from normalized filters.
+fn usage_record_query(
+    tenant_id: u64,
+    organization_id: u64,
+    filters: NormalizedUsageFilters,
+    pagination: PaginationParams,
+) -> crate::usage::UsageRecordListQuery {
+    let mut query = crate::usage::UsageRecordListQuery::for_tenant(tenant_id, organization_id)
+        .with_pagination(pagination);
+    if let Some(value) = filters.agent_id {
+        query = query.with_agent(value);
+    }
+    if let Some(value) = filters.session_id {
+        query = query.with_session(value);
+    }
+    if let Some(value) = filters.model_id {
+        query = query.with_model(value);
+    }
+    if let Some(value) = filters.user_id {
+        query = query.with_user(value);
+    }
+    if let Some(value) = filters.department_id {
+        query = query.with_department(value);
+    }
+    if let Some(value) = filters.application_id {
+        query = query.with_application(value);
+    }
+    if let (Some(from), Some(to)) = (filters.from, filters.to) {
+        query = query.with_window(from, to);
+    }
+    query
 }
 
 /// Normalizes an optional usage filter: blank means absent, agent ids are

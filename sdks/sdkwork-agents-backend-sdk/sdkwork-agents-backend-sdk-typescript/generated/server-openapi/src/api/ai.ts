@@ -1,7 +1,7 @@
 import { backendApiPath } from './paths';
 import type { ApiRequestOptions, HttpClient } from '../http/client';
 
-import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest } from '../types';
+import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, BackendAgentUsageRecord, BackendAgentUsageSummary, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest } from '../types';
 
 
 export interface AiAgentCategoriesListParams {
@@ -79,6 +79,93 @@ export class AiExecutionHostsApi {
   async update(hostId: string, body: ExecutionHostUpsertRequest, requestOptions?: ApiRequestOptions): Promise<ExecutionHostRecord> {
     return this.client.request<ExecutionHostRecord>(backendApiPath(`/ai/execution_hosts/${serializePathParameter(hostId, { name: 'hostId', style: 'simple', explode: false })}`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'PUT' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
   }
+}
+
+export interface AiAgentsUsageRecordsListParams {
+  agentId?: string;
+  sessionId?: string;
+  modelId?: string;
+  userId?: string;
+  departmentId?: string;
+  applicationId?: string;
+  from_?: string;
+  to?: string;
+  cursor?: string;
+  pageSize?: number;
+}
+
+export class AiAgentsUsageRecordsApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** List turn-level AI usage records with member, department, and application filters */
+  async list(params?: AiAgentsUsageRecordsListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: BackendAgentUsageRecord[]; }> {
+    const query = buildQueryString([
+      { name: 'agent_id', value: params?.agentId, style: 'form', explode: true, allowReserved: false },
+      { name: 'session_id', value: params?.sessionId, style: 'form', explode: true, allowReserved: false },
+      { name: 'model_id', value: params?.modelId, style: 'form', explode: true, allowReserved: false },
+      { name: 'user_id', value: params?.userId, style: 'form', explode: true, allowReserved: false },
+      { name: 'department_id', value: params?.departmentId, style: 'form', explode: true, allowReserved: false },
+      { name: 'application_id', value: params?.applicationId, style: 'form', explode: true, allowReserved: false },
+      { name: 'from', value: params?.from_, style: 'form', explode: true, allowReserved: false },
+      { name: 'to', value: params?.to, style: 'form', explode: true, allowReserved: false },
+      { name: 'cursor', value: params?.cursor, style: 'form', explode: true, allowReserved: false },
+      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<SdkWorkPageData & { items: BackendAgentUsageRecord[]; }>(appendQueryString(backendApiPath(`/ai/usage/records`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
+  }
+}
+
+export interface AiAgentsUsageSummaryRetrieveParams {
+  agentId?: string;
+  sessionId?: string;
+  modelId?: string;
+  userId?: string;
+  departmentId?: string;
+  applicationId?: string;
+  from_?: string;
+  to?: string;
+  groupBy?: 'user' | 'department' | 'application';
+}
+
+export class AiAgentsUsageSummaryApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** Aggregate AI usage totals with member, department, and application dimensions */
+  async retrieve(params?: AiAgentsUsageSummaryRetrieveParams, requestOptions?: ApiRequestOptions): Promise<BackendAgentUsageSummary> {
+    const query = buildQueryString([
+      { name: 'agent_id', value: params?.agentId, style: 'form', explode: true, allowReserved: false },
+      { name: 'session_id', value: params?.sessionId, style: 'form', explode: true, allowReserved: false },
+      { name: 'model_id', value: params?.modelId, style: 'form', explode: true, allowReserved: false },
+      { name: 'user_id', value: params?.userId, style: 'form', explode: true, allowReserved: false },
+      { name: 'department_id', value: params?.departmentId, style: 'form', explode: true, allowReserved: false },
+      { name: 'application_id', value: params?.applicationId, style: 'form', explode: true, allowReserved: false },
+      { name: 'from', value: params?.from_, style: 'form', explode: true, allowReserved: false },
+      { name: 'to', value: params?.to, style: 'form', explode: true, allowReserved: false },
+      { name: 'group_by', value: params?.groupBy, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<BackendAgentUsageSummary>(appendQueryString(backendApiPath(`/ai/usage/summary`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'item' });
+  }
+}
+
+export class AiAgentsUsageApi {
+  public readonly summary: AiAgentsUsageSummaryApi;
+  public readonly records: AiAgentsUsageRecordsApi;
+
+  constructor(client: HttpClient) {
+    this.summary = new AiAgentsUsageSummaryApi(client);
+    this.records = new AiAgentsUsageRecordsApi(client);
+  }
+
 }
 
 export class AiAgentsToolsApi {
@@ -637,6 +724,7 @@ export class AiAgentsApi {
   public readonly taskRunAttempts: AiAgentsTaskRunAttemptsApi;
   public readonly compositionSlots: AiAgentsCompositionSlotsApi;
   public readonly tools: AiAgentsToolsApi;
+  public readonly usage: AiAgentsUsageApi;
 
   constructor(client: HttpClient) {
     this.client = client;
@@ -654,6 +742,7 @@ export class AiAgentsApi {
     this.taskRunAttempts = new AiAgentsTaskRunAttemptsApi(client);
     this.compositionSlots = new AiAgentsCompositionSlotsApi(client);
     this.tools = new AiAgentsToolsApi(client);
+    this.usage = new AiAgentsUsageApi(client);
   }
 
 

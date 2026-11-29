@@ -221,6 +221,11 @@ pub use sql::{
     SQL_UPSERT_AGENT_EXECUTION_HOST, SQL_UPSERT_AGENT_ITEM_FEEDBACK,
     SQL_UPSERT_AGENT_RESOURCE_USER_STATE, SQL_UPSERT_AGENT_TOOL_CONFIGURATION,
 };
+#[cfg(feature = "postgres-sync")]
+pub use sql::{
+    SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION,
+    SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT, SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentBusinessRow {
@@ -6371,7 +6376,24 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
     ) -> KernelResult<crate::usage::AgentUsageSummary> {
         let tenant_id = u64_to_i64(query.tenant_id, "tenant_id")?;
         let organization_id = u64_to_i64(query.organization_id, "organization_id")?;
+        let user_id = query
+            .user_id
+            .map(|value| u64_to_i64(value, "user_id"))
+            .transpose()?;
+        let group_by = query.group_by;
+        let department_scope = query.has_department_filter();
+        let application_id = query.application_id.as_deref();
         self.with_pool(|pool| {
+            if department_scope {
+                // No durable department attribution exists on the turn facts:
+                // answer with an empty aggregate instead of the unfiltered
+                // totals. The service layer already rejects this filter; the
+                // guard keeps a future caller from widening silently.
+                return Ok(crate::usage::AgentUsageSummary {
+                    groups: group_by.map(|_| Vec::new()),
+                    ..crate::usage::AgentUsageSummary::empty()
+                });
+            }
             let row = pg_query_optional!(
                 pool,
                 SQL_SUMMARIZE_AGENT_USAGE,
@@ -6381,7 +6403,9 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 query.session_id.as_deref(),
                 query.model_id.as_deref(),
                 query.from.as_deref(),
-                query.to.as_deref()
+                query.to.as_deref(),
+                user_id,
+                application_id
             )?;
             let row = row.ok_or_else(|| KernelError::Internal {
                 message: "usage summary aggregation returned no row".to_string(),
@@ -6389,12 +6413,49 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
             let read_total = |name: &str| -> KernelResult<u64> {
                 int64_to_u64(row.try_get::<i64, _>(name).map_err(map_sqlx_error)?, name)
             };
+            let groups = match group_by {
+                None => None,
+                Some(dimension) => {
+                    let sql = match dimension {
+                        crate::usage::UsageGroupBy::User => {
+                            SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER
+                        }
+                        crate::usage::UsageGroupBy::Application => {
+                            SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION
+                        }
+                        crate::usage::UsageGroupBy::Department => {
+                            SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT
+                        }
+                    };
+                    let rows = pg_query!(
+                        pool,
+                        sql,
+                        tenant_id,
+                        organization_id,
+                        query.agent_id.as_deref(),
+                        query.session_id.as_deref(),
+                        query.model_id.as_deref(),
+                        query.from.as_deref(),
+                        query.to.as_deref(),
+                        user_id,
+                        application_id
+                    )?;
+                    let mut groups = rows
+                        .iter()
+                        .map(|row| read_usage_group_row(row, dimension))
+                        .collect::<KernelResult<Vec<_>>>()?;
+                    groups.retain(|group| group.turn_count > 0);
+                    crate::usage::sort_usage_groups(&mut groups);
+                    Some(groups)
+                }
+            };
             Ok(crate::usage::AgentUsageSummary {
                 turn_count: read_total("turn_count")?,
                 session_count: read_total("session_count")?,
                 input_tokens: read_total("input_tokens")?,
                 output_tokens: read_total("output_tokens")?,
                 cached_tokens: read_total("cached_tokens")?,
+                groups,
             })
         })
     }
@@ -6416,6 +6477,17 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
             .as_ref()
             .map(|cursor| u64_to_i64(cursor.internal_id, "cursor.internal_id"))
             .transpose()?;
+        let user_id = query
+            .user_id
+            .map(|value| u64_to_i64(value, "user_id"))
+            .transpose()?;
+        let application_id = query.application_id.as_deref();
+        // A department filter can never match: the turn facts carry no
+        // department attribution. Return the empty page instead of the
+        // unfiltered feed (the service layer rejects the filter first).
+        if query.has_department_filter() {
+            return Ok(Vec::new());
+        }
         self.with_pool(|pool| {
             let rows = pg_query!(
                 pool,
@@ -6429,7 +6501,9 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 query.to.as_deref(),
                 cursor_created_at,
                 cursor_internal_id,
-                store_limit
+                store_limit,
+                user_id,
+                application_id
             )?;
             rows.iter()
                 .map(|row| {
@@ -14580,6 +14654,29 @@ fn expected_previous_version(next_version: u64) -> KernelResult<u64> {
     next_version
         .checked_sub(1)
         .ok_or_else(|| KernelError::validation("agent version must be >= 1 for update"))
+}
+
+/// Reads one grouped usage total row. A `NULL` group key is the department
+/// dimension's unattributed bucket (no durable department attribution exists).
+#[cfg(feature = "postgres-sync")]
+fn read_usage_group_row(
+    row: &PgRow,
+    group_by: crate::usage::UsageGroupBy,
+) -> KernelResult<crate::usage::AgentUsageGroup> {
+    let group_key: Option<String> = row.try_get("group_key").map_err(map_sqlx_error)?;
+    let key = group_key.unwrap_or_else(|| crate::usage::USAGE_UNATTRIBUTED_GROUP_KEY.to_string());
+    let read_total = |name: &str| -> KernelResult<u64> {
+        int64_to_u64(row.try_get::<i64, _>(name).map_err(map_sqlx_error)?, name)
+    };
+    Ok(crate::usage::AgentUsageGroup::new(
+        key.clone(),
+        crate::usage::turn_group_label(group_by, key.as_str()),
+        read_total("turn_count")?,
+        read_total("session_count")?,
+        read_total("input_tokens")?,
+        read_total("output_tokens")?,
+        read_total("cached_tokens")?,
+    ))
 }
 
 #[cfg(feature = "postgres-sync")]

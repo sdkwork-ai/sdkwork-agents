@@ -9,17 +9,14 @@
     "protocol": "http",
     "packageName": "@sdkwork/agents-backend-sdk"
   },
-  "changeFingerprint": "671212c679a132476a8ca5cc75b676a1d9c438de7a2062b26572e7f81e28aa17",
+  "changeFingerprint": "b8f3d45dff51474353419685036e2ddfed54cdcf9f07856a108ea4097ad080cc",
   "changes": {
-    "createdGeneratedFiles": [
-      "src/types/agent-category-command-response.ts",
-      "src/types/agent-category-move-request.ts"
-    ],
+    "createdGeneratedFiles": [],
     "updatedGeneratedFiles": [
-      "src/api/ai.ts",
+      "src/types/agent-category-command-response.ts",
+      "src/types/agent-category-move-request.ts",
       "src/types/agent-category-record.ts",
-      "src/types/agent-category-upsert-request.ts",
-      "src/types/index.ts"
+      "src/types/agent-category-upsert-request.ts"
     ],
     "unchangedGeneratedFiles": [
       "bin/publish-core.mjs",
@@ -32,6 +29,7 @@
       "package.json",
       "README.md",
       "sdkwork-sdk.json",
+      "src/api/ai.ts",
       "src/api/base.ts",
       "src/api/index.ts",
       "src/api/paths.ts",
@@ -120,6 +118,11 @@
       "src/types/approve-agent-interaction-request.ts",
       "src/types/archive-agent-session-request.ts",
       "src/types/audit-action.ts",
+      "src/types/backend-agent-usage-group.ts",
+      "src/types/backend-agent-usage-record-list-response.ts",
+      "src/types/backend-agent-usage-record.ts",
+      "src/types/backend-agent-usage-summary-response.ts",
+      "src/types/backend-agent-usage-summary.ts",
       "src/types/cancel-agent-task-request.ts",
       "src/types/cancel-agent-task-run-request.ts",
       "src/types/cancel-agent-turn-request.ts",
@@ -144,6 +147,7 @@
       "src/types/execution-host-status.ts",
       "src/types/execution-host-upsert-request.ts",
       "src/types/field-error.ts",
+      "src/types/index.ts",
       "src/types/int64-string.ts",
       "src/types/invalidate-agent-session-checkpoint-request.ts",
       "src/types/legacy-agent-interaction-resolution.ts",
@@ -175,45 +179,42 @@
       "custom/build-runtime.mjs",
       "custom/README.md"
     ],
-    "backedUpFiles": []
+    "backedUpFiles": [
+      "src/types/agent-category-command-response.ts",
+      "src/types/agent-category-move-request.ts",
+      "src/types/agent-category-record.ts",
+      "src/types/agent-category-upsert-request.ts"
+    ]
   },
   "impact": {
     "schemaVersion": 1,
     "areas": [
-      "api-surface",
       "models"
     ],
     "details": [
-      {
-        "area": "api-surface",
-        "paths": [
-          "src/api/ai.ts"
-        ]
-      },
       {
         "area": "models",
         "paths": [
           "src/types/agent-category-command-response.ts",
           "src/types/agent-category-move-request.ts",
           "src/types/agent-category-record.ts",
-          "src/types/agent-category-upsert-request.ts",
-          "src/types/index.ts"
+          "src/types/agent-category-upsert-request.ts"
         ]
       }
     ],
     "requiresVerification": true,
-    "summary": "Detected impact areas: api-surface, models. Verification is required."
+    "summary": "Detected impact areas: models. Verification is required."
   },
   "verificationPlan": {
     "shouldRun": true,
     "runPhase": "now",
-    "summary": "Detected impact areas: api-surface, models. Verification is required. Run the required verification commands now against the generated SDK output.",
+    "summary": "Detected impact areas: models. Verification is required. Run the required verification commands now against the generated SDK output.",
     "steps": [
       {
         "id": "check",
         "title": "Unified package check",
         "required": true,
-        "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface, models.",
+        "rationale": "Validate the generated package with the unified publish helper. Triggered by: models.",
         "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
         "command": "node",
         "args": [
@@ -231,7 +232,7 @@
         "id": "build",
         "title": "Unified package build",
         "required": true,
-        "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface, models.",
+        "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: models.",
         "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
         "command": "node",
         "args": [
@@ -249,12 +250,14 @@
   },
   "executionDecision": {
     "schemaVersion": 1,
-    "riskLevel": "medium",
+    "riskLevel": "high",
     "nextAction": "verify",
     "requiresManualReview": false,
     "applyRequiresExpectedFingerprint": false,
     "summary": "Changes have been applied. Run the required verification plan now.",
     "reasons": [
+      "backed-up-generated-files",
+      "manual-review-required",
       "verification-required"
     ]
   },

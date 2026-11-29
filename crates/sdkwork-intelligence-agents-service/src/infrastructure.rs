@@ -908,9 +908,16 @@ fn runtime_execution_primary_key(
 }
 
 /// Shared filter predicate for the usage feeds: conjunctive tenant scope,
-/// optional agent/session/model filters and an inclusive `from` / exclusive
-/// `to` window over `created_at`.
+/// optional agent/session/model/member/application filters and an inclusive
+/// `from` / exclusive `to` window over `created_at`.
+///
+/// A department filter can never match: the durable turn facts carry no
+/// department attribution, and returning the unfiltered aggregate would state a
+/// department total the module cannot actually prove.
 fn usage_turn_matches(turn: &AgentTurnRecord, query: &crate::usage::UsageSummaryQuery) -> bool {
+    if query.has_department_filter() {
+        return false;
+    }
     if turn.tenant_id != query.tenant_id || turn.organization_id != query.organization_id {
         return false;
     }
@@ -926,6 +933,19 @@ fn usage_turn_matches(turn: &AgentTurnRecord, query: &crate::usage::UsageSummary
     }
     if let Some(model_id) = query.model_id.as_deref() {
         if turn.model_id.as_deref() != Some(model_id) {
+            return false;
+        }
+    }
+    // Member dimension: the durable `owner_user_id` attribution.
+    if let Some(user_id) = query.user_id {
+        if turn.owner_user_id != user_id {
+            return false;
+        }
+    }
+    // Application dimension: the Agents-owned application identity, i.e. the
+    // managed agent definition id.
+    if let Some(application_id) = query.application_id.as_deref() {
+        if turn.agent_id != application_id {
             return false;
         }
     }
@@ -954,8 +974,12 @@ fn usage_record_turn_matches(
         agent_id: query.agent_id.clone(),
         session_id: query.session_id.clone(),
         model_id: query.model_id.clone(),
+        user_id: query.user_id,
+        department_id: query.department_id.clone(),
+        application_id: query.application_id.clone(),
         from: query.from.clone(),
         to: query.to.clone(),
+        group_by: None,
     };
     usage_turn_matches(turn, &summary_view)
 }
@@ -975,6 +999,43 @@ fn usage_record_from_turn(turn: &AgentTurnRecord) -> crate::usage::AgentUsageRec
         cached_tokens: turn.cached_tokens,
         created_at: turn.created_at.clone(),
         completed_at: turn.completed_at.clone(),
+    }
+}
+
+/// Running per-group totals for the in-memory usage aggregation.
+#[derive(Debug, Default)]
+struct UsageGroupAccumulator {
+    turn_count: u64,
+    input_tokens: u64,
+    output_tokens: u64,
+    cached_tokens: u64,
+    sessions: std::collections::BTreeSet<String>,
+}
+
+impl UsageGroupAccumulator {
+    fn accumulate(&mut self, turn: &AgentTurnRecord) {
+        self.turn_count = self.turn_count.saturating_add(1);
+        self.input_tokens = self.input_tokens.saturating_add(turn.input_tokens);
+        self.output_tokens = self.output_tokens.saturating_add(turn.output_tokens);
+        self.cached_tokens = self.cached_tokens.saturating_add(turn.cached_tokens);
+        self.sessions.insert(turn.session_id.clone());
+    }
+
+    fn into_group(
+        self,
+        group_by: crate::usage::UsageGroupBy,
+        key: String,
+    ) -> crate::usage::AgentUsageGroup {
+        let label = crate::usage::turn_group_label(group_by, key.as_str());
+        crate::usage::AgentUsageGroup::new(
+            key,
+            label,
+            self.turn_count,
+            self.sessions.len() as u64,
+            self.input_tokens,
+            self.output_tokens,
+            self.cached_tokens,
+        )
     }
 }
 
@@ -4994,8 +5055,11 @@ impl AgentRepository for InMemoryAgentRepository {
             input_tokens: 0,
             output_tokens: 0,
             cached_tokens: 0,
+            groups: query.group_by.map(|_| Vec::new()),
         };
         let mut sessions = std::collections::BTreeSet::new();
+        let mut grouped: std::collections::BTreeMap<String, UsageGroupAccumulator> =
+            std::collections::BTreeMap::new();
         for turn in turns.values() {
             if !usage_turn_matches(turn, query) {
                 continue;
@@ -5005,8 +5069,25 @@ impl AgentRepository for InMemoryAgentRepository {
             summary.output_tokens = summary.output_tokens.saturating_add(turn.output_tokens);
             summary.cached_tokens = summary.cached_tokens.saturating_add(turn.cached_tokens);
             sessions.insert(turn.session_id.clone());
+            if let Some(group_by) = query.group_by {
+                let key = crate::usage::turn_group_key(
+                    group_by,
+                    turn.owner_user_id,
+                    turn.agent_id.as_str(),
+                );
+                grouped.entry(key).or_default().accumulate(turn);
+            }
         }
         summary.session_count = sessions.len() as u64;
+        if let (Some(group_by), Some(groups)) = (query.group_by, summary.groups.as_mut()) {
+            let mut rows = grouped
+                .into_iter()
+                .filter(|(_, accumulator)| accumulator.turn_count > 0)
+                .map(|(key, accumulator)| accumulator.into_group(group_by, key))
+                .collect::<Vec<_>>();
+            crate::usage::sort_usage_groups(&mut rows);
+            *groups = rows;
+        }
         Ok(summary)
     }
 
@@ -6525,6 +6606,14 @@ const IAM_ADMIN_ROLE_CODES: &[&str] = &["org_admin", "org_operations"];
 /// resolve through the same operation suffix as unqualified actions.
 const READ_ONLY_POLICY_OPERATIONS: &[&str] = &["list", "read", "retrieve"];
 
+/// Read-only usage metering actions. Their trailing operation is `summary` /
+/// `records`, which are not generic read verbs, so they are classified exactly:
+/// reading already-computed provider/turn facts is an `ai.agents.read`
+/// capability (matching the `x-sdkwork-permission: ai.agents.read` declared by
+/// both the app and backend usage authorities) and never requires the
+/// management capability.
+const READ_ONLY_USAGE_POLICY_ACTIONS: &[&str] = &["usage.summary", "usage.records"];
+
 /// Owner-scoped and runtime mutations available to ordinary app users. This
 /// list is intentionally exact so future actions remain manage-only until
 /// their ownership checks and permission classification are reviewed.
@@ -6614,6 +6703,9 @@ impl IamGatedPolicyProvider {
     }
 
     fn is_read_only_action(action: &str) -> bool {
+        if READ_ONLY_USAGE_POLICY_ACTIONS.contains(&action) {
+            return true;
+        }
         let operation = action.rsplit('.').next().unwrap_or(action);
         READ_ONLY_POLICY_OPERATIONS.contains(&operation)
     }
@@ -7289,6 +7381,175 @@ mod tests {
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].turn_id, "turn.u.3");
     }
+
+    #[test]
+    fn usage_summary_reports_member_and_application_dimensions() {
+        let repository = InMemoryAgentRepository::new();
+        let mut turns = [
+            usage_turn(
+                1,
+                "turn.g.1",
+                "session.g.1",
+                "agent.usage.demo",
+                Some("model.a"),
+                100,
+                20,
+                "2026-09-01T10:00:00.000Z",
+            ),
+            usage_turn(
+                2,
+                "turn.g.2",
+                "session.g.1",
+                "agent.usage.demo",
+                Some("model.a"),
+                50,
+                10,
+                "2026-09-01T11:00:00.000Z",
+            ),
+            usage_turn(
+                3,
+                "turn.g.3",
+                "session.g.2",
+                "agent.usage.other",
+                Some("model.b"),
+                7,
+                3,
+                "2026-09-02T09:00:00.000Z",
+            ),
+        ];
+        // Fixture users: turn 1 belongs to member 100, turns 2 and 3 to member 200.
+        turns[1].owner_user_id = 200;
+        turns[2].owner_user_id = 200;
+        {
+            let mut map = repository.turns.recovering_write();
+            for turn in turns {
+                map.insert(
+                    (turn.tenant_id, turn.organization_id, turn.turn_id.clone()),
+                    turn,
+                );
+            }
+        }
+
+        // Member dimension filter uses the durable owner_user_id attribution.
+        let member = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 0)
+                    .with_user(200)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("summary");
+        assert_eq!(member.turn_count, 2);
+        assert_eq!(member.session_count, 2);
+        assert_eq!(member.input_tokens, 57);
+        assert_eq!(member.output_tokens, 13);
+        assert!(member.groups.is_none());
+        let unknown_member = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 0)
+                    .with_user(999)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("summary");
+        assert_eq!(unknown_member.turn_count, 0);
+
+        // Application dimension filter is the managed agent definition id.
+        let application = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 0)
+                    .with_application("agent.usage.demo")
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("summary");
+        assert_eq!(application.turn_count, 2);
+        assert_eq!(application.input_tokens, 150);
+
+        // Grouped totals by member, ordered by total tokens descending.
+        let grouped_members = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 0)
+                    .with_group_by(crate::usage::UsageGroupBy::User)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("summary");
+        assert_eq!(grouped_members.turn_count, 3);
+        let member_groups = grouped_members.groups.expect("grouped totals");
+        assert_eq!(member_groups.len(), 2);
+        assert_eq!(member_groups[0].key, "100");
+        assert_eq!(member_groups[0].label, "100");
+        assert_eq!(member_groups[0].turn_count, 1);
+        assert_eq!(member_groups[0].total_tokens, 120);
+        assert_eq!(member_groups[1].key, "200");
+        assert_eq!(member_groups[1].turn_count, 2);
+        assert_eq!(member_groups[1].total_tokens, 70);
+
+        // Grouped totals by application.
+        let grouped_applications = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 0)
+                    .with_group_by(crate::usage::UsageGroupBy::Application)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("summary");
+        let application_groups = grouped_applications.groups.expect("grouped totals");
+        assert_eq!(application_groups.len(), 2);
+        assert_eq!(application_groups[0].key, "agent.usage.demo");
+        assert_eq!(application_groups[0].total_tokens, 180);
+        assert_eq!(application_groups[1].key, "agent.usage.other");
+        assert_eq!(application_groups[1].total_tokens, 10);
+
+        // The department dimension has no durable attribution: every row lands
+        // in the single unattributed bucket rather than being invented.
+        let grouped_departments = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 0)
+                    .with_group_by(crate::usage::UsageGroupBy::Department)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("summary");
+        assert_eq!(grouped_departments.turn_count, 3);
+        let department_groups = grouped_departments.groups.expect("grouped totals");
+        assert_eq!(department_groups.len(), 1);
+        assert_eq!(
+            department_groups[0].key,
+            crate::usage::USAGE_UNATTRIBUTED_GROUP_KEY
+        );
+        assert_eq!(
+            department_groups[0].label,
+            crate::usage::USAGE_UNATTRIBUTED_GROUP_LABEL
+        );
+        assert_eq!(department_groups[0].turn_count, 3);
+        assert_eq!(department_groups[0].total_tokens, 190);
+
+        // Records feed honours the member filter.
+        let member_records = repository
+            .list_usage_records(
+                &crate::usage::UsageRecordListQuery::for_tenant(100001, 0)
+                    .with_user(200)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("records");
+        assert_eq!(member_records.len(), 2);
+        assert_eq!(member_records[0].turn_id, "turn.g.3");
+        assert_eq!(member_records[0].owner_user_id, 200);
+
+        // A department filter can never match the unattributed facts.
+        let department_records = repository
+            .list_usage_records(
+                &crate::usage::UsageRecordListQuery::for_tenant(100001, 0)
+                    .with_department("dept.engineering")
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("records");
+        assert!(department_records.is_empty());
+    }
     use crate::domain::{
         AgentBusinessStatus, AgentImplementationKind, AgentImplementationType,
         AgentProviderBindingRecord, AgentSessionEntrySurface, AgentSessionKind, AgentSessionStatus,
@@ -7928,6 +8189,25 @@ mod tests {
                 "{action} must require only ai.agents.read"
             );
         }
+    }
+
+    #[test]
+    fn iam_gated_provider_allows_usage_reads_with_read_permission() {
+        let provider = IamGatedPolicyProvider::default();
+        for action in ["usage.summary", "usage.records"] {
+            let request = policy_request_with_action_and_roles(action, &["ai.agents.read"]);
+            let decision = provider.evaluate(request).expect("evaluate should succeed");
+            assert_eq!(
+                decision.decision,
+                PolicyDecisionValue::Allow,
+                "{action} must require only ai.agents.read"
+            );
+        }
+        // Reading usage stays a read capability: the manage-only scope is not
+        // required, and a subject with no agents grant is still denied.
+        let denied = policy_request_with_action_and_roles("usage.summary", &["ai.unrelated.read"]);
+        let decision = provider.evaluate(denied).expect("evaluate should succeed");
+        assert_eq!(decision.decision, PolicyDecisionValue::Deny);
     }
 
     #[test]
