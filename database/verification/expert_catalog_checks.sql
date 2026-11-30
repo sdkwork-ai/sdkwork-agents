@@ -217,6 +217,53 @@ BEGIN
         RAISE EXCEPTION 'expected 18 expert collection items, found %', failures;
     END IF;
 
+    -- Every curated shelf declares a supported presentation kind.
+    SELECT count(*) INTO failures
+    FROM ai_expert_collection
+    WHERE tenant_id = 100001 AND organization_id = 0 AND deleted_at IS NULL
+      AND kind NOT IN ('item', 'collection');
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert collections carry an unsupported kind', failures;
+    END IF;
+
+    -- An item shelf holds exactly one member; a collection holds at least one.
+    SELECT count(*) INTO failures
+    FROM ai_expert_collection c
+    WHERE c.tenant_id = 100001 AND c.organization_id = 0 AND c.deleted_at IS NULL
+      AND (
+          (c.kind = 'item' AND (
+              SELECT count(*) FROM ai_expert_collection_item i
+              WHERE i.tenant_id = c.tenant_id
+                AND i.organization_id = c.organization_id
+                AND i.collection_code = c.collection_code
+                AND i.deleted_at IS NULL
+          ) <> 1)
+          OR
+          (c.kind = 'collection' AND (
+              SELECT count(*) FROM ai_expert_collection_item i
+              WHERE i.tenant_id = c.tenant_id
+                AND i.organization_id = c.organization_id
+                AND i.collection_code = c.collection_code
+                AND i.deleted_at IS NULL
+          ) < 1)
+      );
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert collections disagree with their kind member count', failures;
+    END IF;
+
+    -- Shelves written through the unified contract persist the governance
+    -- columns the administration surface round-trips.
+    SELECT count(*) INTO failures
+    FROM ai_expert_collection
+    WHERE tenant_id = 100001 AND organization_id = 0 AND deleted_at IS NULL
+      AND (
+          visibility NOT IN ('private', 'organization', 'tenant', 'public')
+          OR jsonb_typeof(allowed_role_codes_json) <> 'array'
+      );
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert collections carry an invalid visibility policy', failures;
+    END IF;
+
     -- Every collection member resolves to a seeded expert and its own shelf.
     SELECT count(*) INTO failures
     FROM ai_expert_collection_item i
@@ -234,7 +281,7 @@ BEGIN
         RAISE EXCEPTION '% collection items reference an unseeded expert or collection', failures;
     END IF;
 
-    RAISE NOTICE 'expert catalog verified: 331 agents, 22 categories, 5 teams, 15 members, 662 personas, 331 profiles, 6 collections, 18 items';
+    RAISE NOTICE 'expert catalog verified: 331 agents, 22 categories, 5 teams, 15 members, 662 personas, 331 profiles, 6 collections, 18 items, kind/member-count contract';
 END
 $$;
 

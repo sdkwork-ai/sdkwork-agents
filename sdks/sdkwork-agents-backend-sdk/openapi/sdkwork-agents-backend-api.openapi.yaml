@@ -118,6 +118,67 @@ paths:
                 traceId: 00000000-0000-0000-0000-000000000000
         default:
           $ref: '#/components/responses/Problem'
+  /backend/v3/api/ai/agents/visibility_policy:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Retrieve the Agent catalog role-visibility policy
+      operationId: agents.visibilityPolicy.retrieve
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agents
+      x-sdkwork-permission: agent.business.list
+      x-sdkwork-tenant-scope: tenant
+      parameters: []
+      responses:
+        '200':
+          description: Tenant visibility policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentVisibilityPolicyResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+    put:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Update the Agent catalog role-visibility policy
+      operationId: agents.visibilityPolicy.update
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agents
+      x-sdkwork-permission: agent.business.update
+      x-sdkwork-tenant-scope: tenant
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateAgentVisibilityPolicyRequest'
+      responses:
+        '200':
+          description: Tenant visibility policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentVisibilityPolicyResponse'
+        '409':
+          description: Policy version conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          $ref: '#/components/responses/Problem'
   /backend/v3/api/ai/agents/{agentId}:
     get:
       x-sdkwork-owner: sdkwork-agents
@@ -3107,6 +3168,148 @@ paths:
                 $ref: '#/components/schemas/ExpertCollectionListResponse'
         default:
           $ref: '#/components/responses/Problem'
+  /backend/v3/api/featured_shelves:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: List curated expert shelves (admin)
+      description: >-
+        The expert catalog's curated shelves through the unified featured-shelf
+        contract. A shelf is either a single placement (`kind=item`, exactly one
+        member) or a collection (`kind=collection`, at least one member), and its
+        members are expert agent ids. It requires `ai.agents.read` and is tenant
+        scoped.
+      operationId: agents.featuredShelves.list
+      x-sdkwork-pagination-mode: offset
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: featured_shelves
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: scope
+        in: query
+        required: true
+        description: Catalog scope; the agents module only curates `expert`.
+        schema:
+          type: string
+          enum:
+          - expert
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Curated expert shelf list response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertFeaturedShelfListResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /backend/v3/api/featured_shelves/{scope}/{shelfCode}:
+    put:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Place or replace one curated expert shelf (admin)
+      description: >-
+        Place or replace one curated expert shelf and its whole member set. The
+        request carries the members the shelf should end up with, so a member no
+        longer listed is removed and the replacement is one transaction. An
+        `item` shelf holds exactly one member; a `collection` holds at least one.
+        The operation is idempotent and requires `ai.agents.manage`.
+      operationId: agents.featuredShelves.update
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: featured_shelves
+      x-sdkwork-permission: ai.agents.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: scope
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - expert
+      - name: shelfCode
+        in: path
+        required: true
+        description: Stable collection code (`collection-<slug>`).
+        schema:
+          type: string
+          pattern: '^collection-[a-z][a-z0-9-]{0,63}$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertFeaturedShelfCommand'
+      responses:
+        '200':
+          description: Stored expert shelf
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertFeaturedShelfResponse'
+        '400':
+          description: Invalid shelf shape (kind/member count, member keys, copy)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: Shelf version conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Remove one curated expert shelf (admin)
+      description: >-
+        Remove one curated expert shelf and its members. A missing shelf is not
+        an error. It requires `ai.agents.manage` and is tenant scoped.
+      operationId: agents.featuredShelves.delete
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: featured_shelves
+      x-sdkwork-permission: ai.agents.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: scope
+        in: path
+        required: true
+        schema:
+          type: string
+          enum:
+          - expert
+      - name: shelfCode
+        in: path
+        required: true
+        description: Stable collection code (`collection-<slug>`).
+        schema:
+          type: string
+          pattern: '^collection-[a-z][a-z0-9-]{0,63}$'
+      responses:
+        '204':
+          description: Shelf removed
+        default:
+          $ref: '#/components/responses/Problem'
 components:
   securitySchemes:
     AuthToken:
@@ -3915,6 +4118,60 @@ components:
               properties:
                 item:
                   $ref: '#/components/schemas/AgentRecord'
+    AgentVisibilityPolicyResponse:
+      description: Tenant role-visibility policy following the SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/AgentVisibilityPolicy'
+    AgentVisibilityPolicy:
+      type: object
+      additionalProperties: false
+      required:
+      - roleRestrictionEnabled
+      - version
+      - updatedAt
+      - updatedBy
+      properties:
+        roleRestrictionEnabled:
+          type: boolean
+        version:
+          type: string
+          format: int64
+          pattern: ^[0-9]+$
+          x-sdkwork-int64-string: true
+        updatedAt:
+          type: string
+        updatedBy:
+          type: string
+          format: int64
+          pattern: ^[0-9]+$
+          x-sdkwork-int64-string: true
+    UpdateAgentVisibilityPolicyRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - roleRestrictionEnabled
+      - expectedVersion
+      properties:
+        roleRestrictionEnabled:
+          type: boolean
+        expectedVersion:
+          type: string
+          format: int64
+          pattern: ^[0-9]+$
+          x-sdkwork-int64-string: true
     BackendAgentUsageSummaryResponse:
       description: Backend-admin usage aggregation response following SdkWorkApiResponse
         envelope.
@@ -8406,6 +8663,236 @@ components:
                   type: array
                   items:
                     $ref: '#/components/schemas/ExpertCollectionRecord'
+    FeaturedShelfItemRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - itemKey
+      - sortOrder
+      - installWithCollection
+      properties:
+        itemKey:
+          type: string
+          description: The owning catalog's key; an expert agent id here.
+        sortOrder:
+          type: integer
+          format: int32
+        installWithCollection:
+          type: boolean
+        displayName:
+          type:
+          - string
+          - 'null'
+        displayDescription:
+          type:
+          - string
+          - 'null'
+    ExpertFeaturedShelfRecord:
+      description: >-
+        The unified FeaturedShelfRecord plus the expert catalog's governance
+        metadata. The presentation fields are identical to the shared contract;
+        visibility, allowedRoleCodes and version round-trip the administration
+        edit.
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - uuid
+      - shelfCode
+      - scope
+      - kind
+      - title
+      - sortOrder
+      - items
+      - visibility
+      - allowedRoleCodes
+      - version
+      properties:
+        id:
+          type: string
+          format: int64
+          pattern: ^[0-9]+$
+          x-sdkwork-int64-string: true
+        uuid:
+          type: string
+        shelfCode:
+          type: string
+        scope:
+          type: string
+          enum:
+          - expert
+        kind:
+          type: string
+          enum:
+          - item
+          - collection
+        title:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        titleLocales:
+          type: object
+          additionalProperties:
+            type: string
+        descriptionLocales:
+          type: object
+          additionalProperties:
+            type: string
+        artworkUrl:
+          type:
+          - string
+          - 'null'
+        sortOrder:
+          type: integer
+          format: int32
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeaturedShelfItemRecord'
+        visibility:
+          type: string
+          enum:
+          - private
+          - organization
+          - tenant
+          - public
+        allowedRoleCodes:
+          type: array
+          items:
+            type: string
+        version:
+          type: string
+          format: int64
+          pattern: ^[0-9]+$
+          x-sdkwork-int64-string: true
+    FeaturedShelfMemberCommand:
+      type: object
+      additionalProperties: false
+      required:
+      - itemKey
+      properties:
+        itemKey:
+          type: string
+          description: The owning catalog's key; an expert agent id here.
+        sortOrder:
+          type: integer
+          format: int32
+          default: 0
+        installWithCollection:
+          type: boolean
+          default: true
+        displayName:
+          type:
+          - string
+          - 'null'
+        displayDescription:
+          type:
+          - string
+          - 'null'
+    UpsertFeaturedShelfCommand:
+      type: object
+      additionalProperties: false
+      required:
+      - scope
+      - shelfCode
+      - kind
+      - title
+      - members
+      properties:
+        scope:
+          type: string
+          enum:
+          - expert
+        shelfCode:
+          type: string
+          pattern: ^collection-[a-z][a-z0-9-]{0,63}$
+        kind:
+          type: string
+          enum:
+          - item
+          - collection
+        title:
+          type: string
+        description:
+          type:
+          - string
+          - 'null'
+        titleLocales:
+          type: object
+          additionalProperties:
+            type: string
+        descriptionLocales:
+          type: object
+          additionalProperties:
+            type: string
+        artworkUrl:
+          type:
+          - string
+          - 'null'
+        sortOrder:
+          type: integer
+          format: int32
+          default: 0
+        visibility:
+          type: string
+          enum:
+          - private
+          - organization
+          - tenant
+          - public
+        allowedRoleCodes:
+          type: array
+          items:
+            type: string
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeaturedShelfMemberCommand'
+        expectedVersion:
+          type: string
+          format: int64
+          pattern: ^[0-9]+$
+          x-sdkwork-int64-string: true
+    ExpertFeaturedShelfListResponse:
+      description: Curated expert shelf list response following SdkWorkApiResponse
+        envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkPageData'
+            - type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ExpertFeaturedShelfRecord'
+    ExpertFeaturedShelfResponse:
+      description: Stored expert shelf response following SdkWorkApiResponse
+        envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/ExpertFeaturedShelfRecord'
     ProblemDetail:
       type: object
       additionalProperties: true

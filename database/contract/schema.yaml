@@ -244,15 +244,17 @@ tables:
     lifecycle_status: active
     owner: agents-platform
     description: Curated expert collection (the market's featured shelf) with a
-      bilingual name and description, a stable `cover_key` (the collection code
-      suffix the client maps to its own illustration), display order and
-      lifecycle status.
+      presentation `kind` (`item` holds exactly one member, `collection` at
+      least one), a bilingual name and description, a stable `cover_key` (the
+      collection code suffix the client maps to its own illustration), optional
+      artwork and visibility policy, display order and lifecycle status.
   - name: ai_expert_collection_item
     profile: relation_entity
     lifecycle_status: active
     owner: agents-platform
-    description: Ordered expert-collection membership with the bilingual label
-      the shelf shows; holds at most one row per expert and position inside a
+    description: Ordered expert-collection membership with the bilingual label,
+      optional description override and "install with collection" flag the
+      shelf shows; holds at most one row per expert and position inside a
       collection.
 external_references:
   - module: sdkwork-memory

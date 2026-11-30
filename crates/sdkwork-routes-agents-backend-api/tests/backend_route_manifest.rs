@@ -43,7 +43,10 @@ fn backend_expert_catalog_routes_require_agents_read_permission() {
             "/backend/v3/api/ai/expert_divisions",
         ),
         ("agents.experts.list", "/backend/v3/api/ai/experts"),
-        ("agents.experts.retrieve", "/backend/v3/api/ai/experts/{slug}"),
+        (
+            "agents.experts.retrieve",
+            "/backend/v3/api/ai/experts/{slug}",
+        ),
         ("agents.expertTeams.list", "/backend/v3/api/ai/expert_teams"),
         (
             "agents.expertTeams.retrieve",
@@ -63,5 +66,31 @@ fn backend_expert_catalog_routes_require_agents_read_permission() {
             .unwrap_or_else(|| panic!("missing backend expert catalog route {path}"));
         assert_eq!(matched.operation_id, operation_id);
         assert_eq!(matched.required_permission, Some("ai.agents.read"));
+    }
+}
+
+/// The unified expert featured-shelf surface is manifest gated: listing needs
+/// the agent read permission, and the curation writes need manage.
+#[test]
+fn backend_featured_shelf_routes_require_the_expert_permissions() {
+    let manifest = backend_route_manifest();
+    let list = manifest
+        .match_route("GET", "/backend/v3/api/featured_shelves")
+        .expect("featured shelf list route");
+    assert_eq!(list.operation_id, "agents.featuredShelves.list");
+    assert_eq!(list.required_permission, Some("ai.agents.read"));
+
+    for method in ["PUT", "DELETE"] {
+        let matched = manifest
+            .match_route(
+                method,
+                "/backend/v3/api/featured_shelves/{scope}/{shelfCode}",
+            )
+            .unwrap_or_else(|| panic!("missing featured shelf {method} route"));
+        assert_eq!(
+            matched.required_permission,
+            Some("ai.agents.manage"),
+            "{method} must require the manage permission"
+        );
     }
 }

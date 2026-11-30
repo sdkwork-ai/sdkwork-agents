@@ -15,19 +15,20 @@
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, Query, State};
 use axum::response::Response;
-use axum::routing::get;
-use axum::{Extension, Router};
+use axum::routing::{get, put};
+use axum::{Extension, Json, Router};
 use sdkwork_web_core::WebRequestContext;
 use serde::{Deserialize, Serialize};
 
 use crate::expert_catalog::{
     normalize_catalog_locale, persona_locale_candidates, ExpertCatalogStore, ExpertCollectionRow,
-    ExpertDivisionRecord, ExpertPersonaRecord, ExpertRecord, ExpertTeamMemberRow, ExpertTeamRow,
-    EXPERT_CATALOG_LOCALES,
+    ExpertDivisionRecord, ExpertFeaturedShelfCommand, ExpertFeaturedShelfRecord,
+    ExpertPersonaRecord, ExpertRecord, ExpertTeamMemberRow, ExpertTeamRow, EXPERT_CATALOG_LOCALES,
 };
 use crate::http::AgentHttpState;
 use crate::response::{
-    finish_api_json, ApiProblem, ApiResult, PageData, PageInfo, PageMode, ResourceData,
+    finish_api_json, finish_api_response, no_content, ApiProblem, ApiResult, PageData, PageInfo,
+    PageMode, ResourceData,
 };
 
 use super::context::{AgentRequestContext, RequestScope};
@@ -58,7 +59,8 @@ pub(crate) fn routes() -> Router<AgentHttpState> {
         )
 }
 
-/// Backend-admin router fragment mirroring the read-only catalog surface.
+/// Backend-admin router fragment mirroring the catalog read surface and adding
+/// the unified featured-shelf curation writes.
 ///
 /// Every route mounts the exact handler the app surface mounts: the catalog is
 /// seeded read-only data, so the administration view is the same query. The
@@ -74,7 +76,10 @@ pub(crate) fn backend_routes() -> Router<AgentHttpState> {
         .route("/backend/v3/api/ai/experts", get(list_experts))
         .route("/backend/v3/api/ai/experts/{slug}", get(retrieve_expert))
         .route("/backend/v3/api/ai/expert_teams", get(list_expert_teams))
-        .route("/backend/v3/api/ai/expert_personas", get(list_expert_personas))
+        .route(
+            "/backend/v3/api/ai/expert_personas",
+            get(list_expert_personas),
+        )
         .route(
             "/backend/v3/api/ai/expert_collections",
             get(list_expert_collections),
@@ -82,6 +87,14 @@ pub(crate) fn backend_routes() -> Router<AgentHttpState> {
         .route(
             "/backend/v3/api/ai/expert_teams/{teamId}",
             get(retrieve_expert_team),
+        )
+        .route(
+            "/backend/v3/api/featured_shelves",
+            get(list_featured_shelves),
+        )
+        .route(
+            "/backend/v3/api/featured_shelves/{scope}/{shelfCode}",
+            put(upsert_featured_shelf).delete(delete_featured_shelf),
         )
 }
 
@@ -199,10 +212,7 @@ struct ExpertCollectionResponse {
 /// `name`/`description` and each member `label` follow the request's locale,
 /// exactly as the team payload does, while the `…En` fields keep the English
 /// text available to a client that renders a mixed-language list.
-fn collection_response(
-    collection: &ExpertCollectionRow,
-    locale: &str,
-) -> ExpertCollectionResponse {
+fn collection_response(collection: &ExpertCollectionRow, locale: &str) -> ExpertCollectionResponse {
     let (name, description) = collection.localized(locale);
     ExpertCollectionResponse {
         collection_code: collection.collection_code.clone(),
@@ -329,9 +339,7 @@ fn paginate<T>(items: Vec<T>, page: Option<i64>, page_size: Option<i64>) -> Page
     }
 }
 
-fn scope_ids(
-    context: AgentRequestContext,
-) -> ApiResult<(u64, u64)> {
+fn scope_ids(context: AgentRequestContext) -> ApiResult<(u64, u64)> {
     let scope = RequestScope::from_context(context);
     Ok((scope.tenant_id_u64()?, scope.organization_id_u64()?))
 }
@@ -558,6 +566,105 @@ async fn retrieve_expert_team(
     finish_api_json(&web_ctx, result)
 }
 
+/// Query of the unified featured-shelf list.
+#[derive(Debug, Deserialize)]
+pub struct FeaturedShelfListQuery {
+    pub scope: String,
+    #[serde(default)]
+    pub page: Option<i64>,
+    #[serde(default)]
+    pub page_size: Option<i64>,
+}
+
+fn ensure_expert_scope(scope: &str) -> ApiResult<()> {
+    if scope == "expert" {
+        Ok(())
+    } else {
+        Err(ApiProblem::invalid_parameter(format!(
+            "unsupported featured scope: {scope}"
+        )))
+    }
+}
+
+/// List the expert catalog's curated shelves through the unified featured
+/// shelf contract.
+async fn list_featured_shelves(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    query: Result<Query<FeaturedShelfListQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let result: ApiResult<PageData<ExpertFeaturedShelfRecord>> = async {
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        ensure_expert_scope(query.scope.trim())?;
+        let (tenant_id, organization_id) = scope_ids(context)?;
+        let shelves = state
+            .expert_catalog_store
+            .featured_shelves(tenant_id, organization_id)
+            .map_err(ApiProblem::from_kernel_error)?;
+        Ok(paginate(shelves, query.page, query.page_size))
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Place or replace one expert shelf and its whole member set.
+async fn upsert_featured_shelf(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    path: Result<Path<(String, String)>, PathRejection>,
+    body: Result<Json<ExpertFeaturedShelfCommand>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<ExpertFeaturedShelfRecord>> = async {
+        let Path((scope, shelf_code)) = path.map_err(ApiProblem::from_path_rejection)?;
+        let Json(mut command) = body.map_err(ApiProblem::from_json_rejection)?;
+        ensure_expert_scope(scope.trim())?;
+        if !command.scope.trim().is_empty() && command.scope.trim() != scope.trim() {
+            return Err(ApiProblem::invalid_parameter(
+                "featured command scope must match the route scope",
+            ));
+        }
+        if !command.shelf_code.trim().is_empty() && command.shelf_code.trim() != shelf_code.trim() {
+            return Err(ApiProblem::invalid_parameter(
+                "featured command shelfCode must match the route shelf code",
+            ));
+        }
+        command.scope = "expert".to_owned();
+        command.shelf_code = shelf_code.trim().to_owned();
+        let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
+        let (tenant_id, organization_id) = scope_ids(context)?;
+        let shelf = state
+            .expert_catalog_store
+            .upsert_featured_shelf(tenant_id, organization_id, operator_id, &command)
+            .map_err(ApiProblem::from_kernel_error)?;
+        Ok(ResourceData { item: shelf })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Remove one expert shelf and its members. A missing shelf is a no-op.
+async fn delete_featured_shelf(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    path: Result<Path<(String, String)>, PathRejection>,
+) -> Response {
+    let result: ApiResult<Response> = async {
+        let Path((scope, shelf_code)) = path.map_err(ApiProblem::from_path_rejection)?;
+        ensure_expert_scope(scope.trim())?;
+        let (tenant_id, organization_id) = scope_ids(context)?;
+        state
+            .expert_catalog_store
+            .delete_featured_shelf(tenant_id, organization_id, shelf_code.trim())
+            .map_err(ApiProblem::from_kernel_error)?;
+        no_content(&web_ctx)
+    }
+    .await;
+    finish_api_response(&web_ctx, result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -663,12 +770,21 @@ mod tests {
     #[test]
     fn serves_collections_with_both_locales_and_ordered_members() {
         let collection = ExpertCollectionRow {
+            id: 1,
+            uuid: "uuid-collection-ecommerce".to_owned(),
+            tenant_id: 1,
+            organization_id: 0,
             collection_code: "collection-ecommerce".to_owned(),
+            kind: "collection".to_owned(),
             name: "电商运营".to_owned(),
             name_en: "E-commerce Operations".to_owned(),
             description: "精选电商运营专家。".to_owned(),
             description_en: "Curated e-commerce operators.".to_owned(),
             cover_key: "collection-ecommerce".to_owned(),
+            artwork_url: None,
+            visibility: "public".to_owned(),
+            allowed_role_codes: Vec::new(),
+            version: 1,
             sort_order: 10,
             items: vec![
                 ExpertCollectionItemRow {
@@ -677,6 +793,8 @@ mod tests {
                     position: 0,
                     label: "电商运营专家".to_owned(),
                     label_en: "E-commerce Operations Specialist".to_owned(),
+                    display_description: None,
+                    install_with_collection: true,
                 },
                 ExpertCollectionItemRow {
                     expert_agent_id: "agent.expert.marketing-cross-border-ecommerce".to_owned(),
@@ -684,6 +802,8 @@ mod tests {
                     position: 1,
                     label: "跨境电商顾问".to_owned(),
                     label_en: "Cross-Border E-Commerce Specialist".to_owned(),
+                    display_description: None,
+                    install_with_collection: true,
                 },
             ],
         };
@@ -693,20 +813,35 @@ mod tests {
         assert_eq!(response.name_en, "E-commerce Operations");
         assert_eq!(response.cover_key, "collection-ecommerce");
         assert_eq!(response.experts.len(), 2);
-        assert_eq!(response.experts[0].expert_slug, "marketing-ecommerce-operator");
+        assert_eq!(
+            response.experts[0].expert_slug,
+            "marketing-ecommerce-operator"
+        );
         assert_eq!(response.experts[0].label, "电商运营专家");
-        assert_eq!(response.experts[0].label_en, "E-commerce Operations Specialist");
-        assert_eq!(response.experts[1].expert_agent_id, "agent.expert.marketing-cross-border-ecommerce");
+        assert_eq!(
+            response.experts[0].label_en,
+            "E-commerce Operations Specialist"
+        );
+        assert_eq!(
+            response.experts[1].expert_agent_id,
+            "agent.expert.marketing-cross-border-ecommerce"
+        );
 
         // The same collection served for English localizes the display fields
         // while keeping the English text addressable.
         let english = collection_response(&collection, "en-US");
         assert_eq!(english.name, "E-commerce Operations");
         assert_eq!(english.experts[0].label, "E-commerce Operations Specialist");
-        assert_eq!(english.experts[0].label_en, "E-commerce Operations Specialist");
+        assert_eq!(
+            english.experts[0].label_en,
+            "E-commerce Operations Specialist"
+        );
 
         let value = serde_json::to_value(&response).unwrap();
-        assert_eq!(value["experts"][0]["expertSlug"], "marketing-ecommerce-operator");
+        assert_eq!(
+            value["experts"][0]["expertSlug"],
+            "marketing-ecommerce-operator"
+        );
         assert!(value["experts"][0]["expertAgentId"].is_string());
         assert_eq!(value["descriptionEn"], "Curated e-commerce operators.");
         assert_eq!(value["sortOrder"], 10);
@@ -740,13 +875,15 @@ async fn list_expert_personas(
             .personas(tenant_id, organization_id, locale)
             .map_err(ApiProblem::from_kernel_error)?
             .into_iter()
-            .map(|persona: crate::expert_catalog::ExpertPersonaRecord| ExpertPersonaResponse {
-                expert_slug: persona.expert_slug,
-                agent_id: persona.expert_agent_id,
-                locale: persona.locale,
-                persona: persona.persona_text,
-                content_sha256: persona.content_sha256,
-            })
+            .map(
+                |persona: crate::expert_catalog::ExpertPersonaRecord| ExpertPersonaResponse {
+                    expert_slug: persona.expert_slug,
+                    agent_id: persona.expert_agent_id,
+                    locale: persona.locale,
+                    persona: persona.persona_text,
+                    content_sha256: persona.content_sha256,
+                },
+            )
             .collect::<Vec<_>>();
         Ok(paginate(items, query.page, query.page_size))
     }

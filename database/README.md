@@ -58,7 +58,9 @@ schemas up to the folded baseline (`0001` tool configuration/asset tables,
 session execution placement, `0004` agent role assignment, `0005` managed agent
 category catalog, `0006`-`0008` manifest-derived delivery projections and
 invariants, `0009` built-in chat agent tenant visibility, `0010` expert team and
-persona aggregates, `0011` expert market profiles and collections), so shared
+ persona aggregates, `0011` expert market profiles and collections, `0015`
+ expert collection kind and the unified featured-shelf presentation columns),
+ so shared
 development schemas converge on the baseline without replaying from an empty
 schema.
 
@@ -85,8 +87,57 @@ are indexed with GIN for role-membership filtering.
 This module is in **initialization state** for greenfield deployments:
 
 1. **Baseline** — `database/ddl/baseline/{engine}/0001_agents_baseline.sql` contains the full DDL snapshot.
-2. **Migrations** — `database/migrations/{engine}/` holds the ordered catch-up and catalog migrations (`0001`..`0011`); fresh baseline installs no-op them through `IF NOT EXISTS`.
+2. **Migrations** — `database/migrations/{engine}/` holds the ordered catch-up and catalog migrations (`0001`..`0015`); fresh baseline installs no-op them through `IF NOT EXISTS`.
 3. **Drift** — run `pnpm db:drift:check` before release.
+
+## Initialization and release sync
+
+A database is created and filled by two steps, and the same two steps upgrade an
+existing one:
+
+1. **Provision** — `pnpm run db:postgres:init` creates the role, the database
+   and the schema from the unified `config/host/postgres.env` profile. A
+   deployment that already owns its database skips this step.
+2. **Initialize** — `pnpm run db:init` materializes the baseline, applies every
+   pending migration and seeds the catalog for **every locale the seed manifest
+   declares** (`zh-CN` and `en-US` today). `pnpm run db:bootstrap` is the same
+   run without the baseline step, for a database that already exists.
+
+Release synchronization reuses step 2: `pnpm run db:bootstrap` applies new
+migrations and re-applies any seed whose content changed, because a seed's
+identity includes its content checksum. Unchanged seeds are skipped, so a
+release run over an already current database reports `0 seed script(s)`.
+`--locale <tag>` narrows a seed run to one locale when that is all a deployment
+serves.
+
+Migration and seed checksums are computed over line-ending-normalized content,
+and a history row written before that normalization (raw CRLF hash) is still
+accepted while the file's content matches. This keeps a Windows checkout
+(`core.autocrlf`) and the LF content CI applies on one identity instead of
+failing the upgrade with a false `checksum_mismatch`.
+
+## Verification
+
+`database/verification/*.sql` holds the live post-seed contracts. A script that asserts a composed deployment (the agent catalog binds knowledge and memory spaces owned by those modules) is only meaningful where those modules are seeded into the same schema; the expert catalog contract is standalone.
+`pnpm run db:verify` runs every script in it against the configured database;
+`pnpm run db:verify:catalog` runs only the expert catalog check. The expert
+catalog contract asserts:
+
+- 331 expert agents and 331 versions, grouped into 22 expert categories;
+- 5 expert teams with 15 ordered members, each member resolving to a seeded
+  expert;
+- 662 persona rows (331 per locale, `zh-CN` and `en-US`);
+- 331 editorial market profiles, 6 curated collections and 18 collection items,
+  each item resolving to a seeded expert and its own shelf.
+
+The catalog query plan is reviewed against the seeded size: the expert list
+reads `ai_agent` by tenant, organization, status and the manifest's expert
+domain, the profile join uses `uk_ai_expert_profile_expert`, and team, member,
+persona, collection and collection-item reads each use the composite index that
+matches their filter and order columns. At the current 331-expert size the
+planner chooses a sequential scan over `ai_agent`, so no speculative index is
+added; the existing tenant/status and category indexes already serve the
+filtered reads as the table grows.
 
 ## Commands
 
@@ -99,4 +150,6 @@ pnpm run db:migrate
 pnpm run db:seed
 pnpm run db:status
 pnpm run db:drift:check
+pnpm run db:verify
+pnpm run db:verify:catalog
 ```

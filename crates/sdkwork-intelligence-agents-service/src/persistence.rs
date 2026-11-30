@@ -23,14 +23,13 @@ use crate::domain::{
 };
 use crate::ports::{
     validate_completed_turn_items, AgentAuditSink, AgentListQuery, AgentRepository,
-    AuditEventListQuery, CompositionSlotListQuery, ExecutionHostListQuery,
-    ExecutionPlacementListQuery,
-    InteractionListQuery, ItemFeedbackListQuery, McpMarketplaceListQuery,
-    ProjectCompositionSlotListQuery, ProjectListQuery, ProviderBindingListQuery,
-    ResourceUserStateListQuery, RuntimeExecutionListQuery, SessionActivitySummaryListQuery,
-    SessionCheckpointListQuery, SessionItemListQuery, SessionItemListSort, SessionListQuery,
-    SessionRuntimeBindingListQuery, TaskListQuery, TurnListQuery, TurnRequestWriteOutcome,
-    WorkspaceListQuery,
+    AgentVisibilityPolicyRecord, AuditEventListQuery, CompositionSlotListQuery,
+    ExecutionHostListQuery, ExecutionPlacementListQuery, InteractionListQuery,
+    ItemFeedbackListQuery, McpMarketplaceListQuery, ProjectCompositionSlotListQuery,
+    ProjectListQuery, ProviderBindingListQuery, ResourceUserStateListQuery,
+    RuntimeExecutionListQuery, SessionActivitySummaryListQuery, SessionCheckpointListQuery,
+    SessionItemListQuery, SessionItemListSort, SessionListQuery, SessionRuntimeBindingListQuery,
+    TaskListQuery, TurnListQuery, TurnRequestWriteOutcome, WorkspaceListQuery,
 };
 #[cfg(feature = "postgres-sync")]
 use crate::postgres_sync_pool::{BlockingPostgresPool, PgRow};
@@ -162,18 +161,20 @@ pub use sql::{
     SQL_LIST_RUNTIME_EXECUTIONS, SQL_LIST_STALE_RUNTIME_EXECUTIONS, SQL_LIST_WEBHOOK_SUBSCRIPTIONS,
     SQL_SELECT_ACTIVE_AGENT_PROVIDER_BINDING, SQL_SELECT_AGENT_BY_TENANT_AND_AGENT_ID,
     SQL_SELECT_AGENT_COMPOSITION_SLOT, SQL_SELECT_AGENT_PROVIDER_BINDING, SQL_SELECT_AGENT_VERSION,
-    SQL_SELECT_RUNTIME_EXECUTION, SQL_SELECT_WEBHOOK_DELIVERY, SQL_SELECT_WEBHOOK_SUBSCRIPTION,
-    SQL_SUMMARIZE_AGENT_USAGE, SQL_UPDATE_AGENT, SQL_UPDATE_AGENT_COMPOSITION_SLOT,
-    SQL_UPDATE_AGENT_PROVIDER_BINDING, SQL_UPDATE_RUNTIME_EXECUTION,
+    SQL_SELECT_AGENT_VISIBILITY_POLICY, SQL_SELECT_RUNTIME_EXECUTION, SQL_SELECT_WEBHOOK_DELIVERY,
+    SQL_SELECT_WEBHOOK_SUBSCRIPTION, SQL_SUMMARIZE_AGENT_USAGE, SQL_UPDATE_AGENT,
+    SQL_UPDATE_AGENT_COMPOSITION_SLOT, SQL_UPDATE_AGENT_PROVIDER_BINDING,
+    SQL_UPDATE_RUNTIME_EXECUTION, SQL_UPSERT_AGENT_VISIBILITY_POLICY,
 };
 #[cfg(feature = "postgres-sync")]
 pub use sql::{
     SQL_ACTIVATE_AGENT_SESSION_EXECUTION_PLACEMENT, SQL_ACTIVATE_AGENT_SESSION_RUNTIME_BINDING,
     SQL_APPEND_TURN_STREAMING_CONTENT, SQL_CLAIM_PENDING_OUTBOX_EVENTS,
     SQL_CLEAR_TURN_STREAMING_CONTENT, SQL_COMPLETE_AGENT_TURN_STATE, SQL_COMPLETE_OUTBOX_EVENT,
-    SQL_COUNT_AGENT_INTERACTIONS, SQL_COUNT_AGENT_ITEM_FEEDBACK, SQL_COUNT_AGENT_PROJECTS,
-    SQL_COUNT_AGENT_PROJECT_COMPOSITION_SLOTS, SQL_COUNT_AGENT_RESOURCE_USER_STATES,
-    SQL_COUNT_AGENT_SESSIONS, SQL_COUNT_AGENT_SESSION_CHECKPOINTS, SQL_COUNT_AGENT_SESSION_ITEMS,
+    SQL_COUNT_AGENT_EXECUTION_HOSTS, SQL_COUNT_AGENT_INTERACTIONS, SQL_COUNT_AGENT_ITEM_FEEDBACK,
+    SQL_COUNT_AGENT_PROJECTS, SQL_COUNT_AGENT_PROJECT_COMPOSITION_SLOTS,
+    SQL_COUNT_AGENT_RESOURCE_USER_STATES, SQL_COUNT_AGENT_SESSIONS,
+    SQL_COUNT_AGENT_SESSION_CHECKPOINTS, SQL_COUNT_AGENT_SESSION_ITEMS,
     SQL_COUNT_AGENT_SESSION_RUNTIME_BINDINGS, SQL_COUNT_AGENT_TURNS, SQL_COUNT_AGENT_WORKSPACES,
     SQL_COUNT_TURN_INPUT_QUEUE_ENTRIES, SQL_COUNT_WEBHOOK_SUBSCRIPTIONS,
     SQL_DEACTIVATE_CURRENT_AGENT_SESSION_RUNTIME_BINDINGS,
@@ -183,7 +184,7 @@ pub use sql::{
     SQL_INSERT_AGENT_SESSION_CHECKPOINT, SQL_INSERT_AGENT_SESSION_EXECUTION_PLACEMENT,
     SQL_INSERT_AGENT_SESSION_ITEM, SQL_INSERT_AGENT_SESSION_RUNTIME_BINDING, SQL_INSERT_AGENT_TASK,
     SQL_INSERT_AGENT_TOOL_ASSET, SQL_INSERT_AGENT_TURN, SQL_INSERT_AGENT_WORKSPACE,
-    SQL_LIST_AGENT_INTERACTIONS, SQL_LIST_AGENT_ITEM_DRIVE_REFS,
+    SQL_LIST_AGENT_EXECUTION_HOSTS, SQL_LIST_AGENT_INTERACTIONS, SQL_LIST_AGENT_ITEM_DRIVE_REFS,
     SQL_LIST_AGENT_ITEM_DRIVE_REFS_BATCH, SQL_LIST_AGENT_ITEM_FEEDBACK, SQL_LIST_AGENT_PROJECTS,
     SQL_LIST_AGENT_PROJECT_COMPOSITION_SLOTS, SQL_LIST_AGENT_RESOURCE_USER_STATES,
     SQL_LIST_AGENT_SESSIONS, SQL_LIST_AGENT_SESSION_ACTIVITY_HEADS,
@@ -193,7 +194,6 @@ pub use sql::{
     SQL_LIST_AGENT_SESSION_ITEMS_DESC, SQL_LIST_AGENT_SESSION_ITEMS_RECENT_CONTEXT,
     SQL_LIST_AGENT_SESSION_RUNTIME_BINDINGS, SQL_LIST_AGENT_TASKS, SQL_LIST_AGENT_TOOL_ASSETS,
     SQL_LIST_AGENT_TOOL_CONFIGURATIONS, SQL_LIST_AGENT_TURNS, SQL_LIST_AGENT_WORKSPACES,
-    SQL_COUNT_AGENT_EXECUTION_HOSTS, SQL_LIST_AGENT_EXECUTION_HOSTS,
     SQL_LIST_AUDIT_EVENTS_BY_TENANT_AND_AGENT_ID, SQL_LIST_ELIGIBLE_AGENT_EXECUTION_HOSTS,
     SQL_LIST_RECONCILABLE_AGENT_TURNS, SQL_LIST_TURN_INPUT_QUEUE_ENTRIES,
     SQL_LOCK_AGENT_PROJECT_WORKSPACE_NAME, SQL_LOCK_AGENT_SESSION_RUNTIME_BINDING,
@@ -2497,9 +2497,7 @@ fn validate_agent_business_storage_contract(record: &AgentBusinessRecord) -> Ker
     for code in &record.allowed_role_codes {
         let trimmed = code.trim();
         let mut chars = trimmed.chars();
-        let valid = chars
-            .next()
-            .is_some_and(|value| value.is_ascii_lowercase())
+        let valid = chars.next().is_some_and(|value| value.is_ascii_lowercase())
             && chars.all(|value| {
                 value.is_ascii_lowercase()
                     || value.is_ascii_digit()
@@ -2949,6 +2947,20 @@ pub trait AgentRepositoryAdapter: Send + Sync {
     fn get_row(&self, tenant_id: u64, agent_id: &str) -> KernelResult<Option<AgentBusinessRow>>;
     fn list_rows(&self, query: &AgentListQuery) -> KernelResult<Vec<AgentBusinessRow>>;
     fn count_rows(&self, query: &AgentListQuery) -> KernelResult<u64>;
+    fn get_visibility_policy(&self, _tenant_id: u64) -> KernelResult<AgentVisibilityPolicyRecord> {
+        Ok(AgentVisibilityPolicyRecord::default())
+    }
+    fn update_visibility_policy(
+        &self,
+        _tenant_id: u64,
+        _role_restriction_enabled: bool,
+        _expected_version: u64,
+        _updated_by: u64,
+    ) -> KernelResult<AgentVisibilityPolicyRecord> {
+        Err(KernelError::conflict(
+            "agent visibility policy is not persisted by this adapter",
+        ))
+    }
     fn insert_workspace_row(&self, row: AgentWorkspaceRow) -> KernelResult<()>;
     fn update_workspace_row(&self, row: AgentWorkspaceRow) -> KernelResult<()>;
     fn get_workspace_row(
@@ -3652,6 +3664,25 @@ where
 
     fn count_agents(&self, query: &AgentListQuery) -> KernelResult<u64> {
         self.adapter.count_rows(query)
+    }
+
+    fn get_visibility_policy(&self, tenant_id: u64) -> KernelResult<AgentVisibilityPolicyRecord> {
+        self.adapter.get_visibility_policy(tenant_id)
+    }
+
+    fn update_visibility_policy(
+        &self,
+        tenant_id: u64,
+        role_restriction_enabled: bool,
+        expected_version: u64,
+        updated_by: u64,
+    ) -> KernelResult<AgentVisibilityPolicyRecord> {
+        self.adapter.update_visibility_policy(
+            tenant_id,
+            role_restriction_enabled,
+            expected_version,
+            updated_by,
+        )
     }
 
     fn insert_runtime_execution(&self, record: AgentRuntimeExecutionRecord) -> KernelResult<()> {
@@ -7171,7 +7202,8 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 offset,
                 category_code,
                 role_codes,
-                status_code
+                status_code,
+                query.role_restriction_enabled
             )?;
 
             let mut mapped_rows = Vec::with_capacity(rows.len());
@@ -7216,7 +7248,8 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 visibility_code,
                 category_code,
                 role_codes,
-                status_code
+                status_code,
+                query.role_restriction_enabled
             )?;
             let total: i64 = row
                 .map(|value| {
@@ -7227,6 +7260,70 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 .transpose()?
                 .unwrap_or(0);
             int64_to_u64(total, "total_count")
+        })
+    }
+
+    fn get_visibility_policy(&self, tenant_id: u64) -> KernelResult<AgentVisibilityPolicyRecord> {
+        let tenant_id = u64_to_i64(tenant_id, "tenant_id")?;
+        self.with_pool(|pool| {
+            let row = pg_query_optional!(pool, SQL_SELECT_AGENT_VISIBILITY_POLICY, tenant_id)?;
+            match row {
+                Some(row) => Ok(AgentVisibilityPolicyRecord {
+                    role_restriction_enabled: row
+                        .try_get("role_restriction_enabled")
+                        .map_err(map_sqlx_error)?,
+                    version: int64_to_u64(
+                        row.try_get::<i64, _>("version").map_err(map_sqlx_error)?,
+                        "version",
+                    )?,
+                    updated_at: row.try_get("updated_at").map_err(map_sqlx_error)?,
+                    updated_by: int64_to_u64(
+                        row.try_get::<i64, _>("updated_by")
+                            .map_err(map_sqlx_error)?,
+                        "updated_by",
+                    )?,
+                }),
+                None => Ok(AgentVisibilityPolicyRecord::default()),
+            }
+        })
+    }
+
+    fn update_visibility_policy(
+        &self,
+        tenant_id: u64,
+        role_restriction_enabled: bool,
+        expected_version: u64,
+        updated_by: u64,
+    ) -> KernelResult<AgentVisibilityPolicyRecord> {
+        let tenant_id = u64_to_i64(tenant_id, "tenant_id")?;
+        let expected_version = u64_to_i64(expected_version, "expected_version")?;
+        let updated_by = u64_to_i64(updated_by, "updated_by")?;
+        self.with_pool(|pool| {
+            let row = pg_query_optional!(
+                pool,
+                SQL_UPSERT_AGENT_VISIBILITY_POLICY,
+                tenant_id,
+                role_restriction_enabled,
+                updated_by,
+                expected_version
+            )?;
+            let row = row
+                .ok_or_else(|| KernelError::conflict("agent visibility policy version changed"))?;
+            Ok(AgentVisibilityPolicyRecord {
+                role_restriction_enabled: row
+                    .try_get("role_restriction_enabled")
+                    .map_err(map_sqlx_error)?,
+                version: int64_to_u64(
+                    row.try_get::<i64, _>("version").map_err(map_sqlx_error)?,
+                    "version",
+                )?,
+                updated_at: row.try_get("updated_at").map_err(map_sqlx_error)?,
+                updated_by: int64_to_u64(
+                    row.try_get::<i64, _>("updated_by")
+                        .map_err(map_sqlx_error)?,
+                    "updated_by",
+                )?,
+            })
         })
     }
 
@@ -9578,7 +9675,10 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 status
             )?
             .ok_or_else(|| KernelError::provider_error("host count query failed", "no row"))?;
-            int64_to_u64(row.try_get("total_count").map_err(map_sqlx_error)?, "total_count")
+            int64_to_u64(
+                row.try_get("total_count").map_err(map_sqlx_error)?,
+                "total_count",
+            )
         })
     }
 

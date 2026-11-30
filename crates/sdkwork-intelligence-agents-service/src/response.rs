@@ -683,8 +683,8 @@ mod stream_error_frame_tests {
 
     #[test]
     fn funding_problem_frame_carries_code_status_and_action() {
-        let problem = ApiProblem::payment_required("insufficient account balance")
-            .with_recharge_action();
+        let problem =
+            ApiProblem::payment_required("insufficient account balance").with_recharge_action();
         let frame = problem.stream_error_frame();
         assert_eq!(frame["eventType"], "error");
         assert_eq!(frame["problem"]["status"], 402);

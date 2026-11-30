@@ -26,6 +26,9 @@ coverage/
 artifacts/
 **/artifacts/
 
+# Scratch reports produced by local tooling
+.tmp-*
+
 # SDKWork local runtime state
 .runtime/
 **/.runtime/

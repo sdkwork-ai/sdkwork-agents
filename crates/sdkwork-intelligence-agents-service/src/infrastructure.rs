@@ -7185,7 +7185,12 @@ fn agent_matches_list_query(record: &AgentBusinessRecord, query: &AgentListQuery
     }
     if !query
         .catalog_view
-        .allows(record.category_code.as_deref(), &record.allowed_role_codes)
+        .allows_category(record.category_code.as_deref())
+    {
+        return false;
+    }
+    if query.role_restriction_enabled
+        && !query.catalog_view.allows_roles(&record.allowed_role_codes)
     {
         return false;
     }
@@ -7617,6 +7622,43 @@ mod tests {
             updated_at: "2026-06-01T00:00:00Z".to_string(),
             deleted_at: None,
         }
+    }
+
+    /// The tenant switch, not the caller's role scope, decides whether the role
+    /// half of the catalog view participates. With the switch off an agent whose
+    /// granted roles do not include the caller is still listed (the category
+    /// filter keeps applying); with it on the role grant hides it.
+    #[test]
+    fn role_restriction_switch_controls_the_role_half_of_the_catalog_view() {
+        let record = scoped_agent_record(
+            10,
+            "agent.engineering.restricted",
+            Some("engineering"),
+            &["org_admin"],
+        );
+        let mut query = AgentListQuery::for_tenant(100_001);
+        query.catalog_view = sdkwork_utils_rust::CatalogViewFilter::from_query(
+            Some("engineering"),
+            Some("org_finance"),
+        );
+
+        assert!(
+            !agent_matches_list_query(&record, &query),
+            "an enabled policy must hide an agent the caller has no role for"
+        );
+
+        query.role_restriction_enabled = false;
+        assert!(
+            agent_matches_list_query(&record, &query),
+            "a disabled policy ignores the role grant but keeps the category filter"
+        );
+
+        query.catalog_view =
+            sdkwork_utils_rust::CatalogViewFilter::from_query(Some("finance"), Some("org_finance"));
+        assert!(
+            !agent_matches_list_query(&record, &query),
+            "the category filter still applies when the policy is off"
+        );
     }
 
     fn seeded_listing_repository() -> InMemoryAgentRepository {

@@ -70,6 +70,8 @@
     "db:status": "node scripts/agents-database.mjs status",
     "db:drift": "node scripts/agents-database.mjs drift",
     "db:drift:check": "node scripts/agents-database.mjs drift-check",
+    "db:verify": "node scripts/agents-database.mjs verify",
+    "db:verify:catalog": "node scripts/agents-database.mjs verify --only expert_catalog",
     "db:bootstrap": "node scripts/agents-database.mjs bootstrap",
     "db:postgres:plan": "node ../sdkwork-specs/tools/postgres/postgres-db-cli.mjs --mode plan --config config/host/postgres.env --app-root . --dry-run",
     "db:postgres:init": "node ../sdkwork-specs/tools/postgres/postgres-db-cli.mjs --mode init --config config/host/postgres.env --app-root .",

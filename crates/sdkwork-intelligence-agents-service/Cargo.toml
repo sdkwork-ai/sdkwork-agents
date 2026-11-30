@@ -38,6 +38,7 @@ sdkwork-agent-kernel.workspace = true
 sdkwork-code-kernel.workspace = true
 rand.workspace = true
 sdkwork-utils-rust.workspace = true
+sdkwork-featured-contract.workspace = true
 sdkwork-database-id.workspace = true
 sdkwork-intelligence-prompts-ai-contract.workspace = true
 cloudrouter-open-sdk.workspace = true
@@ -68,6 +69,7 @@ async-trait.workspace = true
 serde_yaml.workspace = true
 serde_urlencoded.workspace = true
 sdkwork-agents-database-host.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [[test]]
 name = "agent_postgres_sync_contracts"

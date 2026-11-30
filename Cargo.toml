@@ -117,6 +117,7 @@ sdkwork-database-repository = { path = "../sdkwork-database/crates/sdkwork-datab
 sdkwork-utils-rust = { path = "../sdkwork-utils/packages/sdkwork-utils-rust" }
 sdkwork-database-id = { path = "../sdkwork-database/crates/sdkwork-database-id", package = "sdkwork-database-id" }
 sdkwork-intelligence-prompts-ai-contract = { path = "../sdkwork-prompts/crates/sdkwork-intelligence-prompts-ai-contract" }
+sdkwork-featured-contract = { path = "../sdkwork-appbase/crates/sdkwork-featured-contract" }
 
 # Local intelligence agents service + HTTP routes (application-owned)
 sdkwork-intelligence-agents-service = { path = "crates/sdkwork-intelligence-agents-service", features = ["http-axum", "postgres-sync"] }

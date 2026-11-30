@@ -33,7 +33,9 @@ pub(crate) async fn ensure_outbound_target_is_public(
     let url = reqwest::Url::parse(raw)
         .map_err(|error| OutboundUrlError(format!("invalid outbound URL: {error}")))?;
     if !matches!(url.scheme(), "http" | "https") {
-        return Err(OutboundUrlError("outbound URL must use http or https".to_string()));
+        return Err(OutboundUrlError(
+            "outbound URL must use http or https".to_string(),
+        ));
     }
     let host = url
         .host_str()

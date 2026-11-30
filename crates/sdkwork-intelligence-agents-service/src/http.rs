@@ -3478,6 +3478,11 @@ pub fn build_backend_routes() -> Router<AgentHttpState> {
             get(backend_list_agents).post(backend_create_agent),
         )
         .route(
+            "/backend/v3/api/ai/agents/visibility_policy",
+            get(backend_get_agent_visibility_policy)
+                .put(backend_update_agent_visibility_policy),
+        )
+        .route(
             "/backend/v3/api/ai/agents/{agentId}",
             get(backend_get_agent).patch(backend_update_agent),
         )
@@ -6375,6 +6380,89 @@ async fn backend_list_agents(
     let result: ApiResult<PageData<AgentRecordResponse>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         execute_list(state, query, RequestScope::from_context(context), false).await
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AgentVisibilityPolicyResponse {
+    role_restriction_enabled: bool,
+    version: String,
+    updated_at: String,
+    updated_by: String,
+}
+
+impl From<crate::ports::AgentVisibilityPolicyRecord> for AgentVisibilityPolicyResponse {
+    fn from(record: crate::ports::AgentVisibilityPolicyRecord) -> Self {
+        Self {
+            role_restriction_enabled: record.role_restriction_enabled,
+            version: record.version.to_string(),
+            updated_at: record.updated_at,
+            updated_by: record.updated_by.to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateAgentVisibilityPolicyBody {
+    role_restriction_enabled: bool,
+    #[serde(with = "sdkwork_utils_rust::serde_uint64")]
+    expected_version: u64,
+}
+
+fn policy_tenant_id(scope: &RequestScope) -> Result<u64, ApiProblem> {
+    scope
+        .tenant_id
+        .parse::<u64>()
+        .map_err(|_| ApiProblem::validation("tenant scope must be numeric"))
+}
+
+async fn backend_get_agent_visibility_policy(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<sdkwork_web_core::WebRequestContext>,
+) -> Response {
+    let result: ApiResult<ResourceData<AgentVisibilityPolicyResponse>> = async {
+        let scope = RequestScope::from_context(context);
+        let tenant_id = policy_tenant_id(&scope)?;
+        let record = with_service(&state, move |service| {
+            service.get_visibility_policy(tenant_id)
+        })
+        .await?;
+        Ok(ResourceData {
+            item: record.into(),
+        })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+async fn backend_update_agent_visibility_policy(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<sdkwork_web_core::WebRequestContext>,
+    body: Result<Json<UpdateAgentVisibilityPolicyBody>, JsonRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<AgentVisibilityPolicyResponse>> = async {
+        let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let tenant_id = policy_tenant_id(&scope)?;
+        let updated_by = scope.owner_user_id.parse::<u64>().unwrap_or(0);
+        let record = with_service(&state, move |service| {
+            service.update_visibility_policy(
+                tenant_id,
+                body.role_restriction_enabled,
+                body.expected_version,
+                updated_by,
+            )
+        })
+        .await?;
+        Ok(ResourceData {
+            item: record.into(),
+        })
     }
     .await;
     finish_api_json(&web_ctx, result)
@@ -13953,6 +14041,10 @@ async fn execute_list(
     owner_scoped: bool,
 ) -> ApiResult<PageData<AgentRecordResponse>> {
     let include_deleted = query.include_deleted.unwrap_or(false);
+    let policy_tenant_id = scope
+        .tenant_id
+        .parse::<u64>()
+        .map_err(|_| ApiProblem::validation("tenant scope must be numeric"))?;
     let (page, page_size) = normalized_pagination(query.page, query.page_size)?;
     // The marketplace scope is the public storefront: it lists only public
     // agents that are actually published, so a draft or archived agent the
@@ -13986,6 +14078,18 @@ async fn execute_list(
     let mut command = request_dto
         .into_command(scope.subject)
         .map_err(ApiProblem::from_kernel_error)?;
+    // The tenant switch only governs the public marketplace listing; an
+    // owner-scoped console listing and the backend management view keep their
+    // full result set.
+    command.query.role_restriction_enabled = if market_scope {
+        with_service(&state, move |service| {
+            service.get_visibility_policy(policy_tenant_id)
+        })
+        .await?
+        .role_restriction_enabled
+    } else {
+        false
+    };
     if market_scope {
         command.query.status = Some(crate::domain::AgentBusinessStatus::Active);
     }
@@ -19001,12 +19105,21 @@ mod expert_catalog_http_tests {
                 }],
             }])
             .with_collections(vec![ExpertCollectionRow {
+                id: 1,
+                uuid: "uuid-collection-ecommerce".to_owned(),
+                tenant_id: 100001,
+                organization_id: 0,
                 collection_code: "collection-ecommerce".to_owned(),
+                kind: "collection".to_owned(),
                 name: "电商运营".to_owned(),
                 name_en: "E-commerce operations".to_owned(),
                 description: "精选电商专家".to_owned(),
                 description_en: "Curated e-commerce experts".to_owned(),
                 cover_key: "ecommerce".to_owned(),
+                artwork_url: None,
+                visibility: "public".to_owned(),
+                allowed_role_codes: Vec::new(),
+                version: 1,
                 sort_order: 10,
                 items: vec![
                     ExpertCollectionItemRow {
@@ -19015,6 +19128,8 @@ mod expert_catalog_http_tests {
                         position: 0,
                         label: "中国电商运营专家".to_owned(),
                         label_en: "China e-commerce operator".to_owned(),
+                        display_description: None,
+                        install_with_collection: true,
                     },
                     ExpertCollectionItemRow {
                         expert_agent_id: "agent.expert.engineering-api".to_owned(),
@@ -19022,6 +19137,8 @@ mod expert_catalog_http_tests {
                         position: 1,
                         label: "商家宣传页设计师".to_owned(),
                         label_en: "Storefront designer".to_owned(),
+                        display_description: None,
+                        install_with_collection: true,
                     },
                 ],
             }])
@@ -19069,9 +19186,142 @@ mod expert_catalog_http_tests {
         (status, body)
     }
 
+    async fn send_json(
+        app: &axum::Router,
+        method: &str,
+        uri: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut builder = Request::builder().method(method).uri(uri);
+        if body.is_some() {
+            builder = builder.header("content-type", "application/json");
+        }
+        let request = builder
+            .body(match body {
+                Some(value) => Body::from(value.to_string()),
+                None => Body::empty(),
+            })
+            .expect("request should be built");
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("request should be served");
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("response body should read");
+        let body = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).expect("response body should be json")
+        };
+        (status, body)
+    }
+
+    fn featured_command(kind: &str, members: &[(&str, i32)]) -> Value {
+        serde_json::json!({
+            "scope": "expert",
+            "shelfCode": "collection-ecommerce",
+            "kind": kind,
+            "title": "电商运营",
+            "description": "精选电商运营专家。",
+            "titleLocales": {
+                "zh-CN": "电商运营",
+                "en-US": "E-commerce operations"
+            },
+            "descriptionLocales": {
+                "zh-CN": "精选电商运营专家。",
+                "en-US": "Curated e-commerce experts"
+            },
+            "artworkUrl": "ecommerce",
+            "sortOrder": 10,
+            "visibility": "public",
+            "allowedRoleCodes": [],
+            "members": members.iter().map(|(key, sort_order)| serde_json::json!({
+                "itemKey": key,
+                "sortOrder": sort_order,
+                "installWithCollection": true,
+                "displayName": format!("{key} card"),
+                "displayDescription": "curated copy"
+            })).collect::<Vec<_>>()
+        })
+    }
+
+    #[tokio::test]
+    async fn serves_and_replaces_the_expert_featured_shelf() {
+        let app = router();
+        let (status, body) = get_json(&app, "/backend/v3/api/featured_shelves?scope=expert").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let shelf = &body["data"]["items"][0];
+        assert_eq!(shelf["scope"], "expert");
+        assert_eq!(shelf["kind"], "collection");
+        assert_eq!(shelf["shelfCode"], "collection-ecommerce");
+        assert_eq!(shelf["version"], "1");
+
+        // An item shelf with two members is rejected before storage.
+        let (status, body) = send_json(
+            &app,
+            "PUT",
+            "/backend/v3/api/featured_shelves/expert/collection-ecommerce",
+            Some(featured_command(
+                "item",
+                &[
+                    ("agent.expert.design-ui", 0),
+                    ("agent.expert.engineering-api", 10),
+                ],
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+        let (status, body) = send_json(
+            &app,
+            "PUT",
+            "/backend/v3/api/featured_shelves/expert/collection-ecommerce",
+            Some(featured_command(
+                "collection",
+                &[
+                    ("agent.expert.engineering-api", 10),
+                    ("agent.expert.design-ui", 0),
+                ],
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let item = &body["data"]["item"];
+        assert_eq!(
+            item["items"]
+                .as_array()
+                .expect("members")
+                .iter()
+                .map(|member| member["itemKey"].as_str().unwrap_or_default())
+                .collect::<Vec<_>>(),
+            vec!["agent.expert.design-ui", "agent.expert.engineering-api"]
+        );
+        assert_eq!(
+            item["items"][0]["displayName"],
+            "agent.expert.design-ui card"
+        );
+        assert_eq!(item["items"][0]["displayDescription"], "curated copy");
+        assert_eq!(item["version"], "2");
+
+        let (status, body) = send_json(
+            &app,
+            "DELETE",
+            "/backend/v3/api/featured_shelves/expert/collection-ecommerce",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+        let (_, body) = get_json(&app, "/backend/v3/api/featured_shelves?scope=expert").await;
+        assert!(body["data"]["items"].as_array().expect("items").is_empty());
+    }
+
     #[tokio::test]
     async fn serves_experts_with_the_market_profile_fields() {
-        let (status, body) = get_json(&router(), "/app/v3/api/ai/experts?page=1&page_size=10").await;
+        let (status, body) =
+            get_json(&router(), "/app/v3/api/ai/experts?page=1&page_size=10").await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let items = body["data"]["items"]
             .as_array()
@@ -19097,8 +19347,11 @@ mod expert_catalog_http_tests {
 
     #[tokio::test]
     async fn serves_divisions_with_counts() {
-        let (status, body) =
-            get_json(&router(), "/app/v3/api/ai/expert_divisions?page=1&page_size=10").await;
+        let (status, body) = get_json(
+            &router(),
+            "/app/v3/api/ai/expert_divisions?page=1&page_size=10",
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let items = body["data"]["items"].as_array().expect("divisions");
         assert_eq!(items.len(), 2);
@@ -19154,9 +19407,11 @@ mod expert_catalog_http_tests {
 
     #[tokio::test]
     async fn filters_by_division_and_reports_missing_experts() {
-        let (status, body) =
-            get_json(&router(), "/app/v3/api/ai/experts?page=1&page_size=10&division=engineering")
-                .await;
+        let (status, body) = get_json(
+            &router(),
+            "/app/v3/api/ai/experts?page=1&page_size=10&division=engineering",
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let items = body["data"]["items"].as_array().expect("filtered items");
         assert_eq!(items.len(), 1);
@@ -19173,7 +19428,9 @@ mod expert_catalog_http_tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        let items = body["data"]["items"].as_array().expect("prefixed division items");
+        let items = body["data"]["items"]
+            .as_array()
+            .expect("prefixed division items");
         assert_eq!(items.len(), 1);
         assert_eq!(items[0]["slug"], "engineering-api");
     }
@@ -19217,7 +19474,11 @@ mod expert_catalog_http_tests {
             let (app_status, app_body) = get_json(&router(), app_uri).await;
             let (backend_status, backend_body) = get_json(&router(), backend_uri).await;
             assert_eq!(app_status, StatusCode::OK, "{app_uri}: {app_body}");
-            assert_eq!(backend_status, StatusCode::OK, "{backend_uri}: {backend_body}");
+            assert_eq!(
+                backend_status,
+                StatusCode::OK,
+                "{backend_uri}: {backend_body}"
+            );
             assert_eq!(
                 backend_body, app_body,
                 "{backend_uri} must reuse the app expert catalog query"

@@ -105,7 +105,7 @@ assert.doesNotMatch(
 
 const openApiContracts = [
   ['app', 'agents-app-api.openapi.yaml', 134],
-  ['backend', 'agents-backend-api.openapi.yaml', 76],
+  ['backend', 'agents-backend-api.openapi.yaml', 81],
   ['open', 'agents-open-api.openapi.yaml', 56],
 ];
 const forbiddenScopeFields = new Set(['tenantId', 'organizationId', 'ownerUserId']);

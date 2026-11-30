@@ -4,7 +4,7 @@
 
 - Version: `6.0.0`
 - Status: active
-- Total operations: 266
+- Total operations: 271
 - Domain model: `AgentWorkspace -> AgentProject -> AgentSession -> AgentTurn -> AgentSessionItem -> AgentInteraction`
 
 ## 1. Authorities
@@ -15,7 +15,7 @@ deterministic inventory and must be regenerated after an authority change.
 | Surface | Prefix | Operations | Authentication | Consumer SDK |
 | --- | --- | ---: | --- | --- |
 | App API | `/app/v3/api` | 134 | `Authorization` and `Access-Token` through the global app session | `@sdkwork/agents-app-sdk` and `sdkwork_agents_app_sdk` |
-| Backend API | `/backend/v3/api` | 76 | `Authorization` and `Access-Token` for operator context | `@sdkwork/agents-backend-sdk` |
+| Backend API | `/backend/v3/api` | 81 | `Authorization` and `Access-Token` for operator context | `@sdkwork/agents-backend-sdk` |
 | Open API | `/agent/v3/api` | 56 | `X-API-Key` | `@sdkwork/agents-sdk` |
 
 ## 2. Common Contract
@@ -194,80 +194,85 @@ Authority: [agents-backend-api.openapi.yaml](../../../crates/sdkwork-intelligenc
 | ---: | --- | --- | --- | --- |
 | 1 | GET | `/backend/v3/api/ai/agents` | `agents.list` | List managed agents for backend administration |
 | 2 | POST | `/backend/v3/api/ai/agents` | `agents.create` | Create a managed agent |
-| 3 | GET | `/backend/v3/api/ai/agents/{agentId}` | `agents.retrieve` | Retrieve one managed agent |
-| 4 | PATCH | `/backend/v3/api/ai/agents/{agentId}` | `agents.update` | Update one managed agent |
-| 5 | POST | `/backend/v3/api/ai/agents/{agentId}/status` | `agents.status.create` | Update managed agent status |
-| 6 | POST | `/backend/v3/api/ai/agents/{agentId}/restore` | `agents.restore` | Restore one soft-deleted managed agent |
-| 7 | GET | `/backend/v3/api/ai/agents/{agentId}/audit_events` | `agents.auditEvents.list` | List managed agent audit events |
-| 8 | GET | `/backend/v3/api/ai/agents/{agentId}/provider_bindings` | `agents.providerBindings.list` | List provider bindings for one managed agent |
-| 9 | POST | `/backend/v3/api/ai/agents/{agentId}/provider_bindings` | `agents.providerBindings.create` | Create a provider binding for one managed agent |
-| 10 | POST | `/backend/v3/api/ai/agents/{agentId}/provider_bindings/{bindingId}/activate` | `agents.providerBindings.activate` | Activate one managed agent provider binding |
-| 11 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.list` | List agent sessions for one managed agent |
-| 12 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.create` | Create a agent session for one managed agent |
-| 13 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}` | `agents.sessions.retrieve` | Retrieve one agent session |
-| 14 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/close` | `agents.sessions.close` | Close one agent session |
-| 15 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items` | `agents.sessionItems.list` | List ordered items for one agent session |
-| 16 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}` | `agents.sessionItems.retrieve` | Retrieve one agent session item |
-| 17 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.list` | List durable turns for one agent session |
-| 18 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.stream` | Create one idempotent agent turn |
-| 19 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}` | `agents.turns.retrieve` | Retrieve one durable agent turn |
-| 20 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}/cancel` | `agents.turns.cancel` | Request cancellation of one agent turn |
-| 21 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.list` | List durable interactions for one agent session |
-| 22 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.create` | Create one durable typed or legacy agent interaction |
-| 23 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}` | `agents.interactions.retrieve` | Retrieve one durable agent interaction |
-| 24 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/claim` | `agents.interactions.claim` | Claim one pending agent interaction for exclusive resolution |
-| 25 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/approve` | `agents.interactions.approve` | Approve or reject one approval interaction |
-| 26 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/answer` | `agents.interactions.answer` | Answer or reject one user-question interaction |
-| 27 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/resolve` | `agents.interactions.resolve` | Resolve one typed agent interaction |
-| 28 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.list` | List resumable checkpoints for one agent session |
-| 29 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.create` | Create one bounded agent session checkpoint |
-| 30 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}` | `agents.checkpoints.retrieve` | Retrieve one agent session checkpoint |
-| 31 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/restore` | `agents.checkpoints.restore` | Restore one resumable agent session checkpoint |
-| 32 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/invalidate` | `agents.checkpoints.invalidate` | Invalidate one agent session checkpoint |
-| 33 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.list` | List runtime bindings for one agent session |
-| 34 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.create` | Create the current runtime binding for one agent session |
-| 35 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.retrieve` | Retrieve one agent session runtime binding |
-| 36 | PATCH | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.update` | Update one agent session runtime binding |
-| 37 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/activate` | `agents.sessionRuntimeBindings.activate` | Activate one agent session runtime binding as current |
-| 38 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/deactivate` | `agents.sessionRuntimeBindings.deactivate` | Deactivate one agent session runtime binding |
-| 39 | GET | `/backend/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.list` | List scheduled tasks for one managed agent |
-| 40 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.create` | Create a scheduled task for one managed agent |
-| 41 | GET | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.retrieve` | Retrieve one scheduled task |
-| 42 | PUT | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.update` | Replace one scheduled task definition and execution policy |
-| 43 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/pause` | `agents.tasks.pause` | Pause future materialization for one scheduled task |
-| 44 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/resume` | `agents.tasks.resume` | Resume future materialization for one paused scheduled task |
-| 45 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/cancel` | `agents.tasks.cancel` | Cancel one scheduled task |
-| 46 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/execute` | `agents.tasks.execute` | Materialize one idempotent manual Run for an active scheduled task |
-| 47 | GET | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs` | `agents.taskRuns.list` | List Runs for one scheduled task using opaque keyset pagination |
-| 48 | GET | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}` | `agents.taskRuns.retrieve` | Retrieve one scheduled task Run |
-| 49 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/retry` | `agents.taskRuns.retry` | Create an idempotent business retry Run from a terminal Run |
-| 50 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/cancel` | `agents.taskRuns.cancel` | Cancel a pending Run or request cancellation and reconciliation for an active Run |
-| 51 | GET | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/attempts` | `agents.taskRunAttempts.list` | List execution Attempts for one scheduled task Run |
-| 52 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/reconcile` | `agents.taskRuns.reconcile` | Reconcile an indeterminate task Run to a verified terminal outcome |
-| 53 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/archive` | `agents.sessions.archive` | Archive one agent session |
-| 54 | GET | `/backend/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.list` | List composition slots for one managed agent |
-| 55 | POST | `/backend/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.create` | Create a composition slot for one managed agent |
-| 56 | GET | `/backend/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.retrieve` | Retrieve one managed agent composition slot |
-| 57 | PATCH | `/backend/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.update` | Update one managed agent composition slot |
-| 58 | DELETE | `/backend/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.delete` | Delete one managed agent composition slot |
-| 59 | GET | `/backend/v3/api/ai/execution_hosts` | `executionHosts.list` | List execution hosts for scheduler administration |
-| 60 | GET | `/backend/v3/api/ai/execution_hosts/{hostId}` | `executionHosts.retrieve` | Read one execution host |
-| 61 | PUT | `/backend/v3/api/ai/execution_hosts/{hostId}` | `executionHosts.update` | Register or update one execution host |
-| 62 | GET | `/backend/v3/api/ai/tools` | `agents.tools.list` | List media tool directory with tenant configuration (admin) |
-| 63 | PUT | `/backend/v3/api/ai/tools/{toolId}/configuration` | `agents.tools.update` | Update one media tool tenant configuration (admin) |
-| 64 | GET | `/backend/v3/api/ai/agent_categories` | `agentCategories.list` | List managed agent categories (admin) |
-| 65 | PUT | `/backend/v3/api/ai/agent_categories/{categoryCode}` | `agentCategories.update` | Upsert one managed agent category (admin) |
-| 66 | DELETE | `/backend/v3/api/ai/agent_categories/{categoryCode}` | `agentCategories.delete` | Soft-delete one managed agent category (admin) |
-| 67 | POST | `/backend/v3/api/ai/agent_categories/{categoryCode}/move` | `agentCategories.move` | Move one managed agent category among its siblings (admin) |
-| 68 | GET | `/backend/v3/api/ai/usage/summary` | `agents.usage.summary.retrieve` | Aggregate AI usage totals with member, department, and application dimensions |
-| 69 | GET | `/backend/v3/api/ai/usage/records` | `agents.usage.records.list` | List turn-level AI usage records with member, department, and application filters |
-| 70 | GET | `/backend/v3/api/ai/expert_divisions` | `agents.experts.divisions.list` | List expert catalog divisions (admin) |
-| 71 | GET | `/backend/v3/api/ai/experts` | `agents.experts.list` | List experts (admin) |
-| 72 | GET | `/backend/v3/api/ai/experts/{slug}` | `agents.experts.retrieve` | Retrieve one expert (admin) |
-| 73 | GET | `/backend/v3/api/ai/expert_teams` | `agents.expertTeams.list` | List expert teams (admin) |
-| 74 | GET | `/backend/v3/api/ai/expert_teams/{teamId}` | `agents.expertTeams.retrieve` | Retrieve one expert team (admin) |
-| 75 | GET | `/backend/v3/api/ai/expert_personas` | `agents.expertPersonas.list` | List expert personas for one locale (admin) |
-| 76 | GET | `/backend/v3/api/ai/expert_collections` | `agents.expertCollections.list` | List expert collections (admin) |
+| 3 | GET | `/backend/v3/api/ai/agents/visibility_policy` | `agents.visibilityPolicy.retrieve` | Retrieve the Agent catalog role-visibility policy |
+| 4 | PUT | `/backend/v3/api/ai/agents/visibility_policy` | `agents.visibilityPolicy.update` | Update the Agent catalog role-visibility policy |
+| 5 | GET | `/backend/v3/api/ai/agents/{agentId}` | `agents.retrieve` | Retrieve one managed agent |
+| 6 | PATCH | `/backend/v3/api/ai/agents/{agentId}` | `agents.update` | Update one managed agent |
+| 7 | POST | `/backend/v3/api/ai/agents/{agentId}/status` | `agents.status.create` | Update managed agent status |
+| 8 | POST | `/backend/v3/api/ai/agents/{agentId}/restore` | `agents.restore` | Restore one soft-deleted managed agent |
+| 9 | GET | `/backend/v3/api/ai/agents/{agentId}/audit_events` | `agents.auditEvents.list` | List managed agent audit events |
+| 10 | GET | `/backend/v3/api/ai/agents/{agentId}/provider_bindings` | `agents.providerBindings.list` | List provider bindings for one managed agent |
+| 11 | POST | `/backend/v3/api/ai/agents/{agentId}/provider_bindings` | `agents.providerBindings.create` | Create a provider binding for one managed agent |
+| 12 | POST | `/backend/v3/api/ai/agents/{agentId}/provider_bindings/{bindingId}/activate` | `agents.providerBindings.activate` | Activate one managed agent provider binding |
+| 13 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.list` | List agent sessions for one managed agent |
+| 14 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.create` | Create a agent session for one managed agent |
+| 15 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}` | `agents.sessions.retrieve` | Retrieve one agent session |
+| 16 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/close` | `agents.sessions.close` | Close one agent session |
+| 17 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items` | `agents.sessionItems.list` | List ordered items for one agent session |
+| 18 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}` | `agents.sessionItems.retrieve` | Retrieve one agent session item |
+| 19 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.list` | List durable turns for one agent session |
+| 20 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.stream` | Create one idempotent agent turn |
+| 21 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}` | `agents.turns.retrieve` | Retrieve one durable agent turn |
+| 22 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}/cancel` | `agents.turns.cancel` | Request cancellation of one agent turn |
+| 23 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.list` | List durable interactions for one agent session |
+| 24 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.create` | Create one durable typed or legacy agent interaction |
+| 25 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}` | `agents.interactions.retrieve` | Retrieve one durable agent interaction |
+| 26 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/claim` | `agents.interactions.claim` | Claim one pending agent interaction for exclusive resolution |
+| 27 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/approve` | `agents.interactions.approve` | Approve or reject one approval interaction |
+| 28 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/answer` | `agents.interactions.answer` | Answer or reject one user-question interaction |
+| 29 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/resolve` | `agents.interactions.resolve` | Resolve one typed agent interaction |
+| 30 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.list` | List resumable checkpoints for one agent session |
+| 31 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.create` | Create one bounded agent session checkpoint |
+| 32 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}` | `agents.checkpoints.retrieve` | Retrieve one agent session checkpoint |
+| 33 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/restore` | `agents.checkpoints.restore` | Restore one resumable agent session checkpoint |
+| 34 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/invalidate` | `agents.checkpoints.invalidate` | Invalidate one agent session checkpoint |
+| 35 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.list` | List runtime bindings for one agent session |
+| 36 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.create` | Create the current runtime binding for one agent session |
+| 37 | GET | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.retrieve` | Retrieve one agent session runtime binding |
+| 38 | PATCH | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.update` | Update one agent session runtime binding |
+| 39 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/activate` | `agents.sessionRuntimeBindings.activate` | Activate one agent session runtime binding as current |
+| 40 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/deactivate` | `agents.sessionRuntimeBindings.deactivate` | Deactivate one agent session runtime binding |
+| 41 | GET | `/backend/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.list` | List scheduled tasks for one managed agent |
+| 42 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.create` | Create a scheduled task for one managed agent |
+| 43 | GET | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.retrieve` | Retrieve one scheduled task |
+| 44 | PUT | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.update` | Replace one scheduled task definition and execution policy |
+| 45 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/pause` | `agents.tasks.pause` | Pause future materialization for one scheduled task |
+| 46 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/resume` | `agents.tasks.resume` | Resume future materialization for one paused scheduled task |
+| 47 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/cancel` | `agents.tasks.cancel` | Cancel one scheduled task |
+| 48 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/execute` | `agents.tasks.execute` | Materialize one idempotent manual Run for an active scheduled task |
+| 49 | GET | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs` | `agents.taskRuns.list` | List Runs for one scheduled task using opaque keyset pagination |
+| 50 | GET | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}` | `agents.taskRuns.retrieve` | Retrieve one scheduled task Run |
+| 51 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/retry` | `agents.taskRuns.retry` | Create an idempotent business retry Run from a terminal Run |
+| 52 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/cancel` | `agents.taskRuns.cancel` | Cancel a pending Run or request cancellation and reconciliation for an active Run |
+| 53 | GET | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/attempts` | `agents.taskRunAttempts.list` | List execution Attempts for one scheduled task Run |
+| 54 | POST | `/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/reconcile` | `agents.taskRuns.reconcile` | Reconcile an indeterminate task Run to a verified terminal outcome |
+| 55 | POST | `/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/archive` | `agents.sessions.archive` | Archive one agent session |
+| 56 | GET | `/backend/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.list` | List composition slots for one managed agent |
+| 57 | POST | `/backend/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.create` | Create a composition slot for one managed agent |
+| 58 | GET | `/backend/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.retrieve` | Retrieve one managed agent composition slot |
+| 59 | PATCH | `/backend/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.update` | Update one managed agent composition slot |
+| 60 | DELETE | `/backend/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.delete` | Delete one managed agent composition slot |
+| 61 | GET | `/backend/v3/api/ai/execution_hosts` | `executionHosts.list` | List execution hosts for scheduler administration |
+| 62 | GET | `/backend/v3/api/ai/execution_hosts/{hostId}` | `executionHosts.retrieve` | Read one execution host |
+| 63 | PUT | `/backend/v3/api/ai/execution_hosts/{hostId}` | `executionHosts.update` | Register or update one execution host |
+| 64 | GET | `/backend/v3/api/ai/tools` | `agents.tools.list` | List media tool directory with tenant configuration (admin) |
+| 65 | PUT | `/backend/v3/api/ai/tools/{toolId}/configuration` | `agents.tools.update` | Update one media tool tenant configuration (admin) |
+| 66 | GET | `/backend/v3/api/ai/agent_categories` | `agentCategories.list` | List managed agent categories (admin) |
+| 67 | PUT | `/backend/v3/api/ai/agent_categories/{categoryCode}` | `agentCategories.update` | Upsert one managed agent category (admin) |
+| 68 | DELETE | `/backend/v3/api/ai/agent_categories/{categoryCode}` | `agentCategories.delete` | Soft-delete one managed agent category (admin) |
+| 69 | POST | `/backend/v3/api/ai/agent_categories/{categoryCode}/move` | `agentCategories.move` | Move one managed agent category among its siblings (admin) |
+| 70 | GET | `/backend/v3/api/ai/usage/summary` | `agents.usage.summary.retrieve` | Aggregate AI usage totals with member, department, and application dimensions |
+| 71 | GET | `/backend/v3/api/ai/usage/records` | `agents.usage.records.list` | List turn-level AI usage records with member, department, and application filters |
+| 72 | GET | `/backend/v3/api/ai/expert_divisions` | `agents.experts.divisions.list` | List expert catalog divisions (admin) |
+| 73 | GET | `/backend/v3/api/ai/experts` | `agents.experts.list` | List experts (admin) |
+| 74 | GET | `/backend/v3/api/ai/experts/{slug}` | `agents.experts.retrieve` | Retrieve one expert (admin) |
+| 75 | GET | `/backend/v3/api/ai/expert_teams` | `agents.expertTeams.list` | List expert teams (admin) |
+| 76 | GET | `/backend/v3/api/ai/expert_teams/{teamId}` | `agents.expertTeams.retrieve` | Retrieve one expert team (admin) |
+| 77 | GET | `/backend/v3/api/ai/expert_personas` | `agents.expertPersonas.list` | List expert personas for one locale (admin) |
+| 78 | GET | `/backend/v3/api/ai/expert_collections` | `agents.expertCollections.list` | List expert collections (admin) |
+| 79 | GET | `/backend/v3/api/featured_shelves` | `agents.featuredShelves.list` | List curated expert shelves (admin) |
+| 80 | PUT | `/backend/v3/api/featured_shelves/{scope}/{shelfCode}` | `agents.featuredShelves.update` | Place or replace one curated expert shelf (admin) |
+| 81 | DELETE | `/backend/v3/api/featured_shelves/{scope}/{shelfCode}` | `agents.featuredShelves.delete` | Remove one curated expert shelf (admin) |
 
 ### 4.3 Open API
 

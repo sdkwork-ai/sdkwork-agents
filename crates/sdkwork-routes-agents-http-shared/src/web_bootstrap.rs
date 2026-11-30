@@ -99,24 +99,17 @@ fn ensure_production_cors_configuration(
     // emptiness must be judged against the explicitly configured allowlist:
     // production-like runtimes still demand SDKWORK_CORS_ALLOWED_ORIGINS.
     if !has_configured_origins {
-        panic!(
-            "production-like Agents HTTP runtime requires SDKWORK_CORS_ALLOWED_ORIGINS"
-        );
+        panic!("production-like Agents HTTP runtime requires SDKWORK_CORS_ALLOWED_ORIGINS");
     }
 
     // Registered SDKWork desktop WebView and mini program custom-scheme origins
     // (app://dsh, app://birdcoder, tauri://localhost, https://servicewechat.com,
     // ...) are canonical allowlist entries merged by the shared web bootstrap;
     // they are exempt from the exact HTTP(S) origin shape check.
-    if let Some(origin) = security_policy
-        .cors
-        .allowed_origins
-        .iter()
-        .find(|origin| {
-            !is_exact_http_origin(origin)
-                && !sdkwork_web_core::is_registered_sdkwork_client_origin(origin)
-        })
-    {
+    if let Some(origin) = security_policy.cors.allowed_origins.iter().find(|origin| {
+        !is_exact_http_origin(origin)
+            && !sdkwork_web_core::is_registered_sdkwork_client_origin(origin)
+    }) {
         panic!("invalid exact HTTP(S) origin in production-like Agents HTTP CORS configuration: {origin}");
     }
 

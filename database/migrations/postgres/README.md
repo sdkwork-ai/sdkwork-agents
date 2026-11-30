@@ -51,6 +51,10 @@ them via `IF NOT EXISTS`:
   the per-expert usage count, badge, division catalog order and publish time,
   plus the curated featured shelves with ordered bilingual member labels. The
   rows are seeded by the hand-maintained `004_expert_market` seed.
+- `0015` turns the expert collection tables into the unified featured-shelf
+  model: `kind` (`item` with exactly one member, or `collection` with at least
+  one), the shelf artwork reference and visibility policy, and the per-member
+  copy override plus "install with the collection" flag.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

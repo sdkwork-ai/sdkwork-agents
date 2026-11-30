@@ -436,20 +436,25 @@ impl GenerationsToolExecutor {
                     Ok(input) => input,
                     Err(error) => return error,
                 };
-                let generation =
-                    match http.get_generation(&input.generation_id, auth_token, access_token) {
-                        Ok(generation) => generation,
-                        Err(message) => {
-                            return TurnToolExecution::Failed {
-                                code: if crate::generations_tool_port::is_insufficient_balance_failure(&message) {
-                                    TOOL_FUNDING_FAILURE_CODE.to_string()
-                                } else {
-                                    "generations_retrieve_failed".to_string()
-                                },
-                                message,
-                            }
+                let generation = match http.get_generation(
+                    &input.generation_id,
+                    auth_token,
+                    access_token,
+                ) {
+                    Ok(generation) => generation,
+                    Err(message) => {
+                        return TurnToolExecution::Failed {
+                            code: if crate::generations_tool_port::is_insufficient_balance_failure(
+                                &message,
+                            ) {
+                                TOOL_FUNDING_FAILURE_CODE.to_string()
+                            } else {
+                                "generations_retrieve_failed".to_string()
+                            },
+                            message,
                         }
-                    };
+                    }
+                };
                 let results = http
                     .list_results(&input.generation_id, auth_token, access_token)
                     .unwrap_or_else(|_| serde_json::json!({ "items": [] }));
@@ -542,8 +547,7 @@ impl TurnToolExecutor for GenerationsToolExecutor {
         // The sound-effect tool ships with the bare curated id
         // (`sound-effect.generate`, no `mcp__generations__` prefix) but runs on
         // the same generations HTTP family as the prefixed tools.
-        tool_id.starts_with(GENERATIONS_MCP_TOOL_PREFIX)
-            || tool_id == SOUND_EFFECT_TOOL_ID
+        tool_id.starts_with(GENERATIONS_MCP_TOOL_PREFIX) || tool_id == SOUND_EFFECT_TOOL_ID
     }
 
     fn descriptors(&self) -> Vec<TurnToolDescriptor> {

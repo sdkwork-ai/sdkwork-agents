@@ -883,8 +883,9 @@ impl AgentCategoryStore for PostgresAgentCategoryStore {
         rows.first()
             .map(|row| {
                 use sqlx::Row as _;
-                row.try_get("agent_count")
-                    .map_err(|error| KernelError::provider_error("agent_category_row", error.to_string()))
+                row.try_get("agent_count").map_err(|error| {
+                    KernelError::provider_error("agent_category_row", error.to_string())
+                })
             })
             .unwrap_or(Ok(0))
     }
@@ -1063,7 +1064,11 @@ mod tests {
             parent_id: None,
             sort_order: 3,
             icon_ref: Some("  drive://icon/education  ".to_owned()),
-            tags: vec![" K-12 ".to_owned(), "k-12".to_owned(), "Teachers".to_owned()],
+            tags: vec![
+                " K-12 ".to_owned(),
+                "k-12".to_owned(),
+                "Teachers".to_owned(),
+            ],
             attributes: BTreeMap::new(),
             status: Some(AgentCategoryStatus::Active),
             expected_version: None,

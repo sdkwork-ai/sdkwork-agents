@@ -312,8 +312,7 @@ static AGENT_ENGINE_HOST_ACCESS_COUNTER: std::sync::atomic::AtomicU64 =
 /// for refreshed rig scopes, a private tokio runtime), so the cache must stay
 /// bounded: a large multi-tenant deployment would otherwise grow the map with
 /// every new scope until the process runs out of memory.
-pub const ENV_AGENT_ENGINE_HOST_CACHE_CAPACITY: &str =
-    "SDKWORK_AGENTS_ENGINE_HOST_CACHE_CAPACITY";
+pub const ENV_AGENT_ENGINE_HOST_CACHE_CAPACITY: &str = "SDKWORK_AGENTS_ENGINE_HOST_CACHE_CAPACITY";
 const DEFAULT_AGENT_ENGINE_HOST_CACHE_CAPACITY: usize = 1024;
 
 fn agent_engine_host_cache_capacity() -> usize {
@@ -331,8 +330,7 @@ struct AgentEngineHostCacheEntry {
 }
 
 fn next_host_access_stamp() -> u64 {
-    AGENT_ENGINE_HOST_ACCESS_COUNTER
-        .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    AGENT_ENGINE_HOST_ACCESS_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Host key for the shared default engine host: the product-default
@@ -526,8 +524,7 @@ pub fn refresh_rig_agent_engine_for(
             let previous = guard
                 .insert(key, cache_entry(Arc::new(rebuilt)))
                 .map(|entry| entry.host);
-            let retired =
-                evict_stale_engine_hosts(&mut guard, agent_engine_host_cache_capacity());
+            let retired = evict_stale_engine_hosts(&mut guard, agent_engine_host_cache_capacity());
             (previous, retired)
         };
         // The replaced host is only referenced by this map slot (in-flight
@@ -798,7 +795,10 @@ mod tests {
         let retired = evict_stale_engine_hosts(&mut guard, 3);
         assert_eq!(retired.len(), 1, "one entry over the capacity is retired");
         assert!(!guard.contains_key("scope-0"), "LRU scope is evicted");
-        assert!(guard.contains_key("scope-1"), "recently used scope survives");
+        assert!(
+            guard.contains_key("scope-1"),
+            "recently used scope survives"
+        );
         assert_eq!(guard.len(), 3);
 
         // A cache holding the shared default entry reserves one slot for it.

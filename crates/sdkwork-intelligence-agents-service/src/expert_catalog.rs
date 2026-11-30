@@ -15,14 +15,18 @@
 //! [`PostgresExpertCatalogStore`] over the canonical tables for
 //! server-authoritative deployments.
 
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 use sdkwork_agent_kernel::{KernelError, KernelResult};
-use serde::Serialize;
+use sdkwork_featured_contract::{FeaturedShelfItemRecord, FeaturedShelfRecord};
+use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "postgres-sync")]
 use sqlx::Row;
 
+#[cfg(feature = "postgres-sync")]
+use crate::id::AgentIdGenerator as _;
 #[cfg(feature = "postgres-sync")]
 use crate::postgres_sync_pool::BlockingPostgresPool;
 
@@ -159,18 +163,32 @@ pub struct ExpertCollectionItemRow {
     pub position: i32,
     pub label: String,
     pub label_en: String,
+    /// Optional copy that overrides the expert's own description on this shelf.
+    pub display_description: Option<String>,
+    /// Whether a one-click collection install includes this expert.
+    pub install_with_collection: bool,
 }
 
 /// One curated expert collection (the market's featured shelf), both display
 /// locales and its ordered members.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExpertCollectionRow {
+    pub id: i64,
+    pub uuid: String,
+    pub tenant_id: u64,
+    pub organization_id: u64,
     pub collection_code: String,
+    /// Presentation intent: `item` (exactly one member) or `collection`.
+    pub kind: String,
     pub name: String,
     pub name_en: String,
     pub description: String,
     pub description_en: String,
     pub cover_key: String,
+    pub artwork_url: Option<String>,
+    pub visibility: String,
+    pub allowed_role_codes: Vec<String>,
+    pub version: u64,
     pub sort_order: i32,
     pub items: Vec<ExpertCollectionItemRow>,
 }
@@ -194,6 +212,315 @@ impl ExpertCollectionItemRow {
         } else {
             &self.label
         }
+    }
+}
+
+/// One member of a curated shelf being written.
+///
+/// The member key is the owning catalog's stable business key; for the expert
+/// catalog it is the expert's managed-agent id (`agent.expert.<slug>`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpertFeaturedShelfMemberCommand {
+    pub item_key: String,
+    #[serde(default)]
+    pub sort_order: i32,
+    #[serde(default = "default_true")]
+    pub install_with_collection: bool,
+    pub display_name: Option<String>,
+    pub display_description: Option<String>,
+}
+
+/// One curated shelf being placed or replaced over the expert collections.
+///
+/// The whole shelf arrives at once — copy, presentation kind and the ordered
+/// members — so replacing the member set is one idempotent request.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpertFeaturedShelfCommand {
+    /// `expert`; kept on the body because the unified command carries it.
+    #[serde(default)]
+    pub scope: String,
+    /// Stable handle inside the scope (`collection-<slug>` for the expert
+    /// catalog).
+    #[serde(default)]
+    pub shelf_code: String,
+    /// `item` (one card) or `collection` (a card that opens its members).
+    pub kind: String,
+    pub title: String,
+    pub description: Option<String>,
+    #[serde(default = "empty_json_object")]
+    pub title_locales: serde_json::Value,
+    #[serde(default = "empty_json_object")]
+    pub description_locales: serde_json::Value,
+    pub artwork_url: Option<String>,
+    #[serde(default)]
+    pub sort_order: i32,
+    /// `private`, `organization`, `tenant` or `public`.
+    pub visibility: Option<String>,
+    #[serde(default)]
+    pub allowed_role_codes: Vec<String>,
+    pub members: Vec<ExpertFeaturedShelfMemberCommand>,
+    /// Optional optimistic-concurrency token (decimal string).
+    pub expected_version: Option<String>,
+}
+
+/// A unified [`FeaturedShelfRecord`] plus the expert catalog's own governance
+/// columns.
+///
+/// The presentation fields are flattened, so a consumer that renders the shared
+/// contract sees exactly [`FeaturedShelfRecord`]; the expert administration
+/// surface additionally receives the visibility/role policy and the row version
+/// it must send back on the next edit.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpertFeaturedShelfRecord {
+    #[serde(flatten)]
+    pub shelf: FeaturedShelfRecord,
+    pub visibility: String,
+    pub allowed_role_codes: Vec<String>,
+    #[serde(with = "sdkwork_utils_rust::serde_uint64")]
+    pub version: u64,
+}
+
+/// Presentation kinds a curated shelf can declare.
+pub const EXPERT_FEATURED_KINDS: [&str; 2] = ["item", "collection"];
+/// Visibility scopes a curated shelf can declare.
+pub const EXPERT_FEATURED_VISIBILITIES: [&str; 4] = ["private", "organization", "tenant", "public"];
+
+fn default_true() -> bool {
+    true
+}
+
+fn empty_json_object() -> serde_json::Value {
+    serde_json::json!({})
+}
+
+/// Validate one shelf before it is stored.
+///
+/// A shelf is either a single placement or a collection, so `kind` and the
+/// member count must agree: an `item` shelf holds exactly one member, a
+/// `collection` at least one. Member keys are unique and are the only handle the
+/// catalog resolves, so they must be present and well formed.
+pub fn validate_featured_shelf_command(command: &ExpertFeaturedShelfCommand) -> KernelResult<()> {
+    if !command.scope.is_empty() && command.scope != "expert" {
+        return Err(KernelError::validation(format!(
+            "unsupported featured scope: {}",
+            command.scope
+        )));
+    }
+    validate_shelf_code(&command.shelf_code)?;
+    if !EXPERT_FEATURED_KINDS.contains(&command.kind.as_str()) {
+        return Err(KernelError::validation(format!(
+            "unsupported featured kind: {}",
+            command.kind
+        )));
+    }
+    let title = command.title.trim();
+    if title.is_empty() {
+        return Err(KernelError::validation("featured shelf title is required"));
+    }
+    if title.chars().count() > 255 {
+        return Err(KernelError::validation(
+            "featured shelf title is longer than 255 characters",
+        ));
+    }
+    if command
+        .description
+        .as_deref()
+        .map(str::trim)
+        .is_some_and(|value| value.chars().count() > 1000)
+    {
+        return Err(KernelError::validation(
+            "featured shelf description is longer than 1000 characters",
+        ));
+    }
+    if !command.title_locales.is_object() || !command.description_locales.is_object() {
+        return Err(KernelError::validation(
+            "featured shelf locale maps must be JSON objects",
+        ));
+    }
+    if command
+        .artwork_url
+        .as_deref()
+        .is_some_and(|value| value.chars().count() > 1024)
+    {
+        return Err(KernelError::validation(
+            "featured shelf artwork url is longer than 1024 characters",
+        ));
+    }
+    if let Some(visibility) = command.visibility.as_deref() {
+        if !EXPERT_FEATURED_VISIBILITIES.contains(&visibility) {
+            return Err(KernelError::validation(format!(
+                "unsupported featured visibility: {visibility}"
+            )));
+        }
+    }
+    for role_code in &command.allowed_role_codes {
+        if !valid_role_code(role_code) {
+            return Err(KernelError::validation(format!(
+                "invalid featured shelf role code: {role_code}"
+            )));
+        }
+    }
+    if command.members.is_empty() {
+        return Err(KernelError::validation(
+            "a featured shelf needs at least one member",
+        ));
+    }
+    if command.members.len() > 64 {
+        return Err(KernelError::validation(
+            "a featured shelf holds at most 64 members",
+        ));
+    }
+    if command.kind == "item" && command.members.len() != 1 {
+        return Err(KernelError::validation(
+            "an item shelf holds exactly one member",
+        ));
+    }
+    let mut seen = BTreeSet::new();
+    for member in &command.members {
+        if !valid_expert_agent_id(&member.item_key) {
+            return Err(KernelError::validation(format!(
+                "invalid featured member expert agent id: {}",
+                member.item_key
+            )));
+        }
+        if !seen.insert(member.item_key.as_str()) {
+            return Err(KernelError::validation(format!(
+                "duplicate featured member: {}",
+                member.item_key
+            )));
+        }
+        if member.sort_order < 0 {
+            return Err(KernelError::validation(
+                "featured member sort order must not be negative",
+            ));
+        }
+    }
+    if let Some(expected) = command.expected_version.as_deref() {
+        expected
+            .parse::<u64>()
+            .map_err(|_| KernelError::validation("expectedVersion must be a decimal string"))?;
+    }
+    Ok(())
+}
+
+/// The expert collection table stores a stable `collection-<slug>` code.
+pub fn validate_shelf_code(value: &str) -> KernelResult<()> {
+    let suffix = value.strip_prefix("collection-").ok_or_else(|| {
+        KernelError::validation(
+            "featured shelf code must start with `collection-` for the expert catalog",
+        )
+    })?;
+    let mut chars = suffix.chars();
+    let first_is_letter = chars.next().is_some_and(|value| value.is_ascii_lowercase());
+    let rest_is_valid =
+        chars.all(|value| value.is_ascii_lowercase() || value.is_ascii_digit() || value == '-');
+    if !first_is_letter || !rest_is_valid || suffix.len() > 64 || value.len() > 128 {
+        return Err(KernelError::validation(format!(
+            "invalid featured shelf code: {value}"
+        )));
+    }
+    Ok(())
+}
+
+fn valid_expert_agent_id(value: &str) -> bool {
+    let Some(slug) = value.strip_prefix("agent.expert.") else {
+        return false;
+    };
+    !slug.is_empty()
+        && slug.len() <= 112
+        && slug.starts_with(|character: char| {
+            character.is_ascii_lowercase() || character.is_ascii_digit()
+        })
+        && slug.chars().all(|character| {
+            character.is_ascii_lowercase()
+                || character.is_ascii_digit()
+                || character == '.'
+                || character == '-'
+        })
+}
+
+fn valid_role_code(value: &str) -> bool {
+    let mut chars = value.chars();
+    chars
+        .next()
+        .is_some_and(|character| character.is_ascii_lowercase())
+        && value.len() <= 128
+        && value.chars().all(|character| {
+            character.is_ascii_lowercase()
+                || character.is_ascii_digit()
+                || character == '_'
+                || character == '.'
+                || character == '-'
+        })
+}
+
+/// The cover key of a shelf is the stable suffix of its collection code; the
+/// seeded shelves and the client's illustration mapping both rely on it.
+fn cover_key_for(shelf_code: &str) -> String {
+    shelf_code
+        .strip_prefix("collection-")
+        .unwrap_or(shelf_code)
+        .to_owned()
+}
+
+/// The English display copy of a locale map, falling back to the canonical
+/// title when the caller supplied no English translation.
+fn localized_or(value: &serde_json::Value, locale: &str, fallback: &str) -> String {
+    value
+        .get(locale)
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .unwrap_or(fallback)
+        .to_owned()
+}
+
+/// Map one persisted collection to the unified shelf record.
+pub fn featured_shelf_record(collection: &ExpertCollectionRow) -> ExpertFeaturedShelfRecord {
+    let description = collection.description.trim();
+    let artwork_url = collection
+        .artwork_url
+        .clone()
+        .or_else(|| Some(collection.cover_key.clone()));
+    let mut items = collection
+        .items
+        .iter()
+        .map(|item| FeaturedShelfItemRecord {
+            item_key: item.expert_agent_id.clone(),
+            sort_order: item.position.saturating_mul(10),
+            install_with_collection: item.install_with_collection,
+            display_name: Some(item.label.clone()).filter(|value| !value.trim().is_empty()),
+            display_description: item.display_description.clone(),
+        })
+        .collect::<Vec<_>>();
+    items.sort_by_key(|item| item.sort_order);
+    ExpertFeaturedShelfRecord {
+        shelf: FeaturedShelfRecord {
+            id: collection.id.to_string(),
+            uuid: collection.uuid.clone(),
+            shelf_code: collection.collection_code.clone(),
+            scope: "expert".to_owned(),
+            kind: collection.kind.clone(),
+            title: collection.name.clone(),
+            description: Some(description.to_owned()).filter(|value| !value.is_empty()),
+            title_locales: serde_json::json!({
+                "zh-CN": collection.name,
+                "en-US": collection.name_en,
+            }),
+            description_locales: serde_json::json!({
+                "zh-CN": collection.description,
+                "en-US": collection.description_en,
+            }),
+            artwork_url,
+            sort_order: collection.sort_order,
+            items,
+        },
+        visibility: collection.visibility.clone(),
+        allowed_role_codes: collection.allowed_role_codes.clone(),
+        version: collection.version,
     }
 }
 
@@ -250,6 +577,30 @@ pub trait ExpertCatalogStore: Send + Sync {
         organization_id: u64,
         collection_code: &str,
     ) -> KernelResult<Option<ExpertCollectionRow>>;
+
+    /// Curated shelves of the expert catalog, in curation order.
+    fn featured_shelves(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+    ) -> KernelResult<Vec<ExpertFeaturedShelfRecord>>;
+
+    /// Place or replace one shelf and its whole member set.
+    fn upsert_featured_shelf(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        command: &ExpertFeaturedShelfCommand,
+    ) -> KernelResult<ExpertFeaturedShelfRecord>;
+
+    /// Remove one shelf and its members. A missing shelf is not an error.
+    fn delete_featured_shelf(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        shelf_code: &str,
+    ) -> KernelResult<()>;
 }
 
 /// Local-development catalog backing: empty by default, seeded explicitly by
@@ -395,6 +746,173 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
             .find(|collection| collection.collection_code == collection_code)
             .cloned())
     }
+
+    fn featured_shelves(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+    ) -> KernelResult<Vec<ExpertFeaturedShelfRecord>> {
+        let collections = self
+            .collections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut rows = collections
+            .iter()
+            .filter(|collection| {
+                collection.tenant_id == tenant_id && collection.organization_id == organization_id
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        rows.sort_by(|left, right| {
+            left.sort_order
+                .cmp(&right.sort_order)
+                .then(left.collection_code.cmp(&right.collection_code))
+        });
+        Ok(rows.iter().map(featured_shelf_record).collect())
+    }
+
+    fn upsert_featured_shelf(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        _operator_id: u64,
+        command: &ExpertFeaturedShelfCommand,
+    ) -> KernelResult<ExpertFeaturedShelfRecord> {
+        validate_featured_shelf_command(command)?;
+        let expected_version = command
+            .expected_version
+            .as_deref()
+            .map(|value| {
+                value
+                    .parse::<u64>()
+                    .map_err(|_| KernelError::validation("invalid expectedVersion"))
+            })
+            .transpose()?;
+        let title = command.title.trim().to_owned();
+        let name_en = localized_or(&command.title_locales, "en-US", &title);
+        let description = command
+            .description
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(title.as_str())
+            .to_owned();
+        let description_en = localized_or(&command.description_locales, "en-US", &description);
+
+        let mut members = command.members.iter().collect::<Vec<_>>();
+        members.sort_by_key(|member| member.sort_order);
+        let items = members
+            .iter()
+            .enumerate()
+            .map(|(position, member)| {
+                let label = member
+                    .display_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or(member.item_key.as_str())
+                    .to_owned();
+                ExpertCollectionItemRow {
+                    expert_agent_id: member.item_key.clone(),
+                    expert_slug: member
+                        .item_key
+                        .strip_prefix("agent.expert.")
+                        .unwrap_or(member.item_key.as_str())
+                        .to_owned(),
+                    position: position as i32,
+                    label: label.clone(),
+                    label_en: label,
+                    display_description: member.display_description.clone(),
+                    install_with_collection: member.install_with_collection,
+                }
+            })
+            .collect::<Vec<_>>();
+
+        let mut collections = self
+            .collections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let existing_index = collections.iter().position(|collection| {
+            collection.tenant_id == tenant_id
+                && collection.organization_id == organization_id
+                && collection.collection_code == command.shelf_code
+        });
+        let existing = existing_index.map(|index| collections[index].clone());
+        if let (Some(expected), Some(existing)) = (expected_version, existing.as_ref()) {
+            if existing.version != expected {
+                return Err(KernelError::conflict("version mismatch")
+                    .with_detail("sdkwork.version_mismatch", "true"));
+            }
+        }
+        let row = ExpertCollectionRow {
+            id: existing
+                .as_ref()
+                .map_or_else(next_in_memory_collection_id, |row| row.id),
+            uuid: existing.as_ref().map_or_else(
+                || featured_shelf_uuid(tenant_id, organization_id, &command.shelf_code),
+                |row| row.uuid.clone(),
+            ),
+            tenant_id,
+            organization_id,
+            collection_code: command.shelf_code.clone(),
+            kind: command.kind.clone(),
+            name: title,
+            name_en,
+            description,
+            description_en,
+            cover_key: cover_key_for(&command.shelf_code),
+            artwork_url: command.artwork_url.clone(),
+            visibility: command
+                .visibility
+                .clone()
+                .unwrap_or_else(|| "public".to_owned()),
+            allowed_role_codes: command.allowed_role_codes.clone(),
+            version: existing.as_ref().map_or(1, |row| row.version + 1),
+            sort_order: command.sort_order,
+            items,
+        };
+        match existing_index {
+            Some(index) => collections[index] = row.clone(),
+            None => collections.push(row.clone()),
+        }
+        Ok(featured_shelf_record(&row))
+    }
+
+    fn delete_featured_shelf(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        shelf_code: &str,
+    ) -> KernelResult<()> {
+        validate_shelf_code(shelf_code)?;
+        let mut collections = self
+            .collections
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        collections.retain(|collection| {
+            !(collection.tenant_id == tenant_id
+                && collection.organization_id == organization_id
+                && collection.collection_code == shelf_code)
+        });
+        Ok(())
+    }
+}
+
+static IN_MEMORY_FEATURED_COLLECTION_NEXT_ID: std::sync::atomic::AtomicI64 =
+    std::sync::atomic::AtomicI64::new(1);
+
+fn next_in_memory_collection_id() -> i64 {
+    IN_MEMORY_FEATURED_COLLECTION_NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+fn featured_shelf_uuid(tenant_id: u64, organization_id: u64, shelf_code: &str) -> String {
+    let material = format!(
+        "sdkwork.agents.storage.v1\nfeatured-expert-shelf\n{tenant_id}\n{organization_id}\n{shelf_code}"
+    );
+    format!(
+        "featured.expert.{}",
+        sdkwork_utils_rust::sha256_hash(material.as_bytes())
+    )
 }
 
 #[cfg(feature = "postgres-sync")]
@@ -418,12 +936,13 @@ const EXPERT_PROFILE_JOIN: &str = "LEFT JOIN ai_expert_profile p \
    AND p.expert_agent_id = a.agent_id AND p.deleted_at IS NULL";
 
 #[cfg(feature = "postgres-sync")]
-const COLLECTION_SELECT: &str = "collection_code, name, name_en, description, description_en, \
-    cover_key, sort_order";
+const COLLECTION_SELECT: &str = "id, uuid, tenant_id, organization_id, collection_code, kind, \
+    name, name_en, description, description_en, cover_key, artwork_url, visibility, \
+    allowed_role_codes_json::text AS allowed_role_codes_json, version, sort_order";
 
 #[cfg(feature = "postgres-sync")]
 const COLLECTION_ITEM_SELECT: &str = "i.collection_code, i.expert_agent_id, i.position, \
-    i.label, i.label_en, \
+    i.label, i.label_en, i.display_description, i.install_with_collection, \
     COALESCE(a.manifest_json #>> '{expert,slug}', '') AS expert_slug";
 
 #[cfg(feature = "postgres-sync")]
@@ -442,12 +961,16 @@ const TEAM_MEMBER_SELECT: &str = "m.team_id, m.expert_agent_id, m.position, \
 #[cfg(feature = "postgres-sync")]
 pub struct PostgresExpertCatalogStore {
     pool: BlockingPostgresPool,
+    id_generator: crate::id::AgentBusinessIdGenerator,
 }
 
 #[cfg(feature = "postgres-sync")]
 impl PostgresExpertCatalogStore {
     pub fn from_pool(pool: BlockingPostgresPool) -> KernelResult<Self> {
-        Ok(Self { pool })
+        Ok(Self {
+            pool,
+            id_generator: crate::id::AgentBusinessIdGenerator::new_default()?,
+        })
     }
 }
 
@@ -462,7 +985,10 @@ fn string_list(raw: &str) -> Vec<String> {
 }
 
 #[cfg(feature = "postgres-sync")]
-fn team_from_rows(team: &sqlx::postgres::PgRow, members: &[sqlx::postgres::PgRow]) -> KernelResult<ExpertTeamRow> {
+fn team_from_rows(
+    team: &sqlx::postgres::PgRow,
+    members: &[sqlx::postgres::PgRow],
+) -> KernelResult<ExpertTeamRow> {
     let team_id: String = team.try_get("team_id").map_err(row_error)?;
     let mut ordered = Vec::new();
     for member in members {
@@ -487,7 +1013,11 @@ fn team_from_rows(team: &sqlx::postgres::PgRow, members: &[sqlx::postgres::PgRow
         description: team.try_get("description").map_err(row_error)?,
         description_en: team.try_get("description_en").map_err(row_error)?,
         tags: string_list(&team.try_get::<String, _>("tags_json").map_err(row_error)?),
-        tags_en: string_list(&team.try_get::<String, _>("tags_en_json").map_err(row_error)?),
+        tags_en: string_list(
+            &team
+                .try_get::<String, _>("tags_en_json")
+                .map_err(row_error)?,
+        ),
         goal: team.try_get("goal").map_err(row_error)?,
         goal_en: team.try_get("goal_en").map_err(row_error)?,
         constraints: team.try_get("constraints_text").map_err(row_error)?,
@@ -495,8 +1025,16 @@ fn team_from_rows(team: &sqlx::postgres::PgRow, members: &[sqlx::postgres::PgRow
         delivery_requirements_en: team
             .try_get("delivery_requirements_en")
             .map_err(row_error)?,
-        examples: string_list(&team.try_get::<String, _>("examples_json").map_err(row_error)?),
-        examples_en: string_list(&team.try_get::<String, _>("examples_en_json").map_err(row_error)?),
+        examples: string_list(
+            &team
+                .try_get::<String, _>("examples_json")
+                .map_err(row_error)?,
+        ),
+        examples_en: string_list(
+            &team
+                .try_get::<String, _>("examples_en_json")
+                .map_err(row_error)?,
+        ),
         coordinator_mode: team.try_get("coordinator_mode").map_err(row_error)?,
         coordinator_template_id: team.try_get("coordinator_template_id").map_err(row_error)?,
         coordinator_prompt: team.try_get("coordinator_prompt").map_err(row_error)?,
@@ -533,9 +1071,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
                     code: row.try_get("category_code").map_err(row_error)?,
                     name: row.try_get("name").map_err(row_error)?,
                     sort_order: row.try_get("sort_order").map_err(row_error)?,
-                    expert_count: row
-                        .try_get::<i64, _>("expert_count")
-                        .map_err(row_error)? as u64,
+                    expert_count: row.try_get::<i64, _>("expert_count").map_err(row_error)? as u64,
                 })
             })
             .collect()
@@ -809,6 +1345,244 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         )?;
         Ok(Some(collection_from_rows(&collection, &item_rows)?))
     }
+
+    fn featured_shelves(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+    ) -> KernelResult<Vec<ExpertFeaturedShelfRecord>> {
+        Ok(self
+            .collections(tenant_id, organization_id)?
+            .iter()
+            .map(featured_shelf_record)
+            .collect())
+    }
+
+    fn upsert_featured_shelf(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        command: &ExpertFeaturedShelfCommand,
+    ) -> KernelResult<ExpertFeaturedShelfRecord> {
+        validate_featured_shelf_command(command)?;
+        let expected_version = command
+            .expected_version
+            .as_deref()
+            .map(|value| {
+                value
+                    .parse::<u64>()
+                    .map_err(|_| KernelError::validation("invalid expectedVersion"))
+            })
+            .transpose()?;
+
+        let title = command.title.trim().to_owned();
+        let name_en = localized_or(&command.title_locales, "en-US", &title);
+        let description = command
+            .description
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .unwrap_or(title.as_str())
+            .to_owned();
+        let description_en = localized_or(&command.description_locales, "en-US", &description);
+        let cover_key = cover_key_for(&command.shelf_code);
+        let visibility = command
+            .visibility
+            .clone()
+            .unwrap_or_else(|| "public".to_owned());
+        let roles_json = serde_json::to_string(&command.allowed_role_codes).map_err(|error| {
+            KernelError::provider_error(
+                "expert_catalog_store",
+                format!("encode featured allowed role codes: {error}"),
+            )
+        })?;
+
+        let mut members = command.members.iter().collect::<Vec<_>>();
+        members.sort_by_key(|member| member.sort_order);
+        let member_ids = members
+            .iter()
+            .map(|_| self.id_generator.next_id().map(|id| id as i64))
+            .collect::<KernelResult<Vec<_>>>()?;
+
+        let id = self.id_generator.next_id()? as i64;
+        let uuid = featured_shelf_uuid(tenant_id, organization_id, &command.shelf_code);
+        let upsert_sql = if expected_version.is_some() {
+            "INSERT INTO ai_expert_collection (\
+                id, uuid, tenant_id, organization_id, collection_code, kind, name, name_en, \
+                description, description_en, cover_key, artwork_url, visibility, \
+                allowed_role_codes_json, status, sort_order, version, created_by, updated_by, \
+                created_at, updated_at\
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, \
+                1, $15, 1, $16, $16, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) \
+             ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET \
+                kind = EXCLUDED.kind, \
+                name = EXCLUDED.name, \
+                name_en = EXCLUDED.name_en, \
+                description = EXCLUDED.description, \
+                description_en = EXCLUDED.description_en, \
+                cover_key = EXCLUDED.cover_key, \
+                artwork_url = EXCLUDED.artwork_url, \
+                visibility = EXCLUDED.visibility, \
+                allowed_role_codes_json = EXCLUDED.allowed_role_codes_json, \
+                status = 1, \
+                sort_order = EXCLUDED.sort_order, \
+                deleted_at = NULL, \
+                version = ai_expert_collection.version + 1, \
+                updated_at = CURRENT_TIMESTAMP, \
+                updated_by = EXCLUDED.updated_by \
+             WHERE ai_expert_collection.version = $17 \
+             RETURNING id"
+        } else {
+            "INSERT INTO ai_expert_collection (\
+                id, uuid, tenant_id, organization_id, collection_code, kind, name, name_en, \
+                description, description_en, cover_key, artwork_url, visibility, \
+                allowed_role_codes_json, status, sort_order, version, created_by, updated_by, \
+                created_at, updated_at\
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, \
+                1, $15, 1, $16, $16, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP) \
+             ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET \
+                kind = EXCLUDED.kind, \
+                name = EXCLUDED.name, \
+                name_en = EXCLUDED.name_en, \
+                description = EXCLUDED.description, \
+                description_en = EXCLUDED.description_en, \
+                cover_key = EXCLUDED.cover_key, \
+                artwork_url = EXCLUDED.artwork_url, \
+                visibility = EXCLUDED.visibility, \
+                allowed_role_codes_json = EXCLUDED.allowed_role_codes_json, \
+                status = 1, \
+                sort_order = EXCLUDED.sort_order, \
+                deleted_at = NULL, \
+                version = ai_expert_collection.version + 1, \
+                updated_at = CURRENT_TIMESTAMP, \
+                updated_by = EXCLUDED.updated_by \
+             RETURNING id"
+        };
+
+        let pool = self.pool.clone();
+        let pg = pool.pool().clone();
+        let shelf_code = command.shelf_code.clone();
+        let kind = command.kind.clone();
+        let description_clone = description.clone();
+        let name_en_clone = name_en.clone();
+        let roles_json_clone = roles_json.clone();
+        let artwork_url = command.artwork_url.clone();
+        let sort_order = command.sort_order;
+        let member_rows = members
+            .iter()
+            .zip(member_ids.iter())
+            .enumerate()
+            .map(|(position, (member, member_id))| {
+                let label = member
+                    .display_name
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                    .unwrap_or(member.item_key.as_str())
+                    .to_owned();
+                (
+                    *member_id,
+                    member.item_key.clone(),
+                    position as i32,
+                    label.clone(),
+                    label,
+                    member.display_description.clone(),
+                    member.install_with_collection,
+                )
+            })
+            .collect::<Vec<_>>();
+        let upserted = pool.run_kernel(async move {
+            let mut transaction = pg.begin().await?;
+            let mut query = sqlx::query(upsert_sql)
+                .bind(id)
+                .bind(uuid.as_str())
+                .bind(tenant_id as i64)
+                .bind(organization_id as i64)
+                .bind(shelf_code.as_str())
+                .bind(kind.as_str())
+                .bind(title.as_str())
+                .bind(name_en_clone.as_str())
+                .bind(description_clone.as_str())
+                .bind(description_en.as_str())
+                .bind(cover_key.as_str())
+                .bind(artwork_url.as_deref())
+                .bind(visibility.as_str())
+                .bind(roles_json_clone.as_str())
+                .bind(sort_order)
+                .bind(operator_id as i64);
+            if let Some(version) = expected_version {
+                query = query.bind(version as i64);
+            }
+            let row = query.fetch_optional(&mut *transaction).await?;
+            let Some(row) = row else {
+                transaction.rollback().await?;
+                return Ok(None);
+            };
+            let shelf_id: i64 = row.try_get("id")?;
+            sqlx::query(
+                "DELETE FROM ai_expert_collection_item \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND collection_code = $3",
+            )
+            .bind(tenant_id as i64)
+            .bind(organization_id as i64)
+            .bind(shelf_code.as_str())
+            .execute(&mut *transaction)
+            .await?;
+            for (index, member) in member_rows.iter().enumerate() {
+                sqlx::query(
+                    "INSERT INTO ai_expert_collection_item (\
+                        id, uuid, tenant_id, organization_id, collection_code, expert_agent_id, \
+                        position, label, label_en, display_description, install_with_collection, \
+                        created_at, updated_at\
+                     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, \
+                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                )
+                .bind(member.0)
+                .bind(format!("{uuid}.item.{index}"))
+                .bind(tenant_id as i64)
+                .bind(organization_id as i64)
+                .bind(shelf_code.as_str())
+                .bind(member.1.as_str())
+                .bind(member.2)
+                .bind(member.3.as_str())
+                .bind(member.4.as_str())
+                .bind(member.5.as_deref())
+                .bind(member.6)
+                .execute(&mut *transaction)
+                .await?;
+            }
+            transaction.commit().await?;
+            Ok(Some(shelf_id))
+        })?;
+        if upserted.is_none() {
+            return Err(KernelError::conflict("featured shelf version mismatch")
+                .with_detail("sdkwork.version_mismatch", "true"));
+        }
+        self.collection(tenant_id, organization_id, &command.shelf_code)?
+            .map(|collection| featured_shelf_record(&collection))
+            .ok_or_else(|| KernelError::not_found("featured shelf not found after write"))
+    }
+
+    fn delete_featured_shelf(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        shelf_code: &str,
+    ) -> KernelResult<()> {
+        validate_shelf_code(shelf_code)?;
+        crate::pg_execute!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "DELETE FROM ai_expert_collection \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND collection_code = $3"
+            ),
+            tenant_id as i64,
+            organization_id as i64,
+            shelf_code
+        )?;
+        Ok(())
+    }
 }
 
 #[cfg(feature = "postgres-sync")]
@@ -829,15 +1603,34 @@ fn collection_from_rows(
             position: item.try_get("position").map_err(row_error)?,
             label: item.try_get("label").map_err(row_error)?,
             label_en: item.try_get("label_en").map_err(row_error)?,
+            display_description: item.try_get("display_description").map_err(row_error)?,
+            install_with_collection: item.try_get("install_with_collection").map_err(row_error)?,
         });
     }
     Ok(ExpertCollectionRow {
+        id: collection.try_get("id").map_err(row_error)?,
+        uuid: collection.try_get("uuid").map_err(row_error)?,
+        tenant_id: collection
+            .try_get::<i64, _>("tenant_id")
+            .map_err(row_error)? as u64,
+        organization_id: collection
+            .try_get::<i64, _>("organization_id")
+            .map_err(row_error)? as u64,
         collection_code,
+        kind: collection.try_get("kind").map_err(row_error)?,
         name: collection.try_get("name").map_err(row_error)?,
         name_en: collection.try_get("name_en").map_err(row_error)?,
         description: collection.try_get("description").map_err(row_error)?,
         description_en: collection.try_get("description_en").map_err(row_error)?,
         cover_key: collection.try_get("cover_key").map_err(row_error)?,
+        artwork_url: collection.try_get("artwork_url").map_err(row_error)?,
+        visibility: collection.try_get("visibility").map_err(row_error)?,
+        allowed_role_codes: string_list(
+            &collection
+                .try_get::<String, _>("allowed_role_codes_json")
+                .map_err(row_error)?,
+        ),
+        version: collection.try_get::<i64, _>("version").map_err(row_error)? as u64,
         sort_order: collection.try_get("sort_order").map_err(row_error)?,
         items: ordered,
     })
@@ -860,7 +1653,8 @@ fn row_to_expert(row: &sqlx::postgres::PgRow) -> KernelResult<ExpertRecord> {
         },
         tags: display_tags(
             &string_list(&row.try_get::<String, _>("tags_json").map_err(row_error)?),
-            &row.try_get::<String, _>("division_code").map_err(row_error)?,
+            &row.try_get::<String, _>("division_code")
+                .map_err(row_error)?,
         ),
         usage_count: row.try_get("usage_count").map_err(row_error)?,
         badge_code: row.try_get("badge_code").map_err(row_error)?,
@@ -895,7 +1689,9 @@ fn display_tags(tags: &[String], category_code: &str) -> Vec<String> {
 /// Normalize a requested locale to one of the catalog locales.
 pub fn normalize_catalog_locale(value: Option<&str>) -> &'static str {
     match value.map(str::trim) {
-        Some(value) if value.eq_ignore_ascii_case("en-us") || value.eq_ignore_ascii_case("en") => "en-US",
+        Some(value) if value.eq_ignore_ascii_case("en-us") || value.eq_ignore_ascii_case("en") => {
+            "en-US"
+        }
         _ => EXPERT_CATALOG_DEFAULT_LOCALE,
     }
 }
@@ -908,8 +1704,6 @@ pub fn persona_locale_candidates(locale: &str) -> Vec<&'static str> {
         vec!["zh-CN", "en-US"]
     }
 }
-
-
 
 #[cfg(test)]
 mod tests {
@@ -933,12 +1727,24 @@ mod tests {
 
     fn collection(collection_code: &str) -> ExpertCollectionRow {
         ExpertCollectionRow {
+            id: 1,
+            uuid: format!("uuid-{collection_code}"),
+            tenant_id: 1,
+            organization_id: 0,
             collection_code: collection_code.to_owned(),
+            kind: "collection".to_owned(),
             name: "电商运营".to_owned(),
             name_en: "E-commerce Operations".to_owned(),
             description: "精选电商运营专家。".to_owned(),
             description_en: "Curated e-commerce operators.".to_owned(),
-            cover_key: collection_code.to_owned(),
+            cover_key: collection_code
+                .strip_prefix("collection-")
+                .unwrap_or(collection_code)
+                .to_owned(),
+            artwork_url: None,
+            visibility: "public".to_owned(),
+            allowed_role_codes: Vec::new(),
+            version: 1,
             sort_order: 10,
             items: vec![ExpertCollectionItemRow {
                 expert_agent_id: "agent.expert.marketing-ecommerce-operator".to_owned(),
@@ -946,6 +1752,8 @@ mod tests {
                 position: 0,
                 label: "电商运营专家".to_owned(),
                 label_en: "E-commerce Operations Specialist".to_owned(),
+                display_description: None,
+                install_with_collection: true,
             }],
         }
     }
@@ -961,14 +1769,14 @@ mod tests {
             tags_en: vec!["review".to_owned()],
             goal: "目标".to_owned(),
             goal_en: "goal".to_owned(),
-        constraints: "only review".to_owned(),
+            constraints: "only review".to_owned(),
             delivery_requirements: "交付".to_owned(),
             delivery_requirements_en: "delivery".to_owned(),
             examples: vec!["示例".to_owned()],
             examples_en: vec!["example".to_owned()],
             coordinator_mode: "template".to_owned(),
             coordinator_template_id: "product".to_owned(),
-        coordinator_prompt: String::new(),
+            coordinator_prompt: String::new(),
             sort_order: 10,
             members: vec![ExpertTeamMemberRow {
                 expert_agent_id: "agent.expert.product-manager".to_owned(),
@@ -997,7 +1805,11 @@ mod tests {
             .with_collections(vec![collection("collection-ecommerce")]);
         assert_eq!(store.experts(1, 0).unwrap().len(), 1);
         assert_eq!(
-            store.expert(1, 0, "product-manager").unwrap().unwrap().division_code,
+            store
+                .expert(1, 0, "product-manager")
+                .unwrap()
+                .unwrap()
+                .division_code,
             "product"
         );
         assert!(store.expert(1, 0, "missing").unwrap().is_none());
@@ -1011,7 +1823,12 @@ mod tests {
             .is_none());
         assert_eq!(store.teams(1, 0).unwrap().len(), 1);
         assert_eq!(
-            store.team(1, 0, "team-product").unwrap().unwrap().members.len(),
+            store
+                .team(1, 0, "team-product")
+                .unwrap()
+                .unwrap()
+                .members
+                .len(),
             1
         );
         assert_eq!(store.experts(1, 0).unwrap()[0].usage_count, 12_800);
@@ -1076,6 +1893,181 @@ mod tests {
         assert_eq!(normalize_catalog_locale(None), "zh-CN");
         assert_eq!(persona_locale_candidates("en-US"), vec!["en-US", "zh-CN"]);
         assert_eq!(persona_locale_candidates("zh-CN"), vec!["zh-CN", "en-US"]);
+    }
+
+    fn featured_command(
+        kind: &str,
+        shelf_code: &str,
+        member_keys: &[(&str, i32)],
+    ) -> ExpertFeaturedShelfCommand {
+        ExpertFeaturedShelfCommand {
+            scope: "expert".to_owned(),
+            shelf_code: shelf_code.to_owned(),
+            kind: kind.to_owned(),
+            title: "电商运营".to_owned(),
+            description: Some("精选电商运营专家。".to_owned()),
+            title_locales: serde_json::json!({
+                "zh-CN": "电商运营",
+                "en-US": "E-commerce Operations",
+            }),
+            description_locales: serde_json::json!({
+                "zh-CN": "精选电商运营专家。",
+                "en-US": "Curated e-commerce operators.",
+            }),
+            artwork_url: Some("ecommerce".to_owned()),
+            sort_order: 10,
+            visibility: Some("public".to_owned()),
+            allowed_role_codes: Vec::new(),
+            members: member_keys
+                .iter()
+                .map(|(key, sort_order)| ExpertFeaturedShelfMemberCommand {
+                    item_key: (*key).to_owned(),
+                    sort_order: *sort_order,
+                    install_with_collection: true,
+                    display_name: Some(format!("{key} card")),
+                    display_description: Some("curated copy".to_owned()),
+                })
+                .collect(),
+            expected_version: None,
+        }
+    }
+
+    #[test]
+    fn item_shelf_requires_exactly_one_member() {
+        let store = InMemoryExpertCatalogStore::new();
+        assert!(store
+            .upsert_featured_shelf(1, 0, 7, &featured_command("item", "collection-single", &[]),)
+            .is_err());
+        assert!(store
+            .upsert_featured_shelf(
+                1,
+                0,
+                7,
+                &featured_command(
+                    "item",
+                    "collection-single",
+                    &[("agent.expert.alpha", 0), ("agent.expert.beta", 10),],
+                ),
+            )
+            .is_err());
+        assert!(store
+            .upsert_featured_shelf(
+                1,
+                0,
+                7,
+                &featured_command("item", "collection-single", &[("agent.expert.alpha", 0)],),
+            )
+            .is_ok());
+    }
+
+    #[test]
+    fn collection_keeps_member_order_and_overlay_copy() {
+        let store = InMemoryExpertCatalogStore::new();
+        let shelf = store
+            .upsert_featured_shelf(
+                1,
+                0,
+                7,
+                &featured_command(
+                    "collection",
+                    "collection-ops",
+                    &[("agent.expert.beta", 20), ("agent.expert.alpha", 10)],
+                ),
+            )
+            .expect("place the collection");
+        assert_eq!(shelf.shelf.kind, "collection");
+        assert_eq!(
+            shelf
+                .shelf
+                .items
+                .iter()
+                .map(|item| item.item_key.as_str())
+                .collect::<Vec<_>>(),
+            vec!["agent.expert.alpha", "agent.expert.beta"]
+        );
+        assert_eq!(
+            shelf.shelf.items[0].display_name.as_deref(),
+            Some("agent.expert.alpha card")
+        );
+        assert_eq!(
+            shelf.shelf.items[0].display_description.as_deref(),
+            Some("curated copy")
+        );
+        assert!(shelf.shelf.items[0].install_with_collection);
+        assert_eq!(shelf.shelf.artwork_url.as_deref(), Some("ecommerce"));
+    }
+
+    #[test]
+    fn featured_upsert_is_idempotent_and_replaces_members() {
+        let store = InMemoryExpertCatalogStore::new();
+        let first = store
+            .upsert_featured_shelf(
+                1,
+                0,
+                7,
+                &featured_command(
+                    "collection",
+                    "collection-ops",
+                    &[("agent.expert.alpha", 0), ("agent.expert.beta", 10)],
+                ),
+            )
+            .expect("place");
+        let second = store
+            .upsert_featured_shelf(
+                1,
+                0,
+                7,
+                &featured_command(
+                    "collection",
+                    "collection-ops",
+                    &[("agent.expert.alpha", 0), ("agent.expert.beta", 10)],
+                ),
+            )
+            .expect("repeat place");
+        assert_eq!(first.shelf.id, second.shelf.id);
+        assert_eq!(first.shelf.uuid, second.shelf.uuid);
+        assert_eq!(second.version, first.version + 1);
+        assert_eq!(store.featured_shelves(1, 0).expect("list").len(), 1);
+
+        let replaced = store
+            .upsert_featured_shelf(
+                1,
+                0,
+                7,
+                &featured_command("collection", "collection-ops", &[("agent.expert.gamma", 0)]),
+            )
+            .expect("replace");
+        assert_eq!(
+            replaced
+                .shelf
+                .items
+                .iter()
+                .map(|item| item.item_key.as_str())
+                .collect::<Vec<_>>(),
+            vec!["agent.expert.gamma"]
+        );
+    }
+
+    #[test]
+    fn deleting_a_shelf_removes_its_members_and_stays_scoped() {
+        let store = InMemoryExpertCatalogStore::new();
+        store
+            .upsert_featured_shelf(
+                1,
+                0,
+                7,
+                &featured_command("collection", "collection-ops", &[("agent.expert.alpha", 0)]),
+            )
+            .expect("place");
+        assert_eq!(store.featured_shelves(2, 0).expect("other tenant").len(), 0);
+        store
+            .delete_featured_shelf(1, 0, "collection-ops")
+            .expect("delete");
+        assert!(store.featured_shelves(1, 0).expect("list").is_empty());
+        // A missing shelf is a no-op.
+        store
+            .delete_featured_shelf(1, 0, "collection-ops")
+            .expect("repeat delete");
     }
 
     #[cfg(feature = "postgres-sync")]

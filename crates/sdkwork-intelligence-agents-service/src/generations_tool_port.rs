@@ -44,9 +44,7 @@ fn generation_endpoint(modality: &str, operation: &str) -> Option<String> {
             Some("/app/v3/api/generations/music/lyrics_to_music".to_string())
         }
         ("voice", "speech") => Some("/app/v3/api/generations/voice/speech".to_string()),
-        ("sfx", "sound_effects") => {
-            Some("/app/v3/api/generations/sound_effects".to_string())
-        }
+        ("sfx", "sound_effects") => Some("/app/v3/api/generations/sound_effects".to_string()),
         _ => None,
     }
 }
@@ -323,7 +321,10 @@ pub fn video_parameters(input: &GenerateVideoInput) -> serde_json::Value {
         parameters.insert("seed".to_string(), serde_json::json!(seed));
     }
     if let Some(negative_prompt) = input.negative_prompt.as_deref() {
-        parameters.insert("negativePrompt".to_string(), serde_json::json!(negative_prompt));
+        parameters.insert(
+            "negativePrompt".to_string(),
+            serde_json::json!(negative_prompt),
+        );
     }
     if let Some(mode) = input.mode.as_deref() {
         parameters.insert("mode".to_string(), serde_json::json!(mode));
@@ -377,10 +378,16 @@ pub fn music_parameters(input: &GenerateMusicInput) -> serde_json::Value {
         parameters.insert("negativeTags".to_string(), serde_json::json!(negative_tags));
     }
     if let Some(is_instrumental) = input.is_instrumental {
-        parameters.insert("isInstrumental".to_string(), serde_json::json!(is_instrumental));
+        parameters.insert(
+            "isInstrumental".to_string(),
+            serde_json::json!(is_instrumental),
+        );
     }
     if let Some(lyrics_optimizer) = input.lyrics_optimizer {
-        parameters.insert("lyricsOptimizer".to_string(), serde_json::json!(lyrics_optimizer));
+        parameters.insert(
+            "lyricsOptimizer".to_string(),
+            serde_json::json!(lyrics_optimizer),
+        );
     }
     serde_json::Value::Object(parameters)
 }
@@ -407,7 +414,6 @@ pub fn sound_effect_parameters(input: &GenerateSoundEffectInput) -> serde_json::
 pub fn retrieve_generation_id(input: &GenerationRetrieveInput) -> String {
     input.generation_id.clone()
 }
-
 
 #[cfg(test)]
 mod insufficient_balance_tests {
@@ -441,7 +447,9 @@ mod insufficient_balance_tests {
         assert!(!is_insufficient_balance_failure(
             "generations create response missing data.item: {}"
         ));
-        assert!(!is_insufficient_balance_failure("generations request failed: timeout"));
+        assert!(!is_insufficient_balance_failure(
+            "generations request failed: timeout"
+        ));
     }
 }
 

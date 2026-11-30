@@ -44,7 +44,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "17169e826a562f0735c4ffbf627aa37f13e952ff0e909b4cc4c07dda732f4f24"
+      "sha256": "2d25508dfdca4552bb6584de25206662166c71f7af16980d32edb76570d9df71"
     },
     {
       "path": "sdkwork-sdk.json",
@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "a83cd67801ec440920247dbb44566675a21285810069bd87d178a540fc86fed0"
+      "sha256": "e49fb08aaba5bbdd16f512fe7961a9efe274a54db496383d1984740fe3fbfbec"
     },
     {
       "path": "src/api/base.ts",
@@ -403,6 +403,14 @@
       "sha256": "d9fdd982b6afa31ab7d455363944e15e07b7ad443f29d09c84dc2e40b67ddae7"
     },
     {
+      "path": "src/types/agent-visibility-policy-response.ts",
+      "sha256": "baa3a8099a2833f917791b1a58208a9900dae460654540b39e2c6a1d45d21627"
+    },
+    {
+      "path": "src/types/agent-visibility-policy.ts",
+      "sha256": "29dbd34abe3fa2f10e02e59e355d2b77d77ac239731098af35897315b1aa5a70"
+    },
+    {
       "path": "src/types/agent-visibility.ts",
       "sha256": "461cc6650996e7c5ee0e5a6dfe3cd02b5875c245ae4eda9d88bef3668c78182a"
     },
@@ -563,6 +571,18 @@
       "sha256": "bb00b05ac31cc2af320a6ebe955661c9f0a6eb31cab2256860561b2355a6a856"
     },
     {
+      "path": "src/types/expert-featured-shelf-list-response.ts",
+      "sha256": "a4dcea7ed646dd1fabe282d639d3c5e92aa559241e145de0372d4cddc7f67234"
+    },
+    {
+      "path": "src/types/expert-featured-shelf-record.ts",
+      "sha256": "2ddf6b1f93a617bdd7c586e9200f43d551a9a65454fc2a2372b9c619b1f11968"
+    },
+    {
+      "path": "src/types/expert-featured-shelf-response.ts",
+      "sha256": "3ab3fde4691db3bfc1c3e1ad37c8a5b069820dc3b0d3d077657b01ede5260562"
+    },
+    {
       "path": "src/types/expert-list-response.ts",
       "sha256": "ddfe20fc00d56daf78a3eb54cf9be6d4d01d5fcf1fb240b9302856d0dce88bb2"
     },
@@ -595,12 +615,20 @@
       "sha256": "15d2790de8b434c2a34aa44fd162bc10df02e73150099790ca31d0c76b230805"
     },
     {
+      "path": "src/types/featured-shelf-item-record.ts",
+      "sha256": "6523c53b0ee341e31cbbf831c9ff9f1bf8c3ac1a7ce1fd918134e6616cf6c62a"
+    },
+    {
+      "path": "src/types/featured-shelf-member-command.ts",
+      "sha256": "6de9f0206d210a05a3ba570eb827d3f79e6ee21064cd611c634fb5d7ddf0d83d"
+    },
+    {
       "path": "src/types/field-error.ts",
       "sha256": "42a6fa8075158788edab6b0526980efa4dea09519ea1ce1fee054c0052a497a1"
     },
     {
       "path": "src/types/index.ts",
-      "sha256": "0d820d788ea7178b6f66c07e83d889713beaa48af0c4196405d024d16a37f40b"
+      "sha256": "e495ba94f72ce0c92d1b1558c725c46c856b8efd37281ea7d82d0256e48136da"
     },
     {
       "path": "src/types/int64-string.ts",
@@ -693,6 +721,14 @@
     {
       "path": "src/types/update-agent-status-request.ts",
       "sha256": "ea6ab5b99b931d81a3f64b15599f6fe727af937e18fea615e31ed999092443a8"
+    },
+    {
+      "path": "src/types/update-agent-visibility-policy-request.ts",
+      "sha256": "3d0d452c6986c3f6df22ef3d3597850a05bef5276bc1c07f022977facc3135ac"
+    },
+    {
+      "path": "src/types/upsert-featured-shelf-command.ts",
+      "sha256": "205597ce6d7838bc52b901a5132bbe4370eedddcd11b3c17c1c693ed108fa84f"
     },
     {
       "path": "tsconfig.json",

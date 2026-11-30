@@ -12075,6 +12075,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sdkwork-featured-contract"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sdkwork-generations-database-host"
 version = "0.1.0"
 dependencies = [
@@ -12156,7 +12164,10 @@ dependencies = [
 name = "sdkwork-iam-context-service"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
+ "chrono",
  "sdkwork-utils-rust",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -12293,6 +12304,7 @@ dependencies = [
  "sdkwork-drive-storage-contract",
  "sdkwork-drive-uploader-service",
  "sdkwork-drive-workspace-service",
+ "sdkwork-featured-contract",
  "sdkwork-generations-mcp-service",
  "sdkwork-iam-context-service",
  "sdkwork-intelligence-prompts-ai-contract",

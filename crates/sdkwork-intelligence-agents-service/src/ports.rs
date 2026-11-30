@@ -319,6 +319,10 @@ pub struct AgentListQuery {
     /// directly, and the in-memory adapter applies
     /// [`CatalogViewFilter::allows`].
     pub catalog_view: CatalogViewFilter,
+    /// Whether the tenant's "role restriction" switch is on. When false the
+    /// role half of `catalog_view` is ignored and every viewer sees the same
+    /// tenant/audience-scoped catalog.
+    pub role_restriction_enabled: bool,
     pub pagination: PaginationParams,
 }
 
@@ -333,6 +337,7 @@ impl AgentListQuery {
             visibility: None,
             status: None,
             catalog_view: CatalogViewFilter::all_data(),
+            role_restriction_enabled: true,
             pagination: PaginationParams::default(),
         }
     }
@@ -1480,6 +1485,25 @@ impl WebhookSubscriptionListQuery {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentVisibilityPolicyRecord {
+    pub role_restriction_enabled: bool,
+    pub version: u64,
+    pub updated_at: String,
+    pub updated_by: u64,
+}
+
+impl Default for AgentVisibilityPolicyRecord {
+    fn default() -> Self {
+        Self {
+            role_restriction_enabled: false,
+            version: 1,
+            updated_at: String::new(),
+            updated_by: 0,
+        }
+    }
+}
+
 pub trait AgentRepository: Send + Sync {
     /// Verify that the repository's required backing store can serve requests.
     fn check_readiness(&self) -> KernelResult<()>;
@@ -1497,6 +1521,27 @@ pub trait AgentRepository: Send + Sync {
 
     /// Count agents matching list filters (excluding pagination bounds).
     fn count_agents(&self, query: &AgentListQuery) -> KernelResult<u64>;
+
+    /// Tenant role-restriction policy. Repositories without a policy store keep
+    /// the default (off), which is the platform default for a new tenant.
+    fn get_visibility_policy(&self, _tenant_id: u64) -> KernelResult<AgentVisibilityPolicyRecord> {
+        Ok(AgentVisibilityPolicyRecord::default())
+    }
+
+    /// Flips the tenant policy with optimistic concurrency. A repository that
+    /// does not persist the policy rejects the write instead of pretending it
+    /// succeeded.
+    fn update_visibility_policy(
+        &self,
+        _tenant_id: u64,
+        _role_restriction_enabled: bool,
+        _expected_version: u64,
+        _updated_by: u64,
+    ) -> KernelResult<AgentVisibilityPolicyRecord> {
+        Err(KernelError::conflict(
+            "agent visibility policy is not persisted by this repository",
+        ))
+    }
 
     fn insert_workspace(&self, record: AgentWorkspaceRecord) -> KernelResult<()>;
 

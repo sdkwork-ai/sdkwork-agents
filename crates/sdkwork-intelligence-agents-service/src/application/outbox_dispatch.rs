@@ -14,10 +14,12 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use super::AgentsService;
-use crate::ports::{AgentAuditSink, AgentRepository, PaginationParams, WebhookSubscriptionListQuery};
+use crate::ports::{
+    AgentAuditSink, AgentRepository, PaginationParams, WebhookSubscriptionListQuery,
+};
 use crate::webhook::{
-    sign_webhook_payload, validate_webhook_url, AgentWebhookDeliveryRecord,
-    AgentWebhookEventType, AgentWebhookStatus,
+    sign_webhook_payload, validate_webhook_url, AgentWebhookDeliveryRecord, AgentWebhookEventType,
+    AgentWebhookStatus,
 };
 use sdkwork_agent_kernel::{KernelResult, PolicyProvider};
 
@@ -120,7 +122,8 @@ fn validate_delivery_target(url: &str) -> Result<(), String> {
             handle.block_on(crate::webhook::validate_webhook_delivery_target(url))
         });
     }
-    let parsed = reqwest::Url::parse(url).map_err(|error| format!("invalid webhook url: {error}"))?;
+    let parsed =
+        reqwest::Url::parse(url).map_err(|error| format!("invalid webhook url: {error}"))?;
     if parsed.scheme() != "https" {
         return Err("webhook url must use the https scheme".to_string());
     }
@@ -129,8 +132,13 @@ fn validate_delivery_target(url: &str) -> Result<(), String> {
             .to_socket_addrs()
             .map(|addresses| addresses.map(|address| address.ip()).collect())
             .unwrap_or_default();
-        if resolved.iter().any(|ip| crate::network_guard::is_internal_ip(*ip)) {
-            return Err(format!("webhook url host {host} is not reachable from the server"));
+        if resolved
+            .iter()
+            .any(|ip| crate::network_guard::is_internal_ip(*ip))
+        {
+            return Err(format!(
+                "webhook url host {host} is not reachable from the server"
+            ));
         }
     }
     Ok(())
@@ -149,7 +157,9 @@ fn next_available_at(now: &str, attempt_count: i32, event_id: &str) -> String {
         .sum::<u64>()
         .max(1)
         % jitter_bound;
-    let delay = exponential.min(OUTBOX_DELIVERY_BACKOFF_CAP_SECONDS).saturating_add(jitter);
+    let delay = exponential
+        .min(OUTBOX_DELIVERY_BACKOFF_CAP_SECONDS)
+        .saturating_add(jitter);
     match time::OffsetDateTime::parse(now, &time::format_description::well_known::Rfc3339) {
         Ok(parsed) => {
             let target = parsed + time::Duration::seconds(delay as i64);
@@ -364,17 +374,22 @@ where
     let mut summary = OutboxDispatchSummary::default();
     let now = format_utc_seconds_now();
     let lease_token = generate_lease_token();
-    let claimed = service
-        .repository
-        .claim_pending_outbox_events(worker_id, &lease_token, &now, OUTBOX_DISPATCH_BATCH_SIZE)?;
+    let claimed = service.repository.claim_pending_outbox_events(
+        worker_id,
+        &lease_token,
+        &now,
+        OUTBOX_DISPATCH_BATCH_SIZE,
+    )?;
     summary.claimed = claimed.len();
     if claimed.is_empty() {
         return Ok(summary);
     }
 
     // One subscription snapshot per tenant scope, not per event.
-    let mut subscription_cache: std::collections::HashMap<(u64, u64), Vec<crate::webhook::AgentWebhookRecord>> =
-        std::collections::HashMap::new();
+    let mut subscription_cache: std::collections::HashMap<
+        (u64, u64),
+        Vec<crate::webhook::AgentWebhookRecord>,
+    > = std::collections::HashMap::new();
     let mut observed_tenants: Vec<u64> = Vec::new();
 
     for event in claimed {
@@ -385,19 +400,16 @@ where
         let subscriptions = match subscription_cache.get(&scope_key) {
             Some(cached) => cached.clone(),
             None => {
-                let fetched = list_all_active_subscriptions(
-                    service,
-                    event.tenant_id,
-                    event.organization_id,
-                )
-                .unwrap_or_else(|error| {
-                    tracing::warn!(
-                        target: "sdkwork.agents.outbox",
-                        error = %error,
-                        "subscription lookup failed; event will retry"
-                    );
-                    Vec::new()
-                });
+                let fetched =
+                    list_all_active_subscriptions(service, event.tenant_id, event.organization_id)
+                        .unwrap_or_else(|error| {
+                            tracing::warn!(
+                                target: "sdkwork.agents.outbox",
+                                error = %error,
+                                "subscription lookup failed; event will retry"
+                            );
+                            Vec::new()
+                        });
                 subscription_cache.insert(scope_key, fetched.clone());
                 fetched
             }
@@ -423,8 +435,7 @@ where
             )
         } else {
             summary.retried += 1;
-            let next_at =
-                next_available_at(&now, event.attempt_count, &event.event_id);
+            let next_at = next_available_at(&now, event.attempt_count, &event.event_id);
             let exhausted = event.attempt_count >= event.max_attempts;
             if exhausted {
                 summary.retried -= 1;
@@ -455,17 +466,14 @@ where
 
     // Agent-call recovery for observed scopes (F3): stale queued/running
     // calls survive process crashes only through this recovery pass.
-    if let Ok(stale_before_parsed) = time::OffsetDateTime::parse(&now, &time::format_description::well_known::Rfc3339) {
+    if let Ok(stale_before_parsed) =
+        time::OffsetDateTime::parse(&now, &time::format_description::well_known::Rfc3339)
+    {
         let stale_before = format_utc_seconds_now_of(
             stale_before_parsed - time::Duration::seconds(AGENT_CALL_RECOVERY_STALE_SECONDS),
         );
         for tenant_id in observed_tenants {
-            match service.recover_stale_agent_calls(
-                tenant_id,
-                &stale_before,
-                now.clone(),
-                100,
-            ) {
+            match service.recover_stale_agent_calls(tenant_id, &stale_before, now.clone(), 100) {
                 Ok(recovered) if !recovered.is_empty() => tracing::info!(
                     target: "sdkwork.agents.outbox",
                     tenant_id,
@@ -530,17 +538,20 @@ mod tests {
         let first = next_available_at(now, 1, "event.alpha");
         let later = next_available_at(now, 5, "event.alpha");
         assert!(first.as_str() > now, "retry is rescheduled into the future");
-        assert!(later.as_str() > first.as_str(), "later attempts wait longer");
+        assert!(
+            later.as_str() > first.as_str(),
+            "later attempts wait longer"
+        );
         // Attempt far beyond the cap still yields a bounded, parseable time.
         let capped = next_available_at(now, 9, "event.alpha");
-        let parsed = time::OffsetDateTime::parse(&capped, &time::format_description::well_known::Rfc3339)
-            .expect("backoff target parses");
+        let parsed =
+            time::OffsetDateTime::parse(&capped, &time::format_description::well_known::Rfc3339)
+                .expect("backoff target parses");
         let base = time::OffsetDateTime::parse(now, &time::format_description::well_known::Rfc3339)
             .expect("now parses");
         assert!(
-            (parsed - base) <= time::Duration::seconds(
-                (OUTBOX_DELIVERY_BACKOFF_CAP_SECONDS + 900) as i64
-            ),
+            (parsed - base)
+                <= time::Duration::seconds((OUTBOX_DELIVERY_BACKOFF_CAP_SECONDS + 900) as i64),
             "capped backoff stays within the cap plus jitter bound"
         );
     }

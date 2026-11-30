@@ -126,8 +126,10 @@ fn backend_usage_routes_are_served_with_agents_read_permission() {
 
         // A department filter is rejected: no durable department attribution
         // exists, and returning a tenant total would fabricate one.
-        let (status, body) =
-            backend_read_response("/backend/v3/api/ai/usage/summary?department_id=dept.engineering").await;
+        let (status, body) = backend_read_response(
+            "/backend/v3/api/ai/usage/summary?department_id=dept.engineering",
+        )
+        .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert!(body.contains("department"), "{body}");
 
@@ -155,6 +157,7 @@ fn backend_expert_catalog_routes_are_served_to_administration_reads() {
             "/backend/v3/api/ai/expert_teams",
             "/backend/v3/api/ai/expert_personas",
             "/backend/v3/api/ai/expert_collections",
+            "/backend/v3/api/featured_shelves?scope=expert",
         ] {
             let (status, body) = backend_read_response(uri).await;
             assert_eq!(status, StatusCode::OK, "{uri}: {body}");

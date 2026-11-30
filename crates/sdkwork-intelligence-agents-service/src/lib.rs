@@ -8,9 +8,9 @@ mod chat_agent_prompt;
 mod cloud_router_executor;
 mod context_grounding;
 mod domain;
-mod expert_catalog;
 mod drive_asset_saver;
 mod dto;
+mod expert_catalog;
 mod generations_tool_port;
 #[cfg(feature = "http-axum")]
 mod http;
@@ -54,12 +54,6 @@ pub use agent_category::PostgresAgentCategoryStore;
 pub use agent_category::{
     validate_upsert_command, AgentCategoryRecord, AgentCategoryStatus, AgentCategoryStore,
     InMemoryAgentCategoryStore, UpsertAgentCategoryCommand, ValidatedAgentCategoryCommand,
-};
-#[cfg(feature = "postgres-sync")]
-pub use expert_catalog::PostgresExpertCatalogStore;
-pub use expert_catalog::{
-    ExpertCatalogStore, ExpertDivisionRecord, ExpertPersonaRecord, ExpertRecord, ExpertTeamMemberRow,
-    ExpertTeamRow, InMemoryExpertCatalogStore,
 };
 pub use agent_turn::{AgentTurnMode, AgentTurnRecord, AgentTurnStatus};
 pub use agent_turn_input_queue::{
@@ -126,6 +120,14 @@ pub use context_grounding::{
     MAX_KNOWLEDGE_TOP_K, MAX_MEMORY_BINDINGS, MAX_MEMORY_SNIPPETS, MAX_MEMORY_SNIPPET_CHARS,
 };
 pub use drive_asset_saver::{DriveAssetRef, DriveAssetSaver, DriveSaveContext, DriveSaveError};
+#[cfg(feature = "postgres-sync")]
+pub use expert_catalog::PostgresExpertCatalogStore;
+pub use expert_catalog::{
+    featured_shelf_record, validate_featured_shelf_command, ExpertCatalogStore,
+    ExpertDivisionRecord, ExpertFeaturedShelfCommand, ExpertFeaturedShelfMemberCommand,
+    ExpertFeaturedShelfRecord, ExpertPersonaRecord, ExpertRecord, ExpertTeamMemberRow,
+    ExpertTeamRow, InMemoryExpertCatalogStore, EXPERT_FEATURED_KINDS, EXPERT_FEATURED_VISIBILITIES,
+};
 pub use generations_tool_port::{
     image_parameters, music_parameters, speech_parameters, video_parameters, HttpGenerationsPort,
 };

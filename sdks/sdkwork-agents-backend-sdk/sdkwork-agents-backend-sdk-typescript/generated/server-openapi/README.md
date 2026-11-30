@@ -27,7 +27,7 @@ client.setAuthToken('your-auth-token');
 client.setAccessToken('your-access-token');
 
 // Use the SDK
-const result = await client.ai.agents.tools.list();
+const result = await client.ai.agents.visibilityPolicy.retrieve();
 ```
 
 ## Authentication
@@ -61,8 +61,8 @@ const client = new SdkworkBackendClient({
 ### ai
 
 ```typescript
-// List media tool directory with tenant configuration (admin)
-const result = await client.ai.agents.tools.list();
+// Retrieve the Agent catalog role-visibility policy
+const result = await client.ai.agents.visibilityPolicy.retrieve();
 ```
 
 ## Error Handling
@@ -71,7 +71,7 @@ const result = await client.ai.agents.tools.list();
 import { SdkworkBackendClient, NetworkError, TimeoutError, AuthenticationError } from '@sdkwork/agents-backend-sdk';
 
 try {
-  const result = await client.ai.agents.tools.list();
+  const result = await client.ai.agents.visibilityPolicy.retrieve();
 } catch (error) {
   if (error instanceof AuthenticationError) {
     console.error('Authentication failed:', error.message);

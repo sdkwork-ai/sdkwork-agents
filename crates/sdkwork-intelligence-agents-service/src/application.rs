@@ -33,9 +33,10 @@ use crate::list_cursors::{
     encode_created_at_cursor, encode_session_list_cursor, CreatedAtListCursor, SessionListCursor,
 };
 use crate::ports::{
-    offset_paginated_result, AgentAuditSink, AgentRepository, ExecutionHostListQuery,
-    PaginatedResult, PaginationParams, ProviderBindingListQuery, SessionItemListQuery,
-    TurnRequestWriteOutcome, MAX_PAGE_SIZE, MAX_TURN_INPUT_CONTENT_BYTES, TURN_CONTEXT_ITEM_LIMIT,
+    offset_paginated_result, AgentAuditSink, AgentRepository, AgentVisibilityPolicyRecord,
+    ExecutionHostListQuery, PaginatedResult, PaginationParams, ProviderBindingListQuery,
+    SessionItemListQuery, TurnRequestWriteOutcome, MAX_PAGE_SIZE, MAX_TURN_INPUT_CONTENT_BYTES,
+    TURN_CONTEXT_ITEM_LIMIT,
 };
 use crate::project::{
     project_names_equal, AgentProjectCompositionSlotRecord, AgentProjectDriveAccessMode,
@@ -3501,6 +3502,30 @@ where
             "list",
         )?;
         self.repository.list_paginated(&command.query)
+    }
+
+    /// Tenant role-restriction policy for the Agent catalog.
+    pub fn get_visibility_policy(
+        &self,
+        tenant_id: u64,
+    ) -> KernelResult<AgentVisibilityPolicyRecord> {
+        self.repository.get_visibility_policy(tenant_id)
+    }
+
+    /// Flips the tenant policy with optimistic concurrency.
+    pub fn update_visibility_policy(
+        &self,
+        tenant_id: u64,
+        role_restriction_enabled: bool,
+        expected_version: u64,
+        updated_by: u64,
+    ) -> KernelResult<AgentVisibilityPolicyRecord> {
+        self.repository.update_visibility_policy(
+            tenant_id,
+            role_restriction_enabled,
+            expected_version,
+            updated_by,
+        )
     }
 
     pub fn list_agent_audit_events(

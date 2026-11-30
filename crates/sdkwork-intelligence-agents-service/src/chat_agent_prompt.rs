@@ -35,9 +35,8 @@ pub fn is_builtin_agent_id(agent_id: &str) -> bool {
 /// Retired client-side default prompts. Clients (PC, H5, mini-program)
 /// historically seeded the built-in agent with this generic boilerplate; a
 /// turn still carrying it is treated as "no prompt configured".
-pub const RETIRED_CHAT_AGENT_BOILERPLATES: [&str; 1] = [
-    "You are SDKWork Agents. Provide accurate, concise, secure, and useful answers.",
-];
+pub const RETIRED_CHAT_AGENT_BOILERPLATES: [&str; 1] =
+    ["You are SDKWork Agents. Provide accurate, concise, secure, and useful answers."];
 
 /// Canonical system prompt for the built-in chat agent.
 ///

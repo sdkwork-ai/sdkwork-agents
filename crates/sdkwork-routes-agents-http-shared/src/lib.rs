@@ -19,7 +19,6 @@ pub use web_bootstrap::{
 
 pub use sdkwork_intelligence_agents_service::{AgentHttpState, AgentRequestContext};
 
-
 #[cfg(test)]
 mod route_manifest_contracts {
     use super::*;
@@ -71,6 +70,15 @@ mod route_manifest_contracts {
         assert!(app_route_manifest()
             .match_route("GET", "/app/v3/api/ai/expert_collections")
             .is_some());
+        assert!(backend_route_manifest()
+            .match_route("GET", "/backend/v3/api/featured_shelves")
+            .is_some());
+        assert!(backend_route_manifest()
+            .match_route(
+                "PUT",
+                "/backend/v3/api/featured_shelves/{scope}/{shelfCode}"
+            )
+            .is_some());
     }
 
     #[test]
@@ -88,10 +96,7 @@ mod route_manifest_contracts {
                 "/backend/v3/api/ai/experts/{slug}",
                 "agents.experts.retrieve",
             ),
-            (
-                "/backend/v3/api/ai/expert_teams",
-                "agents.expertTeams.list",
-            ),
+            ("/backend/v3/api/ai/expert_teams", "agents.expertTeams.list"),
             (
                 "/backend/v3/api/ai/expert_teams/{teamId}",
                 "agents.expertTeams.retrieve",
@@ -103,6 +108,10 @@ mod route_manifest_contracts {
             (
                 "/backend/v3/api/ai/expert_collections",
                 "agents.expertCollections.list",
+            ),
+            (
+                "/backend/v3/api/featured_shelves",
+                "agents.featuredShelves.list",
             ),
         ] {
             let matched = manifest

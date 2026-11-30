@@ -3478,13 +3478,9 @@ fn normalize_allowed_role_codes(codes: &[String]) -> KernelResult<Vec<String>> {
     for code in codes {
         let trimmed = code.trim();
         let mut chars = trimmed.chars();
-        let starts_lowercase = chars
-            .next()
-            .is_some_and(|value| value.is_ascii_lowercase());
+        let starts_lowercase = chars.next().is_some_and(|value| value.is_ascii_lowercase());
         let body_valid = chars.all(|value| {
-            value.is_ascii_lowercase()
-                || value.is_ascii_digit()
-                || matches!(value, '_' | '.' | '-')
+            value.is_ascii_lowercase() || value.is_ascii_digit() || matches!(value, '_' | '.' | '-')
         });
         if !starts_lowercase || !body_valid || trimmed.len() > 128 {
             return Err(KernelError::validation(format!(

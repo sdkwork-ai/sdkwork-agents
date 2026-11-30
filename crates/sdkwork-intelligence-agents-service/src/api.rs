@@ -1165,6 +1165,18 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
     },
     ApiOperation {
         method: "GET",
+        path: "/backend/v3/api/ai/agents/visibility_policy",
+        tag: "ai",
+        operation_id: "agents.visibilityPolicy.retrieve",
+    },
+    ApiOperation {
+        method: "PUT",
+        path: "/backend/v3/api/ai/agents/visibility_policy",
+        tag: "ai",
+        operation_id: "agents.visibilityPolicy.update",
+    },
+    ApiOperation {
+        method: "GET",
         path: "/backend/v3/api/ai/execution_hosts",
         tag: "ai",
         operation_id: "executionHosts.list",
@@ -1612,6 +1624,24 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         path: "/backend/v3/api/ai/expert_collections",
         tag: "ai",
         operation_id: "agents.expertCollections.list",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/featured_shelves",
+        tag: "ai",
+        operation_id: "agents.featuredShelves.list",
+    },
+    ApiOperation {
+        method: "PUT",
+        path: "/backend/v3/api/featured_shelves/{scope}/{shelfCode}",
+        tag: "ai",
+        operation_id: "agents.featuredShelves.update",
+    },
+    ApiOperation {
+        method: "DELETE",
+        path: "/backend/v3/api/featured_shelves/{scope}/{shelfCode}",
+        tag: "ai",
+        operation_id: "agents.featuredShelves.delete",
     },
 ];
 
@@ -2125,7 +2155,7 @@ mod tests {
 
         assert_eq!(AGENT_OPEN_API_OPERATIONS.len(), 56);
         assert_eq!(AGENT_APP_API_OPERATIONS.len(), 134);
-        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 76);
+        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 81);
 
         assert_eq!(
             AGENT_OPEN_API_OPERATIONS.len(),
