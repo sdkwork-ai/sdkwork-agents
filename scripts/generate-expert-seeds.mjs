@@ -102,10 +102,24 @@ function sha256(value) {
   return createHash('sha256').update(value).digest('hex')
 }
 
+/**
+ * Read one text file with its line endings normalized to `\n`.
+ *
+ * The committed seeds and the catalog are LF text, while a Windows checkout
+ * with `core.autocrlf` materializes CRLF. Comparing or hashing the raw bytes
+ * would then report drift that does not exist, so every comparison in this
+ * generator reads through this helper.
+ * @param file - absolute path.
+ * @returns the file text with LF line endings.
+ */
+function readText(file) {
+  return readFileSync(file, 'utf8').replace(/\r\n/gu, '\n')
+}
+
 /** Read the authored catalog and validate the contract the seed relies on. */
 export function readCatalog(catalogPath = CATALOG_PATH) {
   assert(existsSync(catalogPath), `missing catalog ${catalogPath}`)
-  const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'))
+  const catalog = JSON.parse(readText(catalogPath))
   assert(catalog.schemaVersion === '1.0.0', `unexpected schema ${catalog.schemaVersion}`)
   assert(Array.isArray(catalog.experts) && catalog.experts.length === 331, `expected 331 experts, got ${catalog.experts?.length}`)
   assert(Array.isArray(catalog.taxonomy?.divisions) && catalog.taxonomy.divisions.length === 22, 'expected 22 divisions')
@@ -146,7 +160,7 @@ function readPersona(expert, locale) {
   assert(typeof relative === 'string', `${expert.slug} has no ${locale} persona`)
   const file = path.join(PERSONAS_ROOT, locale, relative.split('/').slice(1).join('/'))
   assert(existsSync(file), `missing persona ${file}`)
-  return personaBody(readFileSync(file, 'utf8'))
+  return personaBody(readText(file))
 }
 
 /**
@@ -422,7 +436,7 @@ export function renderLocaleSeed(catalog, locale) {
  * @param files - `{ relative, content }` for each seed file.
  * @returns the updated manifest text.
  */
-export function renderSeedManifest(manifestText, files, readSeed = relative => readFileSync(path.join(SEEDS_ROOT, relative), 'utf8')) {
+export function renderSeedManifest(manifestText, files, readSeed = relative => readText(path.join(SEEDS_ROOT, relative))) {
   const manifest = JSON.parse(manifestText)
   manifest.i18nVersion = DISPLAY_REVISION
   const byRelative = new Map(files.map(file => [file.relative, file.content]))
@@ -466,7 +480,7 @@ function writeAll(files) {
     writeFileSync(target, file.content, 'utf8')
   }
   const manifestPath = path.join(SEEDS_ROOT, 'seed.manifest.json')
-  writeFileSync(manifestPath, renderSeedManifest(readFileSync(manifestPath, 'utf8'), files), 'utf8')
+  writeFileSync(manifestPath, renderSeedManifest(readText(manifestPath), files), 'utf8')
 }
 
 /** Compare rendered files with what is on disk; returns drift messages. */
@@ -474,13 +488,14 @@ function checkAll(files) {
   const drifted = []
   for (const file of files) {
     const target = path.join(SEEDS_ROOT, file.relative)
-    if (!existsSync(target) || readFileSync(target, 'utf8') !== file.content) {
+    if (!existsSync(target) || readText(target) !== file.content) {
       drifted.push(file.relative)
     }
   }
   const manifestPath = path.join(SEEDS_ROOT, 'seed.manifest.json')
-  const expected = renderSeedManifest(readFileSync(manifestPath, 'utf8'), files)
-  if (expected !== readFileSync(manifestPath, 'utf8')) drifted.push('seed.manifest.json')
+  const committed = readText(manifestPath)
+  const expected = renderSeedManifest(committed, files)
+  if (expected !== committed) drifted.push('seed.manifest.json')
   return drifted
 }
 
