@@ -1627,19 +1627,19 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
     },
     ApiOperation {
         method: "GET",
-        path: "/backend/v3/api/featured_shelves",
+        path: "/backend/v3/api/experts/featured_shelves",
         tag: "ai",
         operation_id: "agents.featuredShelves.list",
     },
     ApiOperation {
         method: "PUT",
-        path: "/backend/v3/api/featured_shelves/{scope}/{shelfCode}",
+        path: "/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}",
         tag: "ai",
         operation_id: "agents.featuredShelves.update",
     },
     ApiOperation {
         method: "DELETE",
-        path: "/backend/v3/api/featured_shelves/{scope}/{shelfCode}",
+        path: "/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}",
         tag: "ai",
         operation_id: "agents.featuredShelves.delete",
     },

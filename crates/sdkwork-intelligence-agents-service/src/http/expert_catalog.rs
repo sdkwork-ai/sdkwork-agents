@@ -89,11 +89,11 @@ pub(crate) fn backend_routes() -> Router<AgentHttpState> {
             get(retrieve_expert_team),
         )
         .route(
-            "/backend/v3/api/featured_shelves",
+            "/backend/v3/api/experts/featured_shelves",
             get(list_featured_shelves),
         )
         .route(
-            "/backend/v3/api/featured_shelves/{scope}/{shelfCode}",
+            "/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}",
             put(upsert_featured_shelf).delete(delete_featured_shelf),
         )
 }

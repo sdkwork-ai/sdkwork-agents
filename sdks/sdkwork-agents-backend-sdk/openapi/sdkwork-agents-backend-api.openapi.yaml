@@ -3168,7 +3168,7 @@ paths:
                 $ref: '#/components/schemas/ExpertCollectionListResponse'
         default:
           $ref: '#/components/responses/Problem'
-  /backend/v3/api/featured_shelves:
+  /backend/v3/api/experts/featured_shelves:
     get:
       x-sdkwork-owner: sdkwork-agents
       x-sdkwork-api-authority: sdkwork-agents-backend-api
@@ -3210,7 +3210,7 @@ paths:
                 $ref: '#/components/schemas/ExpertFeaturedShelfListResponse'
         default:
           $ref: '#/components/responses/Problem'
-  /backend/v3/api/featured_shelves/{scope}/{shelfCode}:
+  /backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}:
     put:
       x-sdkwork-owner: sdkwork-agents
       x-sdkwork-api-authority: sdkwork-agents-backend-api

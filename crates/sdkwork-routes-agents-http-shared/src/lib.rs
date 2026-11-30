@@ -71,12 +71,12 @@ mod route_manifest_contracts {
             .match_route("GET", "/app/v3/api/ai/expert_collections")
             .is_some());
         assert!(backend_route_manifest()
-            .match_route("GET", "/backend/v3/api/featured_shelves")
+            .match_route("GET", "/backend/v3/api/experts/featured_shelves")
             .is_some());
         assert!(backend_route_manifest()
             .match_route(
                 "PUT",
-                "/backend/v3/api/featured_shelves/{scope}/{shelfCode}"
+                "/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}"
             )
             .is_some());
     }
@@ -110,7 +110,7 @@ mod route_manifest_contracts {
                 "agents.expertCollections.list",
             ),
             (
-                "/backend/v3/api/featured_shelves",
+                "/backend/v3/api/experts/featured_shelves",
                 "agents.featuredShelves.list",
             ),
         ] {

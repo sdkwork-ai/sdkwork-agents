@@ -75,7 +75,7 @@ fn backend_expert_catalog_routes_require_agents_read_permission() {
 fn backend_featured_shelf_routes_require_the_expert_permissions() {
     let manifest = backend_route_manifest();
     let list = manifest
-        .match_route("GET", "/backend/v3/api/featured_shelves")
+        .match_route("GET", "/backend/v3/api/experts/featured_shelves")
         .expect("featured shelf list route");
     assert_eq!(list.operation_id, "agents.featuredShelves.list");
     assert_eq!(list.required_permission, Some("ai.agents.read"));
@@ -84,7 +84,7 @@ fn backend_featured_shelf_routes_require_the_expert_permissions() {
         let matched = manifest
             .match_route(
                 method,
-                "/backend/v3/api/featured_shelves/{scope}/{shelfCode}",
+                "/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}",
             )
             .unwrap_or_else(|| panic!("missing featured shelf {method} route"));
         assert_eq!(

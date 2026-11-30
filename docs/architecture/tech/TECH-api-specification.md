@@ -270,9 +270,9 @@ Authority: [agents-backend-api.openapi.yaml](../../../crates/sdkwork-intelligenc
 | 76 | GET | `/backend/v3/api/ai/expert_teams/{teamId}` | `agents.expertTeams.retrieve` | Retrieve one expert team (admin) |
 | 77 | GET | `/backend/v3/api/ai/expert_personas` | `agents.expertPersonas.list` | List expert personas for one locale (admin) |
 | 78 | GET | `/backend/v3/api/ai/expert_collections` | `agents.expertCollections.list` | List expert collections (admin) |
-| 79 | GET | `/backend/v3/api/featured_shelves` | `agents.featuredShelves.list` | List curated expert shelves (admin) |
-| 80 | PUT | `/backend/v3/api/featured_shelves/{scope}/{shelfCode}` | `agents.featuredShelves.update` | Place or replace one curated expert shelf (admin) |
-| 81 | DELETE | `/backend/v3/api/featured_shelves/{scope}/{shelfCode}` | `agents.featuredShelves.delete` | Remove one curated expert shelf (admin) |
+| 79 | GET | `/backend/v3/api/experts/featured_shelves` | `agents.featuredShelves.list` | List curated expert shelves (admin) |
+| 80 | PUT | `/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}` | `agents.featuredShelves.update` | Place or replace one curated expert shelf (admin) |
+| 81 | DELETE | `/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}` | `agents.featuredShelves.delete` | Remove one curated expert shelf (admin) |
 
 ### 4.3 Open API
 

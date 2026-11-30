@@ -157,7 +157,7 @@ fn backend_expert_catalog_routes_are_served_to_administration_reads() {
             "/backend/v3/api/ai/expert_teams",
             "/backend/v3/api/ai/expert_personas",
             "/backend/v3/api/ai/expert_collections",
-            "/backend/v3/api/featured_shelves?scope=expert",
+            "/backend/v3/api/experts/featured_shelves?scope=expert",
         ] {
             let (status, body) = backend_read_response(uri).await;
             assert_eq!(status, StatusCode::OK, "{uri}: {body}");

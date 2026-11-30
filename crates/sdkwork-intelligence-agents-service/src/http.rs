@@ -19251,7 +19251,11 @@ mod expert_catalog_http_tests {
     #[tokio::test]
     async fn serves_and_replaces_the_expert_featured_shelf() {
         let app = router();
-        let (status, body) = get_json(&app, "/backend/v3/api/featured_shelves?scope=expert").await;
+        let (status, body) = get_json(
+            &app,
+            "/backend/v3/api/experts/featured_shelves?scope=expert",
+        )
+        .await;
         assert_eq!(status, StatusCode::OK, "{body}");
         let shelf = &body["data"]["items"][0];
         assert_eq!(shelf["scope"], "expert");
@@ -19263,7 +19267,7 @@ mod expert_catalog_http_tests {
         let (status, body) = send_json(
             &app,
             "PUT",
-            "/backend/v3/api/featured_shelves/expert/collection-ecommerce",
+            "/backend/v3/api/experts/featured_shelves/expert/collection-ecommerce",
             Some(featured_command(
                 "item",
                 &[
@@ -19278,7 +19282,7 @@ mod expert_catalog_http_tests {
         let (status, body) = send_json(
             &app,
             "PUT",
-            "/backend/v3/api/featured_shelves/expert/collection-ecommerce",
+            "/backend/v3/api/experts/featured_shelves/expert/collection-ecommerce",
             Some(featured_command(
                 "collection",
                 &[
@@ -19309,12 +19313,16 @@ mod expert_catalog_http_tests {
         let (status, body) = send_json(
             &app,
             "DELETE",
-            "/backend/v3/api/featured_shelves/expert/collection-ecommerce",
+            "/backend/v3/api/experts/featured_shelves/expert/collection-ecommerce",
             None,
         )
         .await;
         assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
-        let (_, body) = get_json(&app, "/backend/v3/api/featured_shelves?scope=expert").await;
+        let (_, body) = get_json(
+            &app,
+            "/backend/v3/api/experts/featured_shelves?scope=expert",
+        )
+        .await;
         assert!(body["data"]["items"].as_array().expect("items").is_empty());
     }
 
