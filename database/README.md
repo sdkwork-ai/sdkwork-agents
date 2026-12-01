@@ -87,8 +87,9 @@ are indexed with GIN for role-membership filtering.
 This module is in **initialization state** for greenfield deployments:
 
 1. **Baseline** — `database/ddl/baseline/{engine}/0001_agents_baseline.sql` contains the full DDL snapshot.
-2. **Migrations** — `database/migrations/{engine}/` holds the ordered catch-up and catalog migrations (`0001`..`0015`); fresh baseline installs no-op them through `IF NOT EXISTS`.
+2. **Migrations** — `database/migrations/{engine}/` is reserved for post-GA incremental schema changes only. It is intentionally empty at initialization.
 3. **Drift** — run `pnpm db:drift:check` before release.
+
 
 ## Initialization and release sync
 
@@ -150,6 +151,4 @@ pnpm run db:migrate
 pnpm run db:seed
 pnpm run db:status
 pnpm run db:drift:check
-pnpm run db:verify
-pnpm run db:verify:catalog
 ```
