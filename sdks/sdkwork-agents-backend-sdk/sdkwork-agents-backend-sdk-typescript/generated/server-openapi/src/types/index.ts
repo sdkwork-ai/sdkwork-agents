@@ -144,6 +144,7 @@ export type { ExpertDetailRecord } from './expert-detail-record';
 export type { ExpertDetailResponse } from './expert-detail-response';
 export type { ExpertTeamMember } from './expert-team-member';
 export type { ExpertTeamRecord } from './expert-team-record';
+export type { ExpertTeamRolesUpdateRequest } from './expert-team-roles-update-request';
 export type { ExpertTeamListResponse } from './expert-team-list-response';
 export type { ExpertTeamResponse } from './expert-team-response';
 export type { ExpertPersonaRecord } from './expert-persona-record';

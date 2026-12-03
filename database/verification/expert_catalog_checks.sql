@@ -70,6 +70,16 @@ BEGIN
         RAISE EXCEPTION 'expected 5 expert teams, found %', failures;
     END IF;
 
+    -- Role assignment is a JSON array on every team: empty means every role,
+    -- and a non-array value would make the app-side visibility filter unserveable.
+    SELECT count(*) INTO failures
+    FROM ai_expert_team
+    WHERE tenant_id = 100001 AND organization_id = 0 AND deleted_at IS NULL
+      AND jsonb_typeof(allowed_role_codes) <> 'array';
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert teams carry a non-array role assignment', failures;
+    END IF;
+
     SELECT count(*) INTO failures
     FROM ai_expert_team_member
     WHERE tenant_id = 100001 AND organization_id = 0 AND deleted_at IS NULL;

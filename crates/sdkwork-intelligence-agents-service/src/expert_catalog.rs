@@ -67,6 +67,8 @@ pub struct ExpertRecord {
     /// Catalog order of the expert inside its division.
     pub sort_order: i32,
     pub published_at: Option<String>,
+    /// IAM role codes allowed to see this expert; empty means every role.
+    pub allowed_role_codes: Vec<String>,
 }
 
 /// One localized expert persona body.
@@ -116,6 +118,8 @@ pub struct ExpertTeamRow {
     /// the package resolves their text from `coordinator_template_id`.
     pub coordinator_prompt: String,
     pub sort_order: i32,
+    /// IAM role codes allowed to see this team; empty means every role.
+    pub allowed_role_codes: Vec<String>,
     pub members: Vec<ExpertTeamMemberRow>,
 }
 
@@ -526,6 +530,16 @@ pub fn featured_shelf_record(collection: &ExpertCollectionRow) -> ExpertFeatured
 
 /// Persistence contract for the expert catalog read model.
 pub trait ExpertCatalogStore: Send + Sync {
+    /// Whether this tenant restricts catalog rows by IAM role.
+    ///
+    /// Mirrors the agent catalog's per-tenant switch: on, a row with a
+    /// non-empty `allowed_role_codes` is visible only to a viewer holding one
+    /// of them; off, every viewer sees the whole published catalog. The
+    /// default keeps in-memory and older stores unrestricted.
+    fn role_restriction_enabled(&self, _tenant_id: u64) -> KernelResult<bool> {
+        Ok(false)
+    }
+
     fn divisions(
         &self,
         tenant_id: u64,
@@ -564,6 +578,18 @@ pub trait ExpertCatalogStore: Send + Sync {
         organization_id: u64,
         team_id: &str,
     ) -> KernelResult<Option<ExpertTeamRow>>;
+
+    /// Replace the IAM role codes allowed to see one team.
+    ///
+    /// An empty list means every role. Returns whether the team exists; the
+    /// caller re-reads it so the response carries the updated definition.
+    fn set_team_role_codes(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        team_id: &str,
+        role_codes: &[String],
+    ) -> KernelResult<bool>;
 
     fn collections(
         &self,
@@ -612,6 +638,7 @@ pub struct InMemoryExpertCatalogStore {
     personas: Mutex<Vec<ExpertPersonaRecord>>,
     teams: Mutex<Vec<ExpertTeamRow>>,
     collections: Mutex<Vec<ExpertCollectionRow>>,
+    role_restriction: std::sync::atomic::AtomicBool,
 }
 
 impl InMemoryExpertCatalogStore {
@@ -643,9 +670,22 @@ impl InMemoryExpertCatalogStore {
         *self.collections.lock().unwrap() = collections;
         self
     }
+
+    /// Turn the tenant's role restriction on for tests that exercise the
+    /// app-side visibility filter.
+    pub fn with_role_restriction(self, enabled: bool) -> Self {
+        self.role_restriction
+            .store(enabled, std::sync::atomic::Ordering::Relaxed);
+        self
+    }
 }
 
 impl ExpertCatalogStore for InMemoryExpertCatalogStore {
+    fn role_restriction_enabled(&self, _tenant_id: u64) -> KernelResult<bool> {
+        Ok(self
+            .role_restriction
+            .load(std::sync::atomic::Ordering::Relaxed))
+    }
     fn divisions(
         &self,
         _tenant_id: u64,
@@ -722,6 +762,23 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
             .iter()
             .find(|team| team.team_id == team_id)
             .cloned())
+    }
+
+    fn set_team_role_codes(
+        &self,
+        _tenant_id: u64,
+        _organization_id: u64,
+        team_id: &str,
+        role_codes: &[String],
+    ) -> KernelResult<bool> {
+        let mut teams = self.teams.lock().unwrap();
+        match teams.iter_mut().find(|team| team.team_id == team_id) {
+            Some(team) => {
+                team.allowed_role_codes = role_codes.to_vec();
+                Ok(true)
+            }
+            None => Ok(false),
+        }
     }
 
     fn collections(
@@ -923,6 +980,7 @@ const EXPERT_SELECT: &str = "a.agent_id, \
     COALESCE(a.manifest_json #>> '{expert,emoji}', '') AS emoji, \
     COALESCE(a.manifest_json #>> '{expert,division_code}', '') AS division_code, \
     a.tags_json::text AS tags_json, \
+    COALESCE(a.allowed_role_codes::text, '[]') AS allowed_role_codes_json, \
     COALESCE(p.usage_count, 0) AS usage_count, \
     p.badge_code AS badge_code, \
     COALESCE(p.sort_order, 0) AS sort_order, \
@@ -950,7 +1008,8 @@ const TEAM_SELECT: &str = "team_id, name, name_en, description, description_en, 
     tags_json::text AS tags_json, tags_en_json::text AS tags_en_json, \
     goal, goal_en, constraints_text, delivery_requirements, delivery_requirements_en, \
     examples_json::text AS examples_json, examples_en_json::text AS examples_en_json, \
-    coordinator_mode, coordinator_template_id, coordinator_prompt, sort_order";
+    coordinator_mode, coordinator_template_id, coordinator_prompt, sort_order, \
+    COALESCE(allowed_role_codes::text, '[]') AS allowed_role_codes_json";
 
 #[cfg(feature = "postgres-sync")]
 const TEAM_MEMBER_SELECT: &str = "m.team_id, m.expert_agent_id, m.position, \
@@ -1039,12 +1098,31 @@ fn team_from_rows(
         coordinator_template_id: team.try_get("coordinator_template_id").map_err(row_error)?,
         coordinator_prompt: team.try_get("coordinator_prompt").map_err(row_error)?,
         sort_order: team.try_get("sort_order").map_err(row_error)?,
+        allowed_role_codes: string_list(
+            &team
+                .try_get::<String, _>("allowed_role_codes_json")
+                .map_err(row_error)?,
+        ),
         members: ordered,
     })
 }
 
 #[cfg(feature = "postgres-sync")]
 impl ExpertCatalogStore for PostgresExpertCatalogStore {
+    fn role_restriction_enabled(&self, tenant_id: u64) -> KernelResult<bool> {
+        let rows = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT role_restriction_enabled FROM agent_visibility_policy WHERE tenant_id = $1"
+            ),
+            tenant_id as i64,
+        )?;
+        match rows.first() {
+            Some(row) => Ok(row.try_get::<bool, _>("role_restriction_enabled").map_err(row_error)?),
+            None => Ok(false),
+        }
+    }
+
     fn divisions(
         &self,
         tenant_id: u64,
@@ -1265,6 +1343,37 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             team_id
         )?;
         Ok(Some(team_from_rows(&team, &member_rows)?))
+    }
+
+    fn set_team_role_codes(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        team_id: &str,
+        role_codes: &[String],
+    ) -> KernelResult<bool> {
+        let roles_json = serde_json::to_string(role_codes).map_err(|error| {
+            KernelError::provider_error(
+                "expert_catalog_store",
+                format!("encode team allowed role codes: {error}"),
+            )
+        })?;
+        let affected = crate::pg_execute!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "UPDATE ai_expert_team \
+                 SET allowed_role_codes = $3::jsonb, \
+                     updated_at = CURRENT_TIMESTAMP, \
+                     version = version + 1 \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND team_id = $4 \
+                   AND deleted_at IS NULL"
+            ),
+            tenant_id as i64,
+            organization_id as i64,
+            roles_json,
+            team_id
+        )?;
+        Ok(affected > 0)
     }
 
     fn collections(
@@ -1660,6 +1769,10 @@ fn row_to_expert(row: &sqlx::postgres::PgRow) -> KernelResult<ExpertRecord> {
         badge_code: row.try_get("badge_code").map_err(row_error)?,
         sort_order: row.try_get("sort_order").map_err(row_error)?,
         published_at: row.try_get("published_at").map_err(row_error)?,
+        allowed_role_codes: string_list(
+            &row.try_get::<String, _>("allowed_role_codes_json")
+                .map_err(row_error)?,
+        ),
     })
 }
 
@@ -1722,6 +1835,7 @@ mod tests {
             badge_code: Some("leader".to_owned()),
             sort_order: 0,
             published_at: Some("2026-11-20T00:00:00Z".to_owned()),
+            allowed_role_codes: Vec::new(),
         }
     }
 
@@ -1778,6 +1892,7 @@ mod tests {
             coordinator_template_id: "product".to_owned(),
             coordinator_prompt: String::new(),
             sort_order: 10,
+            allowed_role_codes: Vec::new(),
             members: vec![ExpertTeamMemberRow {
                 expert_agent_id: "agent.expert.product-manager".to_owned(),
                 expert_slug: "product-manager".to_owned(),

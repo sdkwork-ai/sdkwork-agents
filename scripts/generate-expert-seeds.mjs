@@ -135,6 +135,14 @@ export function readCatalog(catalogPath = CATALOG_PATH) {
     for (const member of team.members) {
       assert(slugs.has(member.expertSlug), `${team.id} unknown expert ${member.expertSlug}`)
     }
+    // Optional role assignment: absent/empty means every role sees the team.
+    if (team.allowedRoleCodes !== undefined) {
+      assert(
+        Array.isArray(team.allowedRoleCodes)
+          && team.allowedRoleCodes.every(code => typeof code === 'string' && code.length > 0 && code.length <= 64),
+        `${team.id} allowedRoleCodes must be role codes`,
+      )
+    }
   }
   return catalog
 }
@@ -293,7 +301,7 @@ export function renderCommonSeed(catalog) {
     lines.push('  description_en, tags_json, tags_en_json, goal, goal_en, constraints_text,')
     lines.push('  delivery_requirements, delivery_requirements_en, examples_json,')
     lines.push('  examples_en_json, coordinator_mode, coordinator_template_id,')
-    lines.push('  coordinator_template_version, status, sort_order, version, created_by,')
+    lines.push('  coordinator_template_version, allowed_role_codes, status, sort_order, version, created_by,')
     lines.push('  updated_by, created_at, updated_at, deleted_at, deleted_by')
     lines.push(') VALUES (')
     lines.push(`  ${EXPERT_TEAM_ID_BASE + BigInt(index)}, ${sqlText(uuidFor(`expert.team.${team.id}`))}, ${TENANT_ID}, ${ORGANIZATION_ID},`)
@@ -304,6 +312,9 @@ export function renderCommonSeed(catalog) {
     lines.push(`  ${sqlText(team.deliveryRequirements)}, ${sqlText(team.deliveryRequirementsEn)},`)
     lines.push(`  ${sqlJsonArray(team.examples)}, ${sqlJsonArray(team.examplesEn)},`)
     lines.push(`  'template', ${sqlText(team.coordinator.templateId)}, ${team.coordinator.templateVersion},`)
+    // An empty list keeps the team visible to every role; a populated list
+    // restricts it once the tenant turns its role restriction switch on.
+    lines.push(`  ${sqlJsonArray(team.allowedRoleCodes ?? [])},`)
     lines.push(`  1, ${(index + 1) * 10}, 0, ${OWNER_USER_ID}, ${OWNER_USER_ID},`)
     lines.push(`  ${SEED_TIMESTAMP}, ${SEED_TIMESTAMP}, NULL, NULL`)
     lines.push(')')
@@ -324,6 +335,7 @@ export function renderCommonSeed(catalog) {
     lines.push('  coordinator_mode = EXCLUDED.coordinator_mode,')
     lines.push('  coordinator_template_id = EXCLUDED.coordinator_template_id,')
     lines.push('  coordinator_template_version = EXCLUDED.coordinator_template_version,')
+    lines.push('  allowed_role_codes = EXCLUDED.allowed_role_codes,')
     lines.push('  sort_order = EXCLUDED.sort_order,')
     lines.push('  updated_at = EXCLUDED.updated_at,')
     lines.push('  deleted_at = NULL')

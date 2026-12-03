@@ -18,9 +18,14 @@ use crate::readiness::AgentHttpReadinessCheck;
 pub type ApiAssembly = ApiAssemblyContribution;
 
 pub async fn assemble_api_router() -> anyhow::Result<ApiAssembly> {
-    let config = Arc::new(ServerConfig::from_env().map_err(|error| {
+    // The web framework mounts `/healthz`, `/livez` and `/readyz` for the
+    // hosted gateway; the embedded kernel router must not mount them again or
+    // axum panics on the duplicate method route during assembly.
+    let mut kernel_config = ServerConfig::from_env().map_err(|error| {
         anyhow::anyhow!("load kernel server config for sdkwork-agents: {error}")
-    })?);
+    })?;
+    kernel_config.mount_infra_routes = false;
+    let config = Arc::new(kernel_config);
     let iam_router = iam::wire_iam_app_router()
         .await
         .map_err(anyhow::Error::msg)

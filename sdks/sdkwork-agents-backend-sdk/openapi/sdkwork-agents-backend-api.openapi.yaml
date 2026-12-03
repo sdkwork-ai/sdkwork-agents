@@ -3078,6 +3078,58 @@ paths:
                 $ref: '#/components/schemas/ExpertTeamResponse'
         default:
           $ref: '#/components/responses/Problem'
+  /backend/v3/api/ai/expert_teams/{teamId}/roles:
+    put:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Replace the IAM roles of one expert team (admin)
+      description: >-
+        Replace the role codes allowed to see one expert team. An empty list
+        means every role. The app market hides a restricted team from viewers
+        holding none of the codes while the tenant's role restriction switch is
+        on; the administration mirror always lists every team. Requires
+        `ai.agents.write` and is tenant scoped.
+      operationId: agents.expertTeams.update
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: expert_teams
+      x-sdkwork-permission: ai.agents.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^team-[a-z][a-z0-9-]{0,63}$'
+      - name: locale
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+          default: zh-CN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpertTeamRolesUpdateRequest'
+      responses:
+        '200':
+          description: The updated expert team
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertTeamResponse'
+        default:
+          $ref: '#/components/responses/Problem'
   /backend/v3/api/ai/expert_personas:
     get:
       x-sdkwork-owner: sdkwork-agents
@@ -8514,6 +8566,20 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExpertTeamMember'
+    ExpertTeamRolesUpdateRequest:
+      type: object
+      description: Replace the role codes allowed to see one expert team. An empty
+        list means every role.
+      required:
+      - allowedRoleCodes
+      properties:
+        allowedRoleCodes:
+          type: array
+          description: IAM role codes allowed to see the team.
+          maxItems: 64
+          items:
+            type: string
+            pattern: '^[A-Za-z0-9._:-]{1,64}$'
     ExpertTeamListResponse:
       description: Paginated expert team list response following SdkWorkApiResponse
         envelope.

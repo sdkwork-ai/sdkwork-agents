@@ -34,6 +34,24 @@ pub async fn run_agents_app_database_migrate_only() -> Result<(), String> {
     Ok(())
 }
 
+/// Initialize the managed catalog in one shot.
+///
+/// A deployed database is migrated by the entrypoint but never seeded, so a
+/// catalog seed added after the database was created — the expert catalog, for
+/// one — stays unapplied and its surfaces serve empty pages. This is the
+/// operator entrypoint for that case: it applies the seed profile the manifest
+/// selects (overridable with `SDKWORK_DATABASE_SEED_PROFILE` / `_LOCALE`) and
+/// returns, so it can run as an init job or `kubectl exec`.
+pub async fn run_agents_app_database_seed_only() -> Result<(), String> {
+    std::env::set_var("SDKWORK_DATABASE_AUTO_MIGRATE", "true");
+    std::env::set_var("SDKWORK_DATABASE_SEED_ON_BOOT", "true");
+    sdkwork_api_agents_assembly::bootstrap_application_database_from_env()
+        .await
+        .map_err(|error| format!("{error:#}"))?;
+    tracing::info!("sdkwork-agents application database seed completed");
+    Ok(())
+}
+
 pub async fn run_kernel_database_migrate_only() -> Result<(), String> {
     sdkwork_api_agents_assembly::bootstrap_kernel_database_from_env()
         .await

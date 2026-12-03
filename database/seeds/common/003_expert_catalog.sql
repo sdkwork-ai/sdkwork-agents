@@ -13981,7 +13981,7 @@ INSERT INTO ai_expert_team (
   description_en, tags_json, tags_en_json, goal, goal_en, constraints_text,
   delivery_requirements, delivery_requirements_en, examples_json,
   examples_en_json, coordinator_mode, coordinator_template_id,
-  coordinator_template_version, status, sort_order, version, created_by,
+  coordinator_template_version, allowed_role_codes, status, sort_order, version, created_by,
   updated_by, created_at, updated_at, deleted_at, deleted_by
 ) VALUES (
   370000000000000001, '6acce104-a211-47bb-8493-2733b6c8f0c9', 100001, 0,
@@ -13992,6 +13992,7 @@ INSERT INTO ai_expert_team (
   '优先级与行动清单', 'Prioritized decisions and an action checklist',
   '["评估这份需求，明确首版必须做和可以暂缓的功能。","比较两个产品方案，给出价值、体验和成本上的取舍。","根据现有功能和用户反馈，制定下一阶段迭代计划。"]'::jsonb, '["Review these requirements and separate essential first-release features from work that can wait.","Compare these product options and explain the trade-offs in value, usability and cost.","Plan the next iteration using existing features and user feedback."]'::jsonb,
   'template', 'product', 1,
+  '[]'::jsonb,
   1, 10, 0, 1, 1,
   TIMESTAMPTZ '2026-11-25T00:00:00+08:00', TIMESTAMPTZ '2026-11-25T00:00:00+08:00', NULL, NULL
 )
@@ -14012,6 +14013,7 @@ ON CONFLICT (tenant_id, organization_id, team_id) DO UPDATE SET
   coordinator_mode = EXCLUDED.coordinator_mode,
   coordinator_template_id = EXCLUDED.coordinator_template_id,
   coordinator_template_version = EXCLUDED.coordinator_template_version,
+  allowed_role_codes = EXCLUDED.allowed_role_codes,
   sort_order = EXCLUDED.sort_order,
   updated_at = EXCLUDED.updated_at,
   deleted_at = NULL
@@ -14085,7 +14087,7 @@ INSERT INTO ai_expert_team (
   description_en, tags_json, tags_en_json, goal, goal_en, constraints_text,
   delivery_requirements, delivery_requirements_en, examples_json,
   examples_en_json, coordinator_mode, coordinator_template_id,
-  coordinator_template_version, status, sort_order, version, created_by,
+  coordinator_template_version, allowed_role_codes, status, sort_order, version, created_by,
   updated_by, created_at, updated_at, deleted_at, deleted_by
 ) VALUES (
   370000000000000002, '5ebf2449-bcea-4fea-8e78-cbda605c480e', 100001, 0,
@@ -14096,6 +14098,7 @@ INSERT INTO ai_expert_team (
   '风险与验收清单', 'Risk register and acceptance checklist',
   '["评审这份技术方案，指出阻断交付的风险及最小修改建议。","检查接口与权限设计，列出需要补充的验证。","为这次改动制定清晰、可执行的验收清单。"]'::jsonb, '["Review this technical proposal and identify delivery blockers with minimal fixes.","Check interface and authorization design and list missing validation.","Create a clear, executable acceptance checklist for this change."]'::jsonb,
   'template', 'technical', 1,
+  '[]'::jsonb,
   1, 20, 0, 1, 1,
   TIMESTAMPTZ '2026-11-25T00:00:00+08:00', TIMESTAMPTZ '2026-11-25T00:00:00+08:00', NULL, NULL
 )
@@ -14116,6 +14119,7 @@ ON CONFLICT (tenant_id, organization_id, team_id) DO UPDATE SET
   coordinator_mode = EXCLUDED.coordinator_mode,
   coordinator_template_id = EXCLUDED.coordinator_template_id,
   coordinator_template_version = EXCLUDED.coordinator_template_version,
+  allowed_role_codes = EXCLUDED.allowed_role_codes,
   sort_order = EXCLUDED.sort_order,
   updated_at = EXCLUDED.updated_at,
   deleted_at = NULL
@@ -14189,7 +14193,7 @@ INSERT INTO ai_expert_team (
   description_en, tags_json, tags_en_json, goal, goal_en, constraints_text,
   delivery_requirements, delivery_requirements_en, examples_json,
   examples_en_json, coordinator_mode, coordinator_template_id,
-  coordinator_template_version, status, sort_order, version, created_by,
+  coordinator_template_version, allowed_role_codes, status, sort_order, version, created_by,
   updated_by, created_at, updated_at, deleted_at, deleted_by
 ) VALUES (
   370000000000000003, 'bf2ad166-3515-4ab6-8782-4a7994344bac', 100001, 0,
@@ -14200,6 +14204,7 @@ INSERT INTO ai_expert_team (
   '选题与内容大纲', 'Recommended topics and content outlines',
   '["根据账号定位和已有素材，提出三个值得写的选题。","评估这些内容方向，按受众价值和素材可用性排序。","把这个主题拆成适合目标平台的内容大纲，标明待补素材。"]'::jsonb, '["Suggest three worthwhile topics based on the account positioning and available material.","Rank these content directions by audience value and available evidence.","Turn this topic into an outline for the target platform and identify missing material."]'::jsonb,
   'template', 'content', 1,
+  '[]'::jsonb,
   1, 30, 0, 1, 1,
   TIMESTAMPTZ '2026-11-25T00:00:00+08:00', TIMESTAMPTZ '2026-11-25T00:00:00+08:00', NULL, NULL
 )
@@ -14220,6 +14225,7 @@ ON CONFLICT (tenant_id, organization_id, team_id) DO UPDATE SET
   coordinator_mode = EXCLUDED.coordinator_mode,
   coordinator_template_id = EXCLUDED.coordinator_template_id,
   coordinator_template_version = EXCLUDED.coordinator_template_version,
+  allowed_role_codes = EXCLUDED.allowed_role_codes,
   sort_order = EXCLUDED.sort_order,
   updated_at = EXCLUDED.updated_at,
   deleted_at = NULL
@@ -14293,7 +14299,7 @@ INSERT INTO ai_expert_team (
   description_en, tags_json, tags_en_json, goal, goal_en, constraints_text,
   delivery_requirements, delivery_requirements_en, examples_json,
   examples_en_json, coordinator_mode, coordinator_template_id,
-  coordinator_template_version, status, sort_order, version, created_by,
+  coordinator_template_version, allowed_role_codes, status, sort_order, version, created_by,
   updated_by, created_at, updated_at, deleted_at, deleted_by
 ) VALUES (
   370000000000000004, '256d6366-3fda-4527-8309-c235c0a8904e', 100001, 0,
@@ -14304,6 +14310,7 @@ INSERT INTO ai_expert_team (
   '分析结论与图表建议', 'Analysis findings and visualization recommendations',
   '["分析这份数据，先核对口径，再解释主要异常。","比较这两期业务指标，区分真实变化与统计口径差异。","根据这些字段提出图表方案，并说明能支持哪些结论。"]'::jsonb, '["Analyze this data: verify definitions first, then explain the main anomalies.","Compare these reporting periods and distinguish real change from definition differences.","Suggest charts for these fields and explain which conclusions they can support."]'::jsonb,
   'template', 'data', 1,
+  '[]'::jsonb,
   1, 40, 0, 1, 1,
   TIMESTAMPTZ '2026-11-25T00:00:00+08:00', TIMESTAMPTZ '2026-11-25T00:00:00+08:00', NULL, NULL
 )
@@ -14324,6 +14331,7 @@ ON CONFLICT (tenant_id, organization_id, team_id) DO UPDATE SET
   coordinator_mode = EXCLUDED.coordinator_mode,
   coordinator_template_id = EXCLUDED.coordinator_template_id,
   coordinator_template_version = EXCLUDED.coordinator_template_version,
+  allowed_role_codes = EXCLUDED.allowed_role_codes,
   sort_order = EXCLUDED.sort_order,
   updated_at = EXCLUDED.updated_at,
   deleted_at = NULL
@@ -14397,7 +14405,7 @@ INSERT INTO ai_expert_team (
   description_en, tags_json, tags_en_json, goal, goal_en, constraints_text,
   delivery_requirements, delivery_requirements_en, examples_json,
   examples_en_json, coordinator_mode, coordinator_template_id,
-  coordinator_template_version, status, sort_order, version, created_by,
+  coordinator_template_version, allowed_role_codes, status, sort_order, version, created_by,
   updated_by, created_at, updated_at, deleted_at, deleted_by
 ) VALUES (
   370000000000000005, 'a36c303f-ad6d-4bb0-8e30-02a442a38dea', 100001, 0,
@@ -14408,6 +14416,7 @@ INSERT INTO ai_expert_team (
   '研究结论与证据来源', 'Research conclusions with supporting sources',
   '["围绕这个问题整理可信证据，说明可以确认和仍有争议的内容。","比较这些解决方案，给出适用条件与取舍建议。","分析这个领域的趋势、驱动因素及可能推翻判断的反证。"]'::jsonb, '["Organize credible evidence for this question and distinguish confirmed findings from disputed claims.","Compare these solutions and explain their applicable conditions and trade-offs.","Analyze trends and drivers in this field, including evidence that could overturn the conclusions."]'::jsonb,
   'template', 'research', 1,
+  '[]'::jsonb,
   1, 50, 0, 1, 1,
   TIMESTAMPTZ '2026-11-25T00:00:00+08:00', TIMESTAMPTZ '2026-11-25T00:00:00+08:00', NULL, NULL
 )
@@ -14428,6 +14437,7 @@ ON CONFLICT (tenant_id, organization_id, team_id) DO UPDATE SET
   coordinator_mode = EXCLUDED.coordinator_mode,
   coordinator_template_id = EXCLUDED.coordinator_template_id,
   coordinator_template_version = EXCLUDED.coordinator_template_version,
+  allowed_role_codes = EXCLUDED.allowed_role_codes,
   sort_order = EXCLUDED.sort_order,
   updated_at = EXCLUDED.updated_at,
   deleted_at = NULL

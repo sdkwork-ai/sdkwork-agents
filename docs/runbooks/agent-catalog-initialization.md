@@ -83,7 +83,55 @@ pnpm db:status
 The MCP migration `0002_mcp_server_allowed_role_codes` is required before the
 catalog seed can write `allowed_role_codes`.
 
-## 3. Verify The Seed
+## 3. Expert Catalog Initialization In A Deployed Environment
+
+The expert market is seeded from the same module: `003_expert_catalog.sql`
+(331 experts, 22 divisions, 5 teams, 15 members), `004_expert_market.sql`
+(331 display profiles, 6 curated collections, 18 collection members) and the
+locale file `002_expert_catalog.sql` (personas and display names). A deployment
+that only migrates its schema serves an **empty** expert market: the market page
+loads, shows no category and no expert, and says the catalog is not initialized.
+
+Initialize it in one of two ways:
+
+```bash
+# One-shot, from the running gateway image (safe to repeat: the ledger skips
+# applied scripts). Optional: SDKWORK_DATABASE_SEED_PROFILE / _LOCALE.
+kubectl exec deploy/sdkwork-agents-gateway -- \
+  sdkwork-api-agents-standalone-gateway db-seed
+
+# Or let the process initialize itself on start (the cloud.production profile
+# now sets both flags). Ledger-guarded, so later boots only re-check checksums.
+SDKWORK_DATABASE_SEED_ON_BOOT=true
+```
+
+From a source checkout with database access the same result comes from
+`pnpm db:seed` in this repository.
+
+Verify with the catalog gate rather than by eye:
+
+```powershell
+psql "$SDKWORK_DATABASE_URL" -v ON_ERROR_STOP=1 `
+  -f database/verification/expert_catalog_checks.sql
+```
+
+Expected on a `zh-CN` deployment: 331 expert agents, 22 divisions, 5 teams,
+15 members, 331 personas, 331 profiles, 6 collections, 18 members, and no
+dangling reference. A deployment that seeded a second locale carries
+`331 × locales` personas.
+
+If the market is still empty after the seed:
+
+1. Confirm the caller's tenant and organization. The catalog is seeded for
+   `tenant_id = 100001, organization_id = 0`; app-api reads are scoped to the
+   caller's request context, so a user in another organization sees no rows.
+2. Re-run the gate above and `pnpm db:status` — a failed seed leaves the
+   database clean but without catalog rows.
+3. Check the gateway build: `GET /app/v3/api/ai/expert_divisions` without a
+   token must answer `401` with `operationId: experts.divisions.list`. A `404`
+   means the deployed image predates the expert catalog.
+
+## 4. Verify The Agent Catalog Seed
 
 ```powershell
 cd sdkwork-agents
@@ -105,7 +153,7 @@ agents | versions | slots | knowledge_spaces | memory_spaces | mcp_servers | mcp
     64 |       64 |   364 |               64 |            64 |          18 |             12 |             18
 ```
 
-## 4. Manual Spot Checks
+## 5. Manual Spot Checks
 
 Run with the tenant context because Knowledgebase uses forced RLS:
 
@@ -131,7 +179,7 @@ WHERE agent_id = 'agent.programmer.fullstack' AND slot_kind = 'knowledge';
 The two space ids must match exactly. A numeric JSON value would lose the last
 digits; the catalog stores `spaceId` as a string.
 
-## 5. Re-Run And Upgrade
+## 6. Re-Run And Upgrade
 
 Re-running the same seed content is a no-op:
 
@@ -151,7 +199,7 @@ Then run `db:seed` in the four modules. The lifecycle records the new file
 checksum and applies only the changed files. Never hand-edit generated SQL or
 the locale checksum.
 
-## 6. Failure Handling
+## 7. Failure Handling
 
 | Failure | Action |
 | --- | --- |
@@ -162,7 +210,7 @@ the locale checksum.
 | Duplicate agent id | Check the reserved range and `ai_agent` conflicts; do not renumber existing rows |
 | RLS hides rows | Set `app.current_tenant_id` and `app.current_organization_id`, or use the module API |
 
-## 7. Activation After Initialization
+## 8. Activation After Initialization
 
 The seed provisions identity and references, not tenant-private content or
 credentials.
@@ -177,7 +225,7 @@ credentials.
 Until step 3 is complete, MCP slots deliberately carry no endpoint and no tools;
 the turn toolkit skips them and never calls an unreachable server.
 
-## 8. Reporting
+## 9. Reporting
 
 Record for each initialization:
 

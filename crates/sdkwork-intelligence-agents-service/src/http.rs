@@ -19060,6 +19060,7 @@ mod expert_catalog_http_tests {
                     badge_code: Some("leader".to_owned()),
                     sort_order: 3,
                     published_at: Some("2026-11-19T16:00:00Z".to_owned()),
+                    allowed_role_codes: Vec::new(),
                 },
                 ExpertRecord {
                     slug: "engineering-api".to_owned(),
@@ -19073,6 +19074,7 @@ mod expert_catalog_http_tests {
                     badge_code: None,
                     sort_order: 0,
                     published_at: None,
+                    allowed_role_codes: Vec::new(),
                 },
             ])
             .with_teams(vec![ExpertTeamRow {
@@ -19094,6 +19096,7 @@ mod expert_catalog_http_tests {
                 coordinator_template_id: "product".to_owned(),
                 coordinator_prompt: String::new(),
                 sort_order: 10,
+                allowed_role_codes: Vec::new(),
                 members: vec![ExpertTeamMemberRow {
                     expert_agent_id: "agent.expert.design-ui".to_owned(),
                     expert_slug: "design-ui".to_owned(),
@@ -19161,6 +19164,292 @@ mod expert_catalog_http_tests {
             .with_state(state)
             .layer(Extension(context))
             .layer(Extension(test_web_context()))
+    }
+
+    /// A catalog whose rows carry role codes, so the app-side filter has
+    /// something to hide: one open expert and team, one financed-only pair.
+    fn restricted_store() -> InMemoryExpertCatalogStore {
+        fn expert(slug: &str, division: &str, roles: &[&str]) -> ExpertRecord {
+            ExpertRecord {
+                slug: slug.to_owned(),
+                agent_id: format!("agent.expert.{slug}"),
+                name: slug.to_owned(),
+                description: String::new(),
+                emoji: "🧩".to_owned(),
+                division_code: division.to_owned(),
+                tags: Vec::new(),
+                usage_count: 0,
+                badge_code: None,
+                sort_order: 0,
+                published_at: None,
+                allowed_role_codes: roles.iter().map(|role| (*role).to_owned()).collect(),
+            }
+        }
+        fn team(team_id: &str, roles: &[&str]) -> ExpertTeamRow {
+            ExpertTeamRow {
+                team_id: team_id.to_owned(),
+                name: team_id.to_owned(),
+                name_en: team_id.to_owned(),
+                description: String::new(),
+                description_en: String::new(),
+                tags: Vec::new(),
+                tags_en: Vec::new(),
+                goal: "goal".to_owned(),
+                goal_en: "goal".to_owned(),
+                constraints: String::new(),
+                delivery_requirements: "delivery".to_owned(),
+                delivery_requirements_en: "delivery".to_owned(),
+                examples: Vec::new(),
+                examples_en: Vec::new(),
+                coordinator_mode: "template".to_owned(),
+                coordinator_template_id: "general".to_owned(),
+                coordinator_prompt: String::new(),
+                sort_order: 0,
+                allowed_role_codes: roles.iter().map(|role| (*role).to_owned()).collect(),
+                members: Vec::new(),
+            }
+        }
+        InMemoryExpertCatalogStore::new()
+            .with_role_restriction(true)
+            .with_divisions(vec![
+                ExpertDivisionRecord {
+                    code: "expert-design".to_owned(),
+                    name: "设计".to_owned(),
+                    sort_order: 10,
+                    expert_count: 1,
+                },
+                ExpertDivisionRecord {
+                    code: "expert-finance".to_owned(),
+                    name: "财务".to_owned(),
+                    sort_order: 20,
+                    expert_count: 1,
+                },
+            ])
+            .with_experts(vec![
+                expert("design-ui", "design", &[]),
+                expert("finance-auditor", "finance", &["org_finance"]),
+            ])
+            .with_teams(vec![
+                team("team-open", &[]),
+                team("team-finance", &["org_finance"]),
+            ])
+            .with_collections(vec![ExpertCollectionRow {
+                id: 1,
+                uuid: "collection-1".to_owned(),
+                tenant_id: 100001,
+                organization_id: 0,
+                collection_code: "collection-mixed".to_owned(),
+                kind: "collection".to_owned(),
+                name: "混合精选".to_owned(),
+                name_en: "Mixed picks".to_owned(),
+                description: String::new(),
+                description_en: String::new(),
+                cover_key: "data".to_owned(),
+                artwork_url: None,
+                visibility: "public".to_owned(),
+                allowed_role_codes: Vec::new(),
+                version: 1,
+                sort_order: 0,
+                items: vec![
+                    ExpertCollectionItemRow {
+                        expert_agent_id: "agent.expert.design-ui".to_owned(),
+                        expert_slug: "design-ui".to_owned(),
+                        position: 0,
+                        label: "design-ui".to_owned(),
+                        label_en: "design-ui".to_owned(),
+                        display_description: None,
+                        install_with_collection: true,
+                    },
+                    ExpertCollectionItemRow {
+                        expert_agent_id: "agent.expert.finance-auditor".to_owned(),
+                        expert_slug: "finance-auditor".to_owned(),
+                        position: 1,
+                        label: "finance-auditor".to_owned(),
+                        label_en: "finance-auditor".to_owned(),
+                        display_description: None,
+                        install_with_collection: true,
+                    },
+                ],
+            }])
+    }
+
+    fn role_router(
+        roles: &[&str],
+        surface: sdkwork_web_core::WebApiSurface,
+    ) -> axum::Router {
+        role_router_with(
+            Arc::new(restricted_store()),
+            roles,
+            surface,
+        )
+    }
+
+    /// A router over a store the caller owns, so a write test can observe the
+    /// same state through the admin and app surfaces.
+    fn role_router_with(
+        store: Arc<InMemoryExpertCatalogStore>,
+        roles: &[&str],
+        surface: sdkwork_web_core::WebApiSurface,
+    ) -> axum::Router {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            IamGatedPolicyProvider::new("policy.agents.test.iam-gated"),
+        )
+        .with_expert_catalog_store(store);
+        let context = AgentRequestContext::new("100001", "100")
+            .with_organization_id("0")
+            .with_subject_id("100")
+            .with_roles(roles.iter().map(|role| (*role).to_owned()))
+            .with_trace_id("trace-test-fixed")
+            .with_request_id("req-test-fixed");
+        let mut web = test_web_context();
+        web.api_surface = surface;
+        build_combined_routes()
+            .with_state(state)
+            .layer(Extension(context))
+            .layer(Extension(web))
+    }
+
+    #[tokio::test]
+    async fn backend_assigns_team_roles_and_the_app_market_hides_the_team() {
+        let store = Arc::new(restricted_store());
+        let backend = role_router_with(
+            store.clone(),
+            &[],
+            sdkwork_web_core::WebApiSurface::BackendApi,
+        );
+        // `team-open` started unrestricted; assigning one code restricts it.
+        let (status, body) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-open/roles",
+            Some(serde_json::json!({ "allowedRoleCodes": ["org_finance"] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["data"]["item"]["allowedRoleCodes"], serde_json::json!(["org_finance"]));
+
+        // The app surface, whose viewer holds no role, no longer sees it.
+        let app = role_router_with(store.clone(), &[], sdkwork_web_core::WebApiSurface::AppApi);
+        let (_, teams) = get_json(&app, "/app/v3/api/ai/expert_teams?page=1&page_size=10").await;
+        assert!(teams["data"]["items"].as_array().expect("teams").is_empty());
+
+        // Clearing the list makes it visible to every role again.
+        let (status, _) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-open/roles",
+            Some(serde_json::json!({ "allowedRoleCodes": [] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let (_, teams) = get_json(&app, "/app/v3/api/ai/expert_teams?page=1&page_size=10").await;
+        assert_eq!(teams["data"]["items"].as_array().expect("teams").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn backend_rejects_invalid_role_codes_and_unknown_teams() {
+        let backend = role_router_with(
+            Arc::new(restricted_store()),
+            &[],
+            sdkwork_web_core::WebApiSurface::BackendApi,
+        );
+        let (status, _) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-open/roles",
+            Some(serde_json::json!({ "allowedRoleCodes": ["not a role"] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, _) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-missing/roles",
+            Some(serde_json::json!({ "allowedRoleCodes": [] })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn app_expert_catalog_hides_rows_the_viewer_may_not_see() {
+        let app = role_router(&[], sdkwork_web_core::WebApiSurface::AppApi);
+        // Only the open expert, and only the division it belongs to.
+        let (status, body) = get_json(&app, "/app/v3/api/ai/experts?page=1&page_size=10").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["data"]["items"].as_array().expect("experts");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["slug"], "design-ui");
+        let (_, divisions) = get_json(&app, "/app/v3/api/ai/expert_divisions?page=1&page_size=10").await;
+        let rows = divisions["data"]["items"].as_array().expect("divisions");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["code"], "expert-design");
+        // Teams: the restricted one is absent, and its detail is a 404.
+        let (_, teams) = get_json(&app, "/app/v3/api/ai/expert_teams?page=1&page_size=10").await;
+        let rows = teams["data"]["items"].as_array().expect("teams");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["teamId"], "team-open");
+        let (hidden, _) = get_json(&app, "/app/v3/api/ai/expert_teams/team-finance").await;
+        assert_eq!(hidden, StatusCode::NOT_FOUND);
+        // A shelf keeps only the members this viewer can see, and never renders
+        // empty, so it stays with one expert.
+        let (_, collections) =
+            get_json(&app, "/app/v3/api/ai/expert_collections?page=1&page_size=10").await;
+        let rows = collections["data"]["items"].as_array().expect("collections");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["experts"].as_array().expect("members").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn app_expert_catalog_serves_rows_whose_roles_the_viewer_holds() {
+        let app = role_router(&["org_finance"], sdkwork_web_core::WebApiSurface::AppApi);
+        let (_, body) = get_json(&app, "/app/v3/api/ai/experts?page=1&page_size=10").await;
+        assert_eq!(body["data"]["items"].as_array().expect("experts").len(), 2);
+        let (status, team) = get_json(&app, "/app/v3/api/ai/expert_teams/team-finance").await;
+        assert_eq!(status, StatusCode::OK, "{team}");
+        let (_, collections) =
+            get_json(&app, "/app/v3/api/ai/expert_collections?page=1&page_size=10").await;
+        let rows = collections["data"]["items"].as_array().expect("collections");
+        assert_eq!(rows[0]["experts"].as_array().expect("members").len(), 2);
+    }
+
+    #[tokio::test]
+    async fn backend_expert_mirror_lists_every_row_for_assignment() {
+        let backend = role_router(&[], sdkwork_web_core::WebApiSurface::BackendApi);
+        let (_, body) = get_json(&backend, "/backend/v3/api/ai/experts?page=1&page_size=10").await;
+        assert_eq!(body["data"]["items"].as_array().expect("experts").len(), 2);
+        let (status, team) = get_json(&backend, "/backend/v3/api/ai/expert_teams/team-finance").await;
+        assert_eq!(status, StatusCode::OK, "{team}");
+        let (_, divisions) =
+            get_json(&backend, "/backend/v3/api/ai/expert_divisions?page=1&page_size=10").await;
+        assert_eq!(divisions["data"]["items"].as_array().expect("divisions").len(), 2);
+    }
+
+    #[tokio::test]
+    async fn app_expert_catalog_serves_every_row_when_the_tenant_allows_it() {
+        // The switch off means role codes are inert, matching the agent catalog.
+        let mut store = restricted_store();
+        store = store.with_role_restriction(false);
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            IamGatedPolicyProvider::new("policy.agents.test.iam-gated"),
+        )
+        .with_expert_catalog_store(Arc::new(store));
+        let context = AgentRequestContext::new("100001", "100")
+            .with_organization_id("0")
+            .with_subject_id("100")
+            .with_roles(Vec::<String>::new())
+            .with_trace_id("trace-test-fixed")
+            .with_request_id("req-test-fixed");
+        let app = build_combined_routes()
+            .with_state(state)
+            .layer(Extension(context))
+            .layer(Extension(test_web_context()));
+        let (_, body) = get_json(&app, "/app/v3/api/ai/experts?page=1&page_size=10").await;
+        assert_eq!(body["data"]["items"].as_array().expect("experts").len(), 2);
     }
 
     async fn get_json(app: &axum::Router, uri: &str) -> (StatusCode, Value) {
@@ -19365,7 +19654,9 @@ mod expert_catalog_http_tests {
         assert_eq!(items.len(), 2);
         assert_eq!(items[0]["code"], "expert-design");
         assert_eq!(items[0]["name"], "设计");
-        assert_eq!(items[0]["expertCount"], 2);
+        // Counts describe the rows the viewer can see, so they are recomputed
+        // from the expert list rather than trusted from the store's fixture.
+        assert_eq!(items[0]["expertCount"], 1);
     }
 
     #[tokio::test]

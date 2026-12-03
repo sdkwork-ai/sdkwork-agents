@@ -17,7 +17,7 @@ use axum::extract::{Path, Query, State};
 use axum::response::Response;
 use axum::routing::{get, put};
 use axum::{Extension, Json, Router};
-use sdkwork_web_core::WebRequestContext;
+use sdkwork_web_core::{WebApiSurface, WebRequestContext};
 use serde::{Deserialize, Serialize};
 
 use crate::expert_catalog::{
@@ -89,6 +89,10 @@ pub(crate) fn backend_routes() -> Router<AgentHttpState> {
             get(retrieve_expert_team),
         )
         .route(
+            "/backend/v3/api/ai/expert_teams/{teamId}/roles",
+            put(update_expert_team_roles),
+        )
+        .route(
             "/backend/v3/api/experts/featured_shelves",
             get(list_featured_shelves),
         )
@@ -158,6 +162,8 @@ struct ExpertTeamResponse {
     coordinator_template_id: String,
     /// A custom coordinator's prompt; empty for a template coordinator.
     coordinator_prompt: String,
+    /// IAM role codes allowed to see this team; empty means every role.
+    allowed_role_codes: Vec<String>,
     locale: String,
     members: Vec<ExpertTeamMemberResponse>,
 }
@@ -249,6 +255,7 @@ fn localized_team(team: &ExpertTeamRow, locale: &str) -> ExpertTeamResponse {
         coordinator_mode: team.coordinator_mode.clone(),
         coordinator_template_id: team.coordinator_template_id.clone(),
         coordinator_prompt: team.coordinator_prompt.clone(),
+        allowed_role_codes: team.allowed_role_codes.clone(),
         locale: locale.to_owned(),
         members: team
             .members
@@ -344,6 +351,50 @@ fn scope_ids(context: AgentRequestContext) -> ApiResult<(u64, u64)> {
     Ok((scope.tenant_id_u64()?, scope.organization_id_u64()?))
 }
 
+/// Role-based visibility of the seeded expert catalog.
+///
+/// The model is the agent catalog's: a per-tenant restriction switch, and a
+/// per-row `allowed_role_codes` list where empty means every role. App requests
+/// honour both; the backend administration mirror always sees the whole
+/// catalog, so an operator can inspect and assign what a viewer cannot.
+struct ExpertViewer {
+    restricted: bool,
+    roles: Vec<String>,
+}
+
+impl ExpertViewer {
+    /// The unrestricted viewer (backend administration, and any surface that
+    /// must not hide catalog rows from its operator).
+    fn all() -> Self {
+        Self { restricted: false, roles: Vec::new() }
+    }
+
+    /// Whether a viewer may see a row carrying `allowed_role_codes`.
+    fn visible(&self, allowed_role_codes: &[String]) -> bool {
+        if !self.restricted || allowed_role_codes.is_empty() {
+            return true;
+        }
+        allowed_role_codes
+            .iter()
+            .any(|code| self.roles.iter().any(|role| role == code))
+    }
+}
+
+fn expert_viewer(
+    store: &dyn ExpertCatalogStore,
+    surface: WebApiSurface,
+    role_codes: Vec<String>,
+    tenant_id: u64,
+) -> ApiResult<ExpertViewer> {
+    if surface != WebApiSurface::AppApi {
+        return Ok(ExpertViewer::all());
+    }
+    let restricted = store
+        .role_restriction_enabled(tenant_id)
+        .map_err(ApiProblem::from_kernel_error)?;
+    Ok(ExpertViewer { restricted, roles: role_codes })
+}
+
 /// Resolve the requested persona locale with the catalog fallback order.
 fn resolve_persona(
     store: &dyn ExpertCatalogStore,
@@ -372,11 +423,43 @@ async fn list_expert_divisions(
 ) -> Response {
     let result: ApiResult<PageData<ExpertDivisionRecord>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let role_codes = context.roles.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
-        let mut items = state
+        let viewer = expert_viewer(
+            state.expert_catalog_store.as_ref(),
+            web_ctx.api_surface.clone(),
+            role_codes,
+            tenant_id,
+        )?;
+        let divisions = state
             .expert_catalog_store
             .divisions(tenant_id, organization_id)
             .map_err(ApiProblem::from_kernel_error)?;
+        // Division counts describe what the viewer can see, so they are
+        // recomputed from the visible experts instead of the catalog total.
+        let experts = state
+            .expert_catalog_store
+            .experts(tenant_id, organization_id)
+            .map_err(ApiProblem::from_kernel_error)?;
+        let mut counts = std::collections::HashMap::<String, u64>::new();
+        for expert in experts.iter().filter(|expert| viewer.visible(&expert.allowed_role_codes)) {
+            *counts.entry(expert.division_code.clone()).or_default() += 1;
+        }
+        let mut items: Vec<ExpertDivisionRecord> = divisions
+            .into_iter()
+            .map(|division| {
+                let key = division
+                    .code
+                    .strip_prefix("expert-")
+                    .unwrap_or(&division.code)
+                    .to_owned();
+                ExpertDivisionRecord {
+                    expert_count: counts.get(&key).copied().unwrap_or(0),
+                    ..division
+                }
+            })
+            .filter(|division| division.expert_count > 0)
+            .collect();
         if let Some(keyword) = normalize_keyword(query.q.as_deref()) {
             items.retain(|division| {
                 division.code.to_lowercase().contains(&keyword)
@@ -398,7 +481,14 @@ async fn list_experts(
 ) -> Response {
     let result: ApiResult<PageData<ExpertRecord>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let role_codes = context.roles.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
+        let viewer = expert_viewer(
+            state.expert_catalog_store.as_ref(),
+            web_ctx.api_surface.clone(),
+            role_codes,
+            tenant_id,
+        )?;
         let division = normalize_division_filter(query.division.as_deref());
         let keyword = normalize_keyword(query.q.as_deref());
         let items = state
@@ -406,6 +496,7 @@ async fn list_experts(
             .experts(tenant_id, organization_id)
             .map_err(ApiProblem::from_kernel_error)?
             .into_iter()
+            .filter(|expert| viewer.visible(&expert.allowed_role_codes))
             .filter(|expert| expert_matches(expert, division.as_deref(), keyword.as_deref()))
             .collect::<Vec<_>>();
         Ok(paginate(items, query.page, query.page_size))
@@ -425,11 +516,19 @@ async fn retrieve_expert(
     let result: ApiResult<ResourceData<ExpertDetailResponse>> = async {
         let Path(slug) = slug.map_err(ApiProblem::from_path_rejection)?;
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let role_codes = context.roles.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
+        let viewer = expert_viewer(
+            state.expert_catalog_store.as_ref(),
+            web_ctx.api_surface.clone(),
+            role_codes,
+            tenant_id,
+        )?;
         let expert = state
             .expert_catalog_store
             .expert(tenant_id, organization_id, slug.trim())
             .map_err(ApiProblem::from_kernel_error)?
+            .filter(|expert| viewer.visible(&expert.allowed_role_codes))
             .ok_or_else(|| ApiProblem::not_found("expert not found"))?;
         let requested = normalize_catalog_locale(query.locale.as_deref());
         let persona = resolve_persona(
@@ -473,7 +572,14 @@ async fn list_expert_teams(
 ) -> Response {
     let result: ApiResult<PageData<ExpertTeamResponse>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let role_codes = context.roles.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
+        let viewer = expert_viewer(
+            state.expert_catalog_store.as_ref(),
+            web_ctx.api_surface.clone(),
+            role_codes,
+            tenant_id,
+        )?;
         let locale = normalize_catalog_locale(query.locale.as_deref());
         let keyword = normalize_keyword(query.q.as_deref());
         let items = state
@@ -481,6 +587,7 @@ async fn list_expert_teams(
             .teams(tenant_id, organization_id)
             .map_err(ApiProblem::from_kernel_error)?
             .iter()
+            .filter(|team| viewer.visible(&team.allowed_role_codes))
             .map(|team| localized_team(team, locale))
             .filter(|team| {
                 keyword.as_deref().is_none_or(|keyword| {
@@ -508,32 +615,57 @@ async fn list_expert_collections(
 ) -> Response {
     let result: ApiResult<PageData<ExpertCollectionResponse>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let role_codes = context.roles.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
+        let viewer = expert_viewer(
+            state.expert_catalog_store.as_ref(),
+            web_ctx.api_surface.clone(),
+            role_codes,
+            tenant_id,
+        )?;
+        let visible_experts: std::collections::HashSet<String> = state
+            .expert_catalog_store
+            .experts(tenant_id, organization_id)
+            .map_err(ApiProblem::from_kernel_error)?
+            .into_iter()
+            .filter(|expert| viewer.visible(&expert.allowed_role_codes))
+            .map(|expert| expert.agent_id)
+            .collect();
         let locale = normalize_catalog_locale(query.locale.as_deref());
         let keyword = normalize_keyword(query.q.as_deref());
-        let items = state
+        let mut items = Vec::new();
+        for collection in state
             .expert_catalog_store
             .collections(tenant_id, organization_id)
             .map_err(ApiProblem::from_kernel_error)?
-            .iter()
-            .map(|collection| collection_response(collection, locale))
-            .filter(|collection| {
-                keyword.as_deref().is_none_or(|keyword| {
-                    let (name, description) = if locale == "en-US" {
-                        (&collection.name_en, &collection.description_en)
-                    } else {
-                        (&collection.name, &collection.description)
-                    };
-                    collection.collection_code.to_lowercase().contains(keyword)
-                        || name.to_lowercase().contains(keyword)
-                        || description.to_lowercase().contains(keyword)
-                        || collection.experts.iter().any(|expert| {
-                            expert.label.to_lowercase().contains(keyword)
-                                || expert.label_en.to_lowercase().contains(keyword)
-                        })
-                })
+        {
+            // A shelf whose members are all hidden from this viewer would be
+            // an empty, unexplained row: the market drops the shelf instead.
+            let mut scoped = collection.clone();
+            scoped
+                .items
+                .retain(|item| visible_experts.contains(&item.expert_agent_id));
+            if scoped.items.is_empty() {
+                continue;
+            }
+            items.push(collection_response(&scoped, locale));
+        }
+        items.retain(|collection| {
+            keyword.as_deref().is_none_or(|keyword| {
+                let (name, description) = if locale == "en-US" {
+                    (&collection.name_en, &collection.description_en)
+                } else {
+                    (&collection.name, &collection.description)
+                };
+                collection.collection_code.to_lowercase().contains(keyword)
+                    || name.to_lowercase().contains(keyword)
+                    || description.to_lowercase().contains(keyword)
+                    || collection.experts.iter().any(|expert| {
+                        expert.label.to_lowercase().contains(keyword)
+                            || expert.label_en.to_lowercase().contains(keyword)
+                    })
             })
-            .collect::<Vec<_>>();
+        });
         Ok(paginate(items, query.page, query.page_size))
     }
     .await;
@@ -551,12 +683,20 @@ async fn retrieve_expert_team(
     let result: ApiResult<ResourceData<ExpertTeamResponse>> = async {
         let Path(team_id) = team_id.map_err(ApiProblem::from_path_rejection)?;
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let role_codes = context.roles.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
+        let viewer = expert_viewer(
+            state.expert_catalog_store.as_ref(),
+            web_ctx.api_surface.clone(),
+            role_codes,
+            tenant_id,
+        )?;
         let locale = normalize_catalog_locale(query.locale.as_deref());
         let team = state
             .expert_catalog_store
             .team(tenant_id, organization_id, team_id.trim())
             .map_err(ApiProblem::from_kernel_error)?
+            .filter(|team| viewer.visible(&team.allowed_role_codes))
             .ok_or_else(|| ApiProblem::not_found("expert team not found"))?;
         Ok(ResourceData {
             item: localized_team(&team, locale),
@@ -574,6 +714,80 @@ pub struct FeaturedShelfListQuery {
     pub page: Option<i64>,
     #[serde(default)]
     pub page_size: Option<i64>,
+}
+
+/// Body of the team role-assignment write: the complete allowed role list.
+#[derive(Debug, Deserialize)]
+struct ExpertTeamRolesUpdateRequest {
+    #[serde(rename = "allowedRoleCodes", default)]
+    allowed_role_codes: Vec<String>,
+}
+
+/// Normalize and validate the role codes an operator assigns to a team.
+///
+/// An empty list means every role. Codes are trimmed, deduplicated, limited to
+/// the catalog's role-code alphabet and to 64 entries, so the app-side filter
+/// can compare them verbatim against the viewer's IAM roles.
+fn normalize_team_role_codes(codes: &[String]) -> ApiResult<Vec<String>> {
+    if codes.len() > 64 {
+        return Err(ApiProblem::invalid_parameter(
+            "allowedRoleCodes may carry at most 64 role codes",
+        ));
+    }
+    let mut normalized: Vec<String> = Vec::new();
+    for code in codes {
+        let trimmed = code.trim();
+        if trimmed.is_empty()
+            || trimmed.len() > 64
+            || !trimmed
+                .chars()
+                .all(|value| value.is_ascii_alphanumeric() || matches!(value, '.' | '_' | ':' | '-'))
+        {
+            return Err(ApiProblem::invalid_parameter(format!(
+                "invalid role code: {code}"
+            )));
+        }
+        if !normalized.iter().any(|existing| existing == trimmed) {
+            normalized.push(trimmed.to_owned());
+        }
+    }
+    Ok(normalized)
+}
+
+/// Replace one team's allowed role codes (backend administration).
+async fn update_expert_team_roles(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    team_id: Result<Path<String>, PathRejection>,
+    query: Result<Query<ExpertDetailQuery>, axum::extract::rejection::QueryRejection>,
+    body: Result<Json<ExpertTeamRolesUpdateRequest>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<ExpertTeamResponse>> = async {
+        let Path(team_id) = team_id.map_err(ApiProblem::from_path_rejection)?;
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let roles = normalize_team_role_codes(&body.allowed_role_codes)?;
+        let (tenant_id, organization_id) = scope_ids(context)?;
+        let found = state
+            .expert_catalog_store
+            .set_team_role_codes(tenant_id, organization_id, team_id.trim(), &roles)
+            .map_err(ApiProblem::from_kernel_error)?;
+        if !found {
+            return Err(ApiProblem::not_found("expert team not found"));
+        }
+        let locale = normalize_catalog_locale(query.locale.as_deref());
+        let team = state
+            .expert_catalog_store
+            .team(tenant_id, organization_id, team_id.trim())
+            .map_err(ApiProblem::from_kernel_error)?
+            .ok_or_else(|| ApiProblem::not_found("expert team not found"))?;
+        Ok(ResourceData {
+            item: localized_team(&team, locale),
+        })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
 }
 
 fn ensure_expert_scope(scope: &str) -> ApiResult<()> {
@@ -690,6 +904,7 @@ mod tests {
             coordinator_template_id: "product".to_owned(),
             coordinator_prompt: String::new(),
             sort_order: 10,
+            allowed_role_codes: Vec::new(),
             members: vec![ExpertTeamMemberRow {
                 expert_agent_id: "agent.expert.product-manager".to_owned(),
                 expert_slug: "product-manager".to_owned(),
@@ -740,6 +955,7 @@ mod tests {
             badge_code: None,
             sort_order: 0,
             published_at: None,
+            allowed_role_codes: Vec::new(),
         };
         assert!(expert_matches(&expert, Some("product"), Some("经理")));
         assert!(expert_matches(&expert, None, Some("roadmap")));
@@ -868,13 +1084,29 @@ async fn list_expert_personas(
 ) -> Response {
     let result: ApiResult<PageData<ExpertPersonaResponse>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let role_codes = context.roles.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
+        let viewer = expert_viewer(
+            state.expert_catalog_store.as_ref(),
+            web_ctx.api_surface.clone(),
+            role_codes,
+            tenant_id,
+        )?;
+        let visible_experts: std::collections::HashSet<String> = state
+            .expert_catalog_store
+            .experts(tenant_id, organization_id)
+            .map_err(ApiProblem::from_kernel_error)?
+            .into_iter()
+            .filter(|expert| viewer.visible(&expert.allowed_role_codes))
+            .map(|expert| expert.agent_id)
+            .collect();
         let locale = normalize_catalog_locale(query.locale.as_deref());
         let items = state
             .expert_catalog_store
             .personas(tenant_id, organization_id, locale)
             .map_err(ApiProblem::from_kernel_error)?
             .into_iter()
+            .filter(|persona| visible_experts.contains(&persona.expert_agent_id))
             .map(
                 |persona: crate::expert_catalog::ExpertPersonaRecord| ExpertPersonaResponse {
                     expert_slug: persona.expert_slug,

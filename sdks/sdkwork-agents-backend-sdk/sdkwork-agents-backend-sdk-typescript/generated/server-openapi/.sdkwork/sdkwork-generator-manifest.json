@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "0b185b7507bf5b615107569bde936b0c80d2b460697e0a5589b98f028a185be7"
+      "sha256": "780fc3f9f05dfc138836c7aa6c422fa409689bae68c66645170e429d8bd8242d"
     },
     {
       "path": "src/api/base.ts",
@@ -615,6 +615,10 @@
       "sha256": "15d2790de8b434c2a34aa44fd162bc10df02e73150099790ca31d0c76b230805"
     },
     {
+      "path": "src/types/expert-team-roles-update-request.ts",
+      "sha256": "64236216641083ec5c427e14549d8403c888f954aa995197007938b3ad6163ba"
+    },
+    {
       "path": "src/types/featured-shelf-item-record.ts",
       "sha256": "6523c53b0ee341e31cbbf831c9ff9f1bf8c3ac1a7ce1fd918134e6616cf6c62a"
     },
@@ -628,7 +632,7 @@
     },
     {
       "path": "src/types/index.ts",
-      "sha256": "e495ba94f72ce0c92d1b1558c725c46c856b8efd37281ea7d82d0256e48136da"
+      "sha256": "5fe684382df527a5c22119d524cfdf50febbe1f772fa04f68012b5ec05378882"
     },
     {
       "path": "src/types/int64-string.ts",

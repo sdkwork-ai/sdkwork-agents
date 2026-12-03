@@ -11,49 +11,32 @@
   "status": "ok",
   "mode": "apply",
   "hasChanges": true,
-  "hasDestructiveChanges": true,
-  "changeFingerprint": "2565c6725c87f40cf884a0d4e719f3a77eae5df2a5eab7ba9cb1b6ee9ba730ab",
+  "hasDestructiveChanges": false,
+  "changeFingerprint": "e551fc7a3f8d45e03d5cbe45e5006b0f1976beb5573d59b826a30e738f593b4a",
   "changeImpact": {
     "schemaVersion": 1,
     "areas": [
-      "api-surface",
-      "models"
+      "api-surface"
     ],
     "details": [
       {
         "area": "api-surface",
         "paths": [
-          "src/api/ai.d.ts",
           "src/api/ai.ts"
-        ]
-      },
-      {
-        "area": "models",
-        "paths": [
-          "src/types/expert-featured-shelf-list-response.d.ts",
-          "src/types/expert-featured-shelf-record.d.ts",
-          "src/types/expert-featured-shelf-response.d.ts",
-          "src/types/featured-shelf-item-record.d.ts",
-          "src/types/featured-shelf-member-command.d.ts",
-          "src/types/index.d.ts",
-          "src/types/upsert-featured-shelf-command.d.ts"
         ]
       }
     ],
     "requiresVerification": true,
-    "summary": "Detected impact areas: api-surface, models. Verification is required."
+    "summary": "Detected impact areas: api-surface. Verification is required."
   },
   "executionDecision": {
     "schemaVersion": 1,
-    "riskLevel": "high",
+    "riskLevel": "medium",
     "nextAction": "verify",
     "requiresManualReview": false,
     "applyRequiresExpectedFingerprint": false,
     "summary": "Changes have been applied. Run the required verification plan now.",
     "reasons": [
-      "backed-up-generated-files",
-      "deleted-generated-files",
-      "manual-review-required",
       "verification-required"
     ]
   },
@@ -65,7 +48,7 @@
         "id": "verify-check",
         "title": "Unified package check",
         "required": true,
-        "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface, models.",
+        "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface.",
         "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
         "command": "node",
         "args": [
@@ -83,7 +66,7 @@
         "id": "verify-build",
         "title": "Unified package build",
         "required": true,
-        "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface, models.",
+        "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface.",
         "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
         "command": "node",
         "args": [
@@ -102,13 +85,13 @@
   "verificationPlan": {
     "shouldRun": true,
     "runPhase": "now",
-    "summary": "Detected impact areas: api-surface, models. Verification is required. Run the required verification commands now against the generated SDK output.",
+    "summary": "Detected impact areas: api-surface. Verification is required. Run the required verification commands now against the generated SDK output.",
     "steps": [
       {
         "id": "check",
         "title": "Unified package check",
         "required": true,
-        "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface, models.",
+        "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface.",
         "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
         "command": "node",
         "args": [
@@ -126,7 +109,7 @@
         "id": "build",
         "title": "Unified package build",
         "required": true,
-        "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface, models.",
+        "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface.",
         "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
         "command": "node",
         "args": [
@@ -156,10 +139,10 @@
     "localVersions": []
   },
   "stats": {
-    "totalFiles": 183,
-    "models": 159,
+    "totalFiles": 184,
+    "models": 160,
     "apis": 1,
-    "types": 161
+    "types": 162
   },
   "warnings": [],
   "syncSummary": {
@@ -167,10 +150,10 @@
     "controlPlaneEnabled": true,
     "writtenFiles": 1,
     "skippedScaffoldFiles": 2,
-    "skippedUnchangedGeneratedFiles": 180,
-    "deletedGeneratedFiles": 8,
+    "skippedUnchangedGeneratedFiles": 181,
+    "deletedGeneratedFiles": 0,
     "changeSummaryPath": ".sdkwork/sdkwork-generator-changes.json",
-    "changeFingerprint": "2565c6725c87f40cf884a0d4e719f3a77eae5df2a5eab7ba9cb1b6ee9ba730ab",
+    "changeFingerprint": "e551fc7a3f8d45e03d5cbe45e5006b0f1976beb5573d59b826a30e738f593b4a",
     "changes": {
       "createdGeneratedFiles": [],
       "updatedGeneratedFiles": [
@@ -327,6 +310,7 @@
         "src/types/expert-team-member.ts",
         "src/types/expert-team-record.ts",
         "src/types/expert-team-response.ts",
+        "src/types/expert-team-roles-update-request.ts",
         "src/types/featured-shelf-item-record.ts",
         "src/types/featured-shelf-member-command.ts",
         "src/types/field-error.ts",
@@ -358,72 +342,40 @@
         "src/types/upsert-featured-shelf-command.ts",
         "tsconfig.json"
       ],
-      "deletedGeneratedFiles": [
-        "src/api/ai.d.ts",
-        "src/types/expert-featured-shelf-list-response.d.ts",
-        "src/types/expert-featured-shelf-record.d.ts",
-        "src/types/expert-featured-shelf-response.d.ts",
-        "src/types/featured-shelf-item-record.d.ts",
-        "src/types/featured-shelf-member-command.d.ts",
-        "src/types/index.d.ts",
-        "src/types/upsert-featured-shelf-command.d.ts"
-      ],
+      "deletedGeneratedFiles": [],
       "scaffoldedFiles": [],
       "preservedScaffoldFiles": [
         "custom/build-runtime.mjs",
         "custom/README.md"
       ],
-      "backedUpFiles": [
-        "src/api/ai.d.ts",
-        "src/types/expert-featured-shelf-list-response.d.ts",
-        "src/types/expert-featured-shelf-record.d.ts",
-        "src/types/expert-featured-shelf-response.d.ts",
-        "src/types/featured-shelf-item-record.d.ts",
-        "src/types/featured-shelf-member-command.d.ts",
-        "src/types/index.d.ts",
-        "src/types/upsert-featured-shelf-command.d.ts"
-      ]
+      "backedUpFiles": []
     },
     "impact": {
       "schemaVersion": 1,
       "areas": [
-        "api-surface",
-        "models"
+        "api-surface"
       ],
       "details": [
         {
           "area": "api-surface",
           "paths": [
-            "src/api/ai.d.ts",
             "src/api/ai.ts"
-          ]
-        },
-        {
-          "area": "models",
-          "paths": [
-            "src/types/expert-featured-shelf-list-response.d.ts",
-            "src/types/expert-featured-shelf-record.d.ts",
-            "src/types/expert-featured-shelf-response.d.ts",
-            "src/types/featured-shelf-item-record.d.ts",
-            "src/types/featured-shelf-member-command.d.ts",
-            "src/types/index.d.ts",
-            "src/types/upsert-featured-shelf-command.d.ts"
           ]
         }
       ],
       "requiresVerification": true,
-      "summary": "Detected impact areas: api-surface, models. Verification is required."
+      "summary": "Detected impact areas: api-surface. Verification is required."
     },
     "verificationPlan": {
       "shouldRun": true,
       "runPhase": "now",
-      "summary": "Detected impact areas: api-surface, models. Verification is required. Run the required verification commands now against the generated SDK output.",
+      "summary": "Detected impact areas: api-surface. Verification is required. Run the required verification commands now against the generated SDK output.",
       "steps": [
         {
           "id": "check",
           "title": "Unified package check",
           "required": true,
-          "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface, models.",
+          "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface.",
           "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
           "command": "node",
           "args": [
@@ -441,7 +393,7 @@
           "id": "build",
           "title": "Unified package build",
           "required": true,
-          "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface, models.",
+          "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface.",
           "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
           "command": "node",
           "args": [
@@ -459,28 +411,16 @@
     },
     "executionDecision": {
       "schemaVersion": 1,
-      "riskLevel": "high",
+      "riskLevel": "medium",
       "nextAction": "verify",
       "requiresManualReview": false,
       "applyRequiresExpectedFingerprint": false,
       "summary": "Changes have been applied. Run the required verification plan now.",
       "reasons": [
-        "backed-up-generated-files",
-        "deleted-generated-files",
-        "manual-review-required",
         "verification-required"
       ]
     },
-    "backedUpFiles": [
-      "src/api/ai.d.ts",
-      "src/types/expert-featured-shelf-list-response.d.ts",
-      "src/types/expert-featured-shelf-record.d.ts",
-      "src/types/expert-featured-shelf-response.d.ts",
-      "src/types/featured-shelf-item-record.d.ts",
-      "src/types/featured-shelf-member-command.d.ts",
-      "src/types/index.d.ts",
-      "src/types/upsert-featured-shelf-command.d.ts"
-    ],
+    "backedUpFiles": [],
     "preservedLegacyFiles": false
   }
 }

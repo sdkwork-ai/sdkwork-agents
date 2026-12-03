@@ -1,7 +1,8 @@
 use anyhow::Context;
 use sdkwork_api_agents_standalone_gateway::{
     build_router, init_tracing, log_access_urls, run_agents_app_database_migrate_only,
-    run_kernel_database_migrate_only, shutdown_signal, signal_agents_background_shutdown,
+    run_agents_app_database_seed_only, run_kernel_database_migrate_only, shutdown_signal,
+    signal_agents_background_shutdown,
 };
 
 #[tokio::main]
@@ -26,6 +27,15 @@ async fn main() -> anyhow::Result<()> {
         }
         Some("db-migrate:kernel") => {
             run_kernel_database_migrate_only()
+                .await
+                .map_err(anyhow::Error::msg)?;
+            return Ok(());
+        }
+        // One-shot catalog initialization for a database that was migrated
+        // before a seed existed (the expert catalog is the current case).
+        // Safe to re-run: the lifecycle ledger skips applied scripts.
+        Some("db-seed") | Some("db-seed:app") => {
+            run_agents_app_database_seed_only()
                 .await
                 .map_err(anyhow::Error::msg)?;
             return Ok(());

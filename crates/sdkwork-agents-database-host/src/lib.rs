@@ -49,6 +49,24 @@ pub async fn bootstrap_agents_database(pool: DatabasePool) -> Result<AgentsDatab
             .map_err(|error| format!("agents database migrate failed: {error}"))?;
     }
 
+    // A deployed database is migrated on boot but nothing else initializes it:
+    // without this the catalog seeds stay unapplied, and every catalog-backed
+    // surface (the expert market among them) serves empty pages. The lifecycle
+    // ledger makes the step a no-op once the seeds are recorded, so a restart
+    // only re-checks checksums.
+    if options.seed_on_boot {
+        let applied = orchestrator
+            .seed(&options.seed_locale, &options.seed_profile)
+            .await
+            .map_err(|error| format!("agents database seed failed: {error}"))?;
+        tracing::info!(
+            locale = %options.seed_locale.0,
+            profile = %options.seed_profile.0,
+            applied,
+            "agents database seed applied"
+        );
+    }
+
     ensure_agents_schema_current(&pool, module.clone()).await?;
 
     Ok(AgentsDatabaseHost { pool, module })
