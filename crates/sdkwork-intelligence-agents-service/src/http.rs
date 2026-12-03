@@ -19373,6 +19373,226 @@ mod expert_catalog_http_tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
     }
 
+    /// One create body the admin console sends: single-language copy plus the
+    /// member roster named by catalog slug.
+    fn team_create_body(team_id: &str) -> Value {
+        serde_json::json!({
+            "teamId": team_id,
+            "name": "质量保障团",
+            "description": "把关发布质量",
+            "tags": ["质量"],
+            "goal": "给出发布结论",
+            "constraints": "只做评审",
+            "deliveryRequirements": "一份验收清单",
+            "examples": ["评审这份发布"],
+            "coordinatorMode": "template",
+            "coordinatorTemplateId": "technical",
+            "allowedRoleCodes": ["org_finance"],
+            "members": [
+                { "expertSlug": "design-ui", "duty": "体验评审", "instructions": "检查流程" }
+            ]
+        })
+    }
+
+    #[tokio::test]
+    async fn backend_creates_replaces_and_deletes_an_expert_team() {
+        let backend = role_router_with(
+            Arc::new(restricted_store()),
+            &[],
+            sdkwork_web_core::WebApiSurface::BackendApi,
+        );
+        let (status, created) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/expert_teams",
+            Some(team_create_body("team-quality")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        assert_eq!(created["data"]["item"]["teamId"], "team-quality");
+        assert_eq!(created["data"]["item"]["name"], "质量保障团");
+        assert_eq!(created["data"]["item"]["coordinatorTemplateId"], "technical");
+        assert_eq!(created["data"]["item"]["allowedRoleCodes"], serde_json::json!(["org_finance"]));
+        // The member's managed-agent id comes from the server's catalog, never
+        // from the request.
+        assert_eq!(
+            created["data"]["item"]["members"][0]["expertAgentId"],
+            "agent.expert.design-ui"
+        );
+        assert_eq!(created["data"]["item"]["members"][0]["duty"], "体验评审");
+
+        // The created team is part of the tenant catalog now.
+        let (_, teams) = get_json(&backend, "/backend/v3/api/ai/expert_teams?page=1&page_size=10").await;
+        assert!(teams["data"]["items"]
+            .as_array()
+            .expect("teams")
+            .iter()
+            .any(|team| team["teamId"] == "team-quality"));
+
+        // Creating the same business id again is a conflict, not a silent
+        // overwrite of the team an operator already curated.
+        let (status, _) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/expert_teams",
+            Some(team_create_body("team-quality")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+
+        // A full replacement rewrites the copy and the roster.
+        let mut replaced_body = team_create_body("team-quality");
+        replaced_body["name"] = serde_json::json!("质量保障团（二版）");
+        replaced_body["members"] = serde_json::json!([
+            { "expertSlug": "finance-auditor", "duty": "成本评审", "instructions": "核算成本" }
+        ]);
+        let (status, replaced) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-quality",
+            Some(replaced_body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{replaced}");
+        assert_eq!(replaced["data"]["item"]["name"], "质量保障团（二版）");
+        assert_eq!(
+            replaced["data"]["item"]["members"].as_array().expect("members").len(),
+            1
+        );
+        assert_eq!(replaced["data"]["item"]["members"][0]["expertSlug"], "finance-auditor");
+
+        // Editing the English copy leaves the stored Chinese copy intact.
+        let mut english_body = replaced_body;
+        english_body["name"] = serde_json::json!("Quality guild");
+        english_body["goal"] = serde_json::json!("Reach a release verdict");
+        english_body["members"] = serde_json::json!([
+            { "expertSlug": "finance-auditor", "duty": "cost review", "instructions": "check the cost" }
+        ]);
+        let (status, english) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-quality?locale=en-US",
+            Some(english_body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{english}");
+        assert_eq!(english["data"]["item"]["name"], "Quality guild");
+        let (_, chinese) = get_json(
+            &backend,
+            "/backend/v3/api/ai/expert_teams/team-quality?locale=zh-CN",
+        )
+        .await;
+        assert_eq!(chinese["data"]["item"]["name"], "质量保障团（二版）");
+        assert_eq!(chinese["data"]["item"]["goal"], "给出发布结论");
+        let (_, english_again) = get_json(
+            &backend,
+            "/backend/v3/api/ai/expert_teams/team-quality?locale=en-US",
+        )
+        .await;
+        assert_eq!(english_again["data"]["item"]["goal"], "Reach a release verdict");
+        assert_eq!(english_again["data"]["item"]["members"][0]["duty"], "cost review");
+
+        // Deleting the team removes it and its roster.
+        let (status, _) = send_json(
+            &backend,
+            "DELETE",
+            "/backend/v3/api/ai/expert_teams/team-quality",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        let (status, _) = get_json(&backend, "/backend/v3/api/ai/expert_teams/team-quality").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = send_json(
+            &backend,
+            "DELETE",
+            "/backend/v3/api/ai/expert_teams/team-quality",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn backend_rejects_expert_team_writes_that_break_the_catalog_contract() {
+        let backend = role_router_with(
+            Arc::new(restricted_store()),
+            &[],
+            sdkwork_web_core::WebApiSurface::BackendApi,
+        );
+
+        // A member the tenant's catalog does not own.
+        let mut unknown_member = team_create_body("team-quality");
+        unknown_member["members"] = serde_json::json!([
+            { "expertSlug": "ghost-expert", "duty": "x", "instructions": "y" }
+        ]);
+        let (status, body) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/expert_teams",
+            Some(unknown_member),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+        // A create without the business id has nowhere to land.
+        let mut missing_id = team_create_body("team-quality");
+        missing_id.as_object_mut().expect("object").remove("teamId");
+        let (status, _) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/expert_teams",
+            Some(missing_id),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // Column bounds are enforced before the store, so the console gets a
+        // validation problem instead of a database error.
+        let mut overlong = team_create_body("team-quality");
+        overlong["name"] = serde_json::json!("长".repeat(256));
+        let (status, _) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/expert_teams",
+            Some(overlong),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // A team needs at least one member.
+        let mut empty_roster = team_create_body("team-quality");
+        empty_roster["members"] = serde_json::json!([]);
+        let (status, _) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/expert_teams",
+            Some(empty_roster),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // The body team id must match the route being replaced.
+        let (status, _) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-open",
+            Some(team_create_body("team-other")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        // Replacing a team that does not exist is a 404, never an implicit create.
+        let (status, _) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-missing",
+            Some(team_create_body("team-missing")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
     #[tokio::test]
     async fn app_expert_catalog_hides_rows_the_viewer_may_not_see() {
         let app = role_router(&[], sdkwork_web_core::WebApiSurface::AppApi);

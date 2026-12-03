@@ -12,7 +12,7 @@
   "mode": "apply",
   "hasChanges": true,
   "hasDestructiveChanges": false,
-  "changeFingerprint": "e551fc7a3f8d45e03d5cbe45e5006b0f1976beb5573d59b826a30e738f593b4a",
+  "changeFingerprint": "e9ae3d1e37cd253b90371be8633e4d74c006bb0d2be5861b052627f3e1159da5",
   "changeImpact": {
     "schemaVersion": 1,
     "areas": [
@@ -139,10 +139,10 @@
     "localVersions": []
   },
   "stats": {
-    "totalFiles": 184,
-    "models": 160,
+    "totalFiles": 186,
+    "models": 162,
     "apis": 1,
-    "types": 162
+    "types": 164
   },
   "warnings": [],
   "syncSummary": {
@@ -150,10 +150,10 @@
     "controlPlaneEnabled": true,
     "writtenFiles": 1,
     "skippedScaffoldFiles": 2,
-    "skippedUnchangedGeneratedFiles": 181,
+    "skippedUnchangedGeneratedFiles": 183,
     "deletedGeneratedFiles": 0,
     "changeSummaryPath": ".sdkwork/sdkwork-generator-changes.json",
-    "changeFingerprint": "e551fc7a3f8d45e03d5cbe45e5006b0f1976beb5573d59b826a30e738f593b4a",
+    "changeFingerprint": "e9ae3d1e37cd253b90371be8633e4d74c006bb0d2be5861b052627f3e1159da5",
     "changes": {
       "createdGeneratedFiles": [],
       "updatedGeneratedFiles": [
@@ -307,10 +307,12 @@
         "src/types/expert-persona-record.ts",
         "src/types/expert-record.ts",
         "src/types/expert-team-list-response.ts",
+        "src/types/expert-team-member-command.ts",
         "src/types/expert-team-member.ts",
         "src/types/expert-team-record.ts",
         "src/types/expert-team-response.ts",
         "src/types/expert-team-roles-update-request.ts",
+        "src/types/expert-team-upsert-request.ts",
         "src/types/featured-shelf-item-record.ts",
         "src/types/featured-shelf-member-command.ts",
         "src/types/field-error.ts",

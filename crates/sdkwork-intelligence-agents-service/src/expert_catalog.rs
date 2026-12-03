@@ -269,6 +269,337 @@ pub struct ExpertFeaturedShelfCommand {
     pub expected_version: Option<String>,
 }
 
+/// Coordinator modes the catalog accepts for a team.
+pub const EXPERT_TEAM_COORDINATOR_MODES: [&str; 2] = ["template", "custom"];
+
+/// Coordinator templates a `template` coordinator may name. The list mirrors
+/// the `ck_ai_expert_team_coordinator_template` database constraint.
+pub const EXPERT_TEAM_COORDINATOR_TEMPLATES: [&str; 6] =
+    ["general", "product", "technical", "content", "data", "research"];
+
+/// One ordered member of an expert team being created or replaced.
+///
+/// Only the catalog slug travels on the wire: the server resolves the managed
+/// agent id (`agent.expert.<slug>`) from the tenant's own expert catalog, so an
+/// administration client can never point a team at an agent it does not own.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpertTeamMemberCommand {
+    pub expert_slug: String,
+    pub duty: String,
+    #[serde(default)]
+    pub instructions: String,
+}
+
+/// One expert team being created or replaced over the catalog tables.
+///
+/// The body is single-language: the request's `locale` decides which stored
+/// locale the text replaces, and the other locale keeps whatever the catalog
+/// already held. `teamId` is only read on create — the update route carries it
+/// in the path.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpertTeamCommand {
+    #[serde(default)]
+    pub team_id: String,
+    pub name: String,
+    pub description: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    pub goal: String,
+    #[serde(default)]
+    pub constraints: String,
+    pub delivery_requirements: String,
+    #[serde(default)]
+    pub examples: Vec<String>,
+    pub coordinator_mode: String,
+    #[serde(default)]
+    pub coordinator_template_id: String,
+    #[serde(default)]
+    pub coordinator_prompt: String,
+    /// Catalog position. Absent keeps the stored position on update and `0` on
+    /// create, so a content edit never reorders the catalog by accident.
+    #[serde(default)]
+    pub sort_order: Option<i32>,
+    #[serde(default)]
+    pub allowed_role_codes: Vec<String>,
+    pub members: Vec<ExpertTeamMemberCommand>,
+}
+
+/// Whether `value` is a business team id (`team-<slug>`).
+///
+/// Mirrors the `ck_ai_expert_team_id` database constraint.
+pub fn valid_team_id(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix("team-") else {
+        return false;
+    };
+    let mut chars = rest.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !first.is_ascii_lowercase() {
+        return false;
+    }
+    let tail = chars.as_str();
+    tail.len() <= 63
+        && tail
+            .chars()
+            .all(|value| value.is_ascii_lowercase() || value.is_ascii_digit() || value == '-')
+}
+
+/// Reject a text field whose trimmed or raw length breaks its column bound.
+fn require_text(field: &str, value: &str, max_chars: usize, allow_empty: bool) -> KernelResult<()> {
+    let raw = value.chars().count();
+    if raw > max_chars {
+        return Err(KernelError::validation(format!(
+            "{field} must be at most {max_chars} characters"
+        )));
+    }
+    if !allow_empty && value.trim().is_empty() {
+        return Err(KernelError::validation(format!("{field} must not be empty")));
+    }
+    Ok(())
+}
+
+/// Validate a create/replace command before it reaches a store.
+///
+/// The rules mirror the `ai_expert_team` / `ai_expert_team_member` check
+/// constraints, so a local-development (in-memory) write fails the same way a
+/// database write would instead of only failing in production.
+pub fn validate_expert_team_command(command: &ExpertTeamCommand) -> KernelResult<()> {
+    if !command.team_id.trim().is_empty() && !valid_team_id(command.team_id.trim()) {
+        return Err(KernelError::validation(
+            "teamId must match ^team-[a-z][a-z0-9-]{0,63}$",
+        ));
+    }
+    require_text("name", &command.name, 255, false)?;
+    require_text("description", &command.description, 1000, false)?;
+    require_text("goal", &command.goal, 4000, false)?;
+    require_text("constraints", &command.constraints, 2000, true)?;
+    require_text(
+        "deliveryRequirements",
+        &command.delivery_requirements,
+        1000,
+        false,
+    )?;
+    require_text("coordinatorPrompt", &command.coordinator_prompt, 12_000, true)?;
+    if !EXPERT_TEAM_COORDINATOR_MODES.contains(&command.coordinator_mode.trim()) {
+        return Err(KernelError::validation(
+            "coordinatorMode must be template or custom",
+        ));
+    }
+    if command.coordinator_mode.trim() == "custom" {
+        require_text("coordinatorPrompt", &command.coordinator_prompt, 12_000, false)?;
+    } else if command.coordinator_template_id.trim().is_empty()
+        || !EXPERT_TEAM_COORDINATOR_TEMPLATES.contains(&command.coordinator_template_id.trim())
+    {
+        return Err(KernelError::validation(
+            "coordinatorTemplateId must be one of general, product, technical, content, data, research",
+        ));
+    }
+    if let Some(sort_order) = command.sort_order {
+        if !(0..=9999).contains(&sort_order) {
+            return Err(KernelError::validation(
+                "sortOrder must be between 0 and 9999",
+            ));
+        }
+    }
+    if command.members.is_empty() {
+        return Err(KernelError::validation("a team needs at least one member"));
+    }
+    if command.members.len() > 64 {
+        return Err(KernelError::validation(
+            "a team carries at most 64 members",
+        ));
+    }
+    let mut seen: Vec<&str> = Vec::with_capacity(command.members.len());
+    for member in &command.members {
+        let slug = member.expert_slug.trim();
+        if slug.is_empty() || slug.len() > 120 {
+            return Err(KernelError::validation(
+                "member expertSlug must be 1..=120 characters",
+            ));
+        }
+        if !slug
+            .chars()
+            .all(|value| value.is_ascii_lowercase() || value.is_ascii_digit() || matches!(value, '.' | '-'))
+        {
+            return Err(KernelError::validation(format!(
+                "invalid member expertSlug: {}",
+                member.expert_slug
+            )));
+        }
+        if seen.iter().any(|existing| *existing == slug) {
+            return Err(KernelError::validation(format!(
+                "member expertSlug {slug} appears twice"
+            )));
+        }
+        seen.push(slug);
+        require_text("member duty", &member.duty, 255, false)?;
+        require_text("member instructions", &member.instructions, 8000, false)?;
+    }
+    Ok(())
+}
+
+/// Merge one single-language command into the stored bilingual team shape.
+///
+/// `resolved_members` arrives in command order as `(expert_agent_id,
+/// expert_slug)` pairs; the server resolves them from its own catalog so the
+/// agent id is never taken from the request. Text in the request's locale
+/// replaces that locale's column while the other locale keeps its stored text,
+/// which keeps a Chinese edit from wiping an English translation (and the
+/// reverse). Catalog order and the governance columns that are not part of the
+/// content body are carried from `existing` when the command omits them.
+pub fn team_row_from_command(
+    existing: Option<&ExpertTeamRow>,
+    command: &ExpertTeamCommand,
+    resolved_members: &[(String, String)],
+    locale: &str,
+) -> ExpertTeamRow {
+    let english = locale == "en-US";
+    let text = |value: &str| value.trim().to_owned();
+    let list = |values: &[String]| {
+        values
+            .iter()
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let pair = |edited: String, stored: Option<&String>| -> (String, String) {
+        if english {
+            (
+                stored.cloned().unwrap_or_else(|| edited.clone()),
+                edited,
+            )
+        } else {
+            (edited.clone(), stored.cloned().unwrap_or(edited))
+        }
+    };
+    let name = pair(text(&command.name), existing.map(|team| &team.name));
+    let description = pair(
+        text(&command.description),
+        existing.map(|team| &team.description),
+    );
+    let goal = pair(text(&command.goal), existing.map(|team| &team.goal));
+    let delivery = pair(
+        text(&command.delivery_requirements),
+        existing.map(|team| &team.delivery_requirements),
+    );
+    let tags = list(&command.tags);
+    let tags_pair = if english {
+        (
+            existing.map(|team| team.tags.clone()).unwrap_or_else(|| tags.clone()),
+            tags,
+        )
+    } else {
+        (
+            tags.clone(),
+            existing.map(|team| team.tags_en.clone()).unwrap_or(tags),
+        )
+    };
+    let examples = list(&command.examples);
+    let examples_pair = if english {
+        (
+            existing
+                .map(|team| team.examples.clone())
+                .unwrap_or_else(|| examples.clone()),
+            examples,
+        )
+    } else {
+        (
+            examples.clone(),
+            existing
+                .map(|team| team.examples_en.clone())
+                .unwrap_or(examples),
+        )
+    };
+    let members = resolved_members
+        .iter()
+        .enumerate()
+        .map(|(position, (agent_id, slug))| {
+            let command_member = command
+                .members
+                .iter()
+                .find(|member| member.expert_slug.trim() == slug.as_str());
+            let duty = command_member
+                .map(|member| text(&member.duty))
+                .unwrap_or_default();
+            let instructions = command_member
+                .map(|member| text(&member.instructions))
+                .unwrap_or_default();
+            let stored = existing
+                .and_then(|team| team.members.iter().find(|member| member.expert_slug == *slug));
+            let duty_pair = if english {
+                (
+                    stored.map(|member| member.duty.clone()).unwrap_or_else(|| duty.clone()),
+                    duty,
+                )
+            } else {
+                (
+                    duty.clone(),
+                    stored.map(|member| member.duty_en.clone()).unwrap_or(duty),
+                )
+            };
+            let instructions_pair = if english {
+                (
+                    stored
+                        .map(|member| member.instructions.clone())
+                        .unwrap_or_else(|| instructions.clone()),
+                    instructions,
+                )
+            } else {
+                (
+                    instructions.clone(),
+                    stored
+                        .map(|member| member.instructions_en.clone())
+                        .unwrap_or(instructions),
+                )
+            };
+            ExpertTeamMemberRow {
+                expert_agent_id: agent_id.clone(),
+                expert_slug: slug.clone(),
+                position: position as i32,
+                duty: duty_pair.0,
+                duty_en: duty_pair.1,
+                instructions: instructions_pair.0,
+                instructions_en: instructions_pair.1,
+            }
+        })
+        .collect::<Vec<_>>();
+
+    ExpertTeamRow {
+        team_id: if command.team_id.trim().is_empty() {
+            existing.map(|team| team.team_id.clone()).unwrap_or_default()
+        } else {
+            command.team_id.trim().to_owned()
+        },
+        name: name.0,
+        name_en: name.1,
+        description: description.0,
+        description_en: description.1,
+        tags: tags_pair.0,
+        tags_en: tags_pair.1,
+        goal: goal.0,
+        goal_en: goal.1,
+        // Authored in one language by the catalog: replaced verbatim.
+        constraints: text(&command.constraints),
+        delivery_requirements: delivery.0,
+        delivery_requirements_en: delivery.1,
+        examples: examples_pair.0,
+        examples_en: examples_pair.1,
+        coordinator_mode: command.coordinator_mode.trim().to_owned(),
+        coordinator_template_id: command.coordinator_template_id.trim().to_owned(),
+        coordinator_prompt: text(&command.coordinator_prompt),
+        sort_order: command
+            .sort_order
+            .or_else(|| existing.map(|team| team.sort_order))
+            .unwrap_or(0),
+        allowed_role_codes: command.allowed_role_codes.clone(),
+        members,
+    }
+}
+
 /// A unified [`FeaturedShelfRecord`] plus the expert catalog's own governance
 /// columns.
 ///
@@ -591,6 +922,42 @@ pub trait ExpertCatalogStore: Send + Sync {
         role_codes: &[String],
     ) -> KernelResult<bool>;
 
+    /// Insert one team and its member set.
+    ///
+    /// The business id is tenant scoped, so an existing `team_id` is a conflict
+    /// rather than an overwrite: creating a team the operator meant to edit
+    /// would silently replace its definition and members.
+    fn insert_team(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        team: &ExpertTeamRow,
+    ) -> KernelResult<()>;
+
+    /// Replace one team's definition and member set wholesale.
+    ///
+    /// Returns whether the team exists in the tenant scope; the caller re-reads
+    /// it so the response carries what was stored.
+    fn replace_team(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        team: &ExpertTeamRow,
+    ) -> KernelResult<bool>;
+
+    /// Remove one team and its members.
+    ///
+    /// Returns whether the team existed; the membership rows cascade with it.
+    fn delete_team(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        team_id: &str,
+    ) -> KernelResult<bool>;
+
     fn collections(
         &self,
         tenant_id: u64,
@@ -779,6 +1146,66 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
             }
             None => Ok(false),
         }
+    }
+
+    fn insert_team(
+        &self,
+        _tenant_id: u64,
+        _organization_id: u64,
+        _operator_id: u64,
+        team: &ExpertTeamRow,
+    ) -> KernelResult<()> {
+        let mut teams = self
+            .teams
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if teams.iter().any(|existing| existing.team_id == team.team_id) {
+            return Err(KernelError::conflict(format!(
+                "expert team {} already exists",
+                team.team_id
+            )));
+        }
+        teams.push(team.clone());
+        Ok(())
+    }
+
+    fn replace_team(
+        &self,
+        _tenant_id: u64,
+        _organization_id: u64,
+        _operator_id: u64,
+        team: &ExpertTeamRow,
+    ) -> KernelResult<bool> {
+        let mut teams = self
+            .teams
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match teams
+            .iter_mut()
+            .find(|existing| existing.team_id == team.team_id)
+        {
+            Some(slot) => {
+                *slot = team.clone();
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+
+    fn delete_team(
+        &self,
+        _tenant_id: u64,
+        _organization_id: u64,
+        _operator_id: u64,
+        team_id: &str,
+    ) -> KernelResult<bool> {
+        let mut teams = self
+            .teams
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let before = teams.len();
+        teams.retain(|team| team.team_id != team_id);
+        Ok(teams.len() != before)
     }
 
     fn collections(
@@ -972,6 +1399,32 @@ fn featured_shelf_uuid(tenant_id: u64, organization_id: u64, shelf_code: &str) -
     )
 }
 
+/// Deterministic row uuid of one tenant's expert team.
+///
+/// The business id is already unique per tenant scope, so deriving the uuid from
+/// it keeps a re-created team on the same storage identity and makes the value
+/// stable across environments (the same property the featured shelves use).
+#[cfg(feature = "postgres-sync")]
+fn team_uuid(tenant_id: u64, organization_id: u64, team_id: &str) -> String {
+    let material =
+        format!("sdkwork.agents.storage.v1\nexpert-team\n{tenant_id}\n{organization_id}\n{team_id}");
+    format!(
+        "team.{}",
+        sdkwork_utils_rust::sha256_hash(material.as_bytes())
+    )
+}
+
+/// Encode one team text list for a `jsonb` column.
+#[cfg(feature = "postgres-sync")]
+fn encode_json_list(values: &[String]) -> KernelResult<String> {
+    serde_json::to_string(values).map_err(|error| {
+        KernelError::provider_error(
+            "expert_catalog_store",
+            format!("encode expert team list: {error}"),
+        )
+    })
+}
+
 #[cfg(feature = "postgres-sync")]
 const EXPERT_SELECT: &str = "a.agent_id, \
     COALESCE(a.display_name, '') AS display_name, \
@@ -1105,6 +1558,51 @@ fn team_from_rows(
         ),
         members: ordered,
     })
+}
+
+/// Write the ordered member set of one team inside the caller's transaction.
+///
+/// The caller has already removed the previous rows, so this only inserts; the
+/// `(team_id, position)` and `(team_id, expert_agent_id)` uniqueness the schema
+/// enforces therefore cannot collide with a stale position.
+#[cfg(feature = "postgres-sync")]
+#[allow(clippy::too_many_arguments)]
+async fn write_team_members(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    tenant_id: i64,
+    organization_id: i64,
+    team_uuid: &str,
+    team_id: &str,
+    members: &[ExpertTeamMemberRow],
+    member_ids: &[i64],
+) -> Result<(), sqlx::Error> {
+    for (index, member) in members.iter().enumerate() {
+        let Some(id) = member_ids.get(index).copied() else {
+            continue;
+        };
+        sqlx::query(
+            "INSERT INTO ai_expert_team_member (\
+                id, uuid, tenant_id, organization_id, team_id, expert_agent_id, \
+                position, duty, duty_en, instructions, instructions_en, \
+                created_at, updated_at\
+             ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, \
+                CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        )
+        .bind(id)
+        .bind(format!("{team_uuid}.member.{index}"))
+        .bind(tenant_id)
+        .bind(organization_id)
+        .bind(team_id)
+        .bind(member.expert_agent_id.as_str())
+        .bind(member.position)
+        .bind(member.duty.as_str())
+        .bind(member.duty_en.as_str())
+        .bind(member.instructions.as_str())
+        .bind(member.instructions_en.as_str())
+        .execute(&mut **transaction)
+        .await?;
+    }
+    Ok(())
 }
 
 #[cfg(feature = "postgres-sync")]
@@ -1371,6 +1869,220 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             tenant_id as i64,
             organization_id as i64,
             roles_json,
+            team_id
+        )?;
+        Ok(affected > 0)
+    }
+
+    fn insert_team(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        team: &ExpertTeamRow,
+    ) -> KernelResult<()> {
+        let uuid = team_uuid(tenant_id, organization_id, &team.team_id);
+        let id = self.id_generator.next_id()? as i64;
+        let member_ids = team
+            .members
+            .iter()
+            .map(|_| self.id_generator.next_id().map(|value| value as i64))
+            .collect::<KernelResult<Vec<_>>>()?;
+        let team = team.clone();
+        let tags_json = encode_json_list(&team.tags)?;
+        let tags_en_json = encode_json_list(&team.tags_en)?;
+        let examples_json = encode_json_list(&team.examples)?;
+        let examples_en_json = encode_json_list(&team.examples_en)?;
+        let roles_json = encode_json_list(&team.allowed_role_codes)?;
+        let team_id = team.team_id.clone();
+        let pool = self.pool.clone();
+        let pg = pool.pool().clone();
+        let inserted = pool.run_kernel(async move {
+            let mut transaction = pg.begin().await?;
+            let exists = sqlx::query(
+                "SELECT 1 FROM ai_expert_team \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND team_id = $3",
+            )
+            .bind(tenant_id as i64)
+            .bind(organization_id as i64)
+            .bind(team.team_id.as_str())
+            .fetch_optional(&mut *transaction)
+            .await?;
+            if exists.is_some() {
+                transaction.rollback().await?;
+                return Ok(false);
+            }
+            sqlx::query(
+                "INSERT INTO ai_expert_team (\
+                    id, uuid, tenant_id, organization_id, team_id, name, name_en, \
+                    description, description_en, tags_json, tags_en_json, goal, goal_en, \
+                    constraints_text, coordinator_prompt, delivery_requirements, \
+                    delivery_requirements_en, examples_json, examples_en_json, \
+                    coordinator_mode, coordinator_template_id, coordinator_template_version, \
+                    allowed_role_codes, status, sort_order, version, created_by, updated_by, \
+                    created_at, updated_at\
+                 ) VALUES (\
+                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13, \
+                    $14, $15, $16, $17, $18::jsonb, $19::jsonb, $20, $21, $22, $23::jsonb, \
+                    1, $24, 1, $25, $25, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                 )",
+            )
+            .bind(id)
+            .bind(uuid.as_str())
+            .bind(tenant_id as i64)
+            .bind(organization_id as i64)
+            .bind(team.team_id.as_str())
+            .bind(team.name.as_str())
+            .bind(team.name_en.as_str())
+            .bind(team.description.as_str())
+            .bind(team.description_en.as_str())
+            .bind(tags_json.as_str())
+            .bind(tags_en_json.as_str())
+            .bind(team.goal.as_str())
+            .bind(team.goal_en.as_str())
+            .bind(team.constraints.as_str())
+            .bind(team.coordinator_prompt.as_str())
+            .bind(team.delivery_requirements.as_str())
+            .bind(team.delivery_requirements_en.as_str())
+            .bind(examples_json.as_str())
+            .bind(examples_en_json.as_str())
+            .bind(team.coordinator_mode.as_str())
+            .bind(team.coordinator_template_id.as_str())
+            .bind(1_i32)
+            .bind(roles_json.as_str())
+            .bind(team.sort_order)
+            .bind(operator_id as i64)
+            .execute(&mut *transaction)
+            .await?;
+            write_team_members(
+                &mut transaction,
+                tenant_id as i64,
+                organization_id as i64,
+                &uuid,
+                &team.team_id,
+                &team.members,
+                &member_ids,
+            )
+            .await?;
+            transaction.commit().await?;
+            Ok(true)
+        })?;
+        if !inserted {
+            return Err(KernelError::conflict(format!(
+                "expert team {} already exists",
+                team_id
+            )));
+        }
+        Ok(())
+    }
+
+    fn replace_team(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        team: &ExpertTeamRow,
+    ) -> KernelResult<bool> {
+        let uuid = team_uuid(tenant_id, organization_id, &team.team_id);
+        let member_ids = team
+            .members
+            .iter()
+            .map(|_| self.id_generator.next_id().map(|value| value as i64))
+            .collect::<KernelResult<Vec<_>>>()?;
+        let team = team.clone();
+        let tags_json = encode_json_list(&team.tags)?;
+        let tags_en_json = encode_json_list(&team.tags_en)?;
+        let examples_json = encode_json_list(&team.examples)?;
+        let examples_en_json = encode_json_list(&team.examples_en)?;
+        let roles_json = encode_json_list(&team.allowed_role_codes)?;
+        let pool = self.pool.clone();
+        let pg = pool.pool().clone();
+        pool.run_kernel(async move {
+            let mut transaction = pg.begin().await?;
+            let affected = sqlx::query(
+                "UPDATE ai_expert_team SET \
+                    name = $4, name_en = $5, description = $6, description_en = $7, \
+                    tags_json = $8::jsonb, tags_en_json = $9::jsonb, \
+                    goal = $10, goal_en = $11, constraints_text = $12, \
+                    coordinator_prompt = $13, delivery_requirements = $14, \
+                    delivery_requirements_en = $15, examples_json = $16::jsonb, \
+                    examples_en_json = $17::jsonb, coordinator_mode = $18, \
+                    coordinator_template_id = $19, allowed_role_codes = $21::jsonb, \
+                    sort_order = $22, updated_by = $23, coordinator_template_version = $20, \
+                    status = 1, deleted_at = NULL, \
+                    updated_at = CURRENT_TIMESTAMP, version = version + 1 \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND team_id = $3 \
+                   AND deleted_at IS NULL",
+            )
+            .bind(tenant_id as i64)
+            .bind(organization_id as i64)
+            .bind(team.team_id.as_str())
+            .bind(team.name.as_str())
+            .bind(team.name_en.as_str())
+            .bind(team.description.as_str())
+            .bind(team.description_en.as_str())
+            .bind(tags_json.as_str())
+            .bind(tags_en_json.as_str())
+            .bind(team.goal.as_str())
+            .bind(team.goal_en.as_str())
+            .bind(team.constraints.as_str())
+            .bind(team.coordinator_prompt.as_str())
+            .bind(team.delivery_requirements.as_str())
+            .bind(team.delivery_requirements_en.as_str())
+            .bind(examples_json.as_str())
+            .bind(examples_en_json.as_str())
+            .bind(team.coordinator_mode.as_str())
+            .bind(team.coordinator_template_id.as_str())
+            .bind(1_i32)
+            .bind(roles_json.as_str())
+            .bind(team.sort_order)
+            .bind(operator_id as i64)
+            .execute(&mut *transaction)
+            .await?
+            .rows_affected();
+            if affected == 0 {
+                transaction.rollback().await?;
+                return Ok(false);
+            }
+            sqlx::query(
+                "DELETE FROM ai_expert_team_member \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND team_id = $3",
+            )
+            .bind(tenant_id as i64)
+            .bind(organization_id as i64)
+            .bind(team.team_id.as_str())
+            .execute(&mut *transaction)
+            .await?;
+            write_team_members(
+                &mut transaction,
+                tenant_id as i64,
+                organization_id as i64,
+                &uuid,
+                &team.team_id,
+                &team.members,
+                &member_ids,
+            )
+            .await?;
+            transaction.commit().await?;
+            Ok(true)
+        })
+    }
+
+    fn delete_team(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        _operator_id: u64,
+        team_id: &str,
+    ) -> KernelResult<bool> {
+        let affected = crate::pg_execute!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "DELETE FROM ai_expert_team \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND team_id = $3"
+            ),
+            tenant_id as i64,
+            organization_id as i64,
             team_id
         )?;
         Ok(affected > 0)

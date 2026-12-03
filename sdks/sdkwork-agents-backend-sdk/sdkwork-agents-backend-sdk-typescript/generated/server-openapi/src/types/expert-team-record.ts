@@ -14,6 +14,8 @@ export interface ExpertTeamRecord {
   coordinatorTemplateId: 'general' | 'product' | 'technical' | 'content' | 'data' | 'research';
   /** A custom coordinator's own prompt; empty for a template coordinator, whose text the app resolves from coordinatorTemplateId. */
   coordinatorPrompt: string;
+  /** IAM role codes allowed to see the team; an empty list means every role. */
+  allowedRoleCodes: string[];
   locale: 'zh-CN' | 'en-US';
   members: ExpertTeamMember[];
 }

@@ -1,7 +1,7 @@
 import { backendApiPath } from './paths';
 import type { ApiRequestOptions, HttpClient } from '../http/client';
 
-import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AgentVisibilityPolicy, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, BackendAgentUsageRecord, BackendAgentUsageSummary, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, ExpertCollectionRecord, ExpertDetailRecord, ExpertDivisionRecord, ExpertFeaturedShelfRecord, ExpertPersonaRecord, ExpertRecord, ExpertTeamRecord, ExpertTeamRolesUpdateRequest, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest, UpdateAgentVisibilityPolicyRequest, UpsertFeaturedShelfCommand } from '../types';
+import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AgentVisibilityPolicy, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, BackendAgentUsageRecord, BackendAgentUsageSummary, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, ExpertCollectionRecord, ExpertDetailRecord, ExpertDivisionRecord, ExpertFeaturedShelfRecord, ExpertPersonaRecord, ExpertRecord, ExpertTeamRecord, ExpertTeamRolesUpdateRequest, ExpertTeamUpsertRequest, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest, UpdateAgentVisibilityPolicyRequest, UpsertFeaturedShelfCommand } from '../types';
 
 
 export interface AiAgentCategoriesListParams {
@@ -185,7 +185,7 @@ export class AiAgentsExpertTeamRolesApi {
     const query = buildQueryString([
       { name: 'locale', value: params?.locale, style: 'form', explode: true, allowReserved: false },
     ]);
-    return this.client.request<ExpertTeamRecord>(appendQueryString(backendApiPath(`/ai/expert_team_roles/${serializePathParameter(teamId, { name: 'teamId', style: 'simple', explode: false })}`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'PUT' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
+    return this.client.request<ExpertTeamRecord>(appendQueryString(backendApiPath(`/ai/expert_teams/${serializePathParameter(teamId, { name: 'teamId', style: 'simple', explode: false })}/roles`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'PUT' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
   }
 }
 
@@ -196,7 +196,15 @@ export interface AiAgentsExpertTeamsListParams {
   locale?: 'zh-CN' | 'en-US';
 }
 
+export interface AiAgentsExpertTeamsCreateParams {
+  locale?: 'zh-CN' | 'en-US';
+}
+
 export interface AiAgentsExpertTeamsRetrieveParams {
+  locale?: 'zh-CN' | 'en-US';
+}
+
+export interface AiAgentsExpertTeamsUpdateParams {
   locale?: 'zh-CN' | 'en-US';
 }
 
@@ -219,12 +227,33 @@ export class AiAgentsExpertTeamsApi {
     return this.client.request<SdkWorkPageData & { items: ExpertTeamRecord[]; }>(appendQueryString(backendApiPath(`/ai/expert_teams`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
   }
 
+/** Create one expert team (admin) */
+  async create(body: ExpertTeamUpsertRequest, params?: AiAgentsExpertTeamsCreateParams, requestOptions?: ApiRequestOptions): Promise<ExpertTeamRecord> {
+    const query = buildQueryString([
+      { name: 'locale', value: params?.locale, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<ExpertTeamRecord>(appendQueryString(backendApiPath(`/ai/expert_teams`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
+  }
+
 /** Retrieve one expert team (admin) */
   async retrieve(teamId: string, params?: AiAgentsExpertTeamsRetrieveParams, requestOptions?: ApiRequestOptions): Promise<ExpertTeamRecord> {
     const query = buildQueryString([
       { name: 'locale', value: params?.locale, style: 'form', explode: true, allowReserved: false },
     ]);
     return this.client.request<ExpertTeamRecord>(appendQueryString(backendApiPath(`/ai/expert_teams/${serializePathParameter(teamId, { name: 'teamId', style: 'simple', explode: false })}`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'item' });
+  }
+
+/** Replace one expert team (admin) */
+  async update(teamId: string, body: ExpertTeamUpsertRequest, params?: AiAgentsExpertTeamsUpdateParams, requestOptions?: ApiRequestOptions): Promise<ExpertTeamRecord> {
+    const query = buildQueryString([
+      { name: 'locale', value: params?.locale, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<ExpertTeamRecord>(appendQueryString(backendApiPath(`/ai/expert_teams/${serializePathParameter(teamId, { name: 'teamId', style: 'simple', explode: false })}`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'PUT' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
+  }
+
+/** Delete one expert team (admin) */
+  async delete(teamId: string, requestOptions?: ApiRequestOptions): Promise<void> {
+    return this.client.request<void>(backendApiPath(`/ai/expert_teams/${serializePathParameter(teamId, { name: 'teamId', style: 'simple', explode: false })}`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'DELETE' as any });
   }
 }
 

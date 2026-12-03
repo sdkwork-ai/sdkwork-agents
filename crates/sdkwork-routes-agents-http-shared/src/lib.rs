@@ -120,4 +120,34 @@ mod route_manifest_contracts {
             assert_eq!(matched.operation_id, operation_id);
         }
     }
+
+    #[test]
+    fn backend_route_manifest_carries_the_expert_team_write_surface() {
+        // Teams are maintained from the administration console, so the
+        // generated backend manifest must carry the create/replace/delete
+        // operations next to the catalog reads.
+        let manifest = backend_route_manifest();
+        for (method, path, operation_id) in [
+            (
+                "POST",
+                "/backend/v3/api/ai/expert_teams",
+                "agents.expertTeams.create",
+            ),
+            (
+                "PUT",
+                "/backend/v3/api/ai/expert_teams/{teamId}",
+                "agents.expertTeams.update",
+            ),
+            (
+                "DELETE",
+                "/backend/v3/api/ai/expert_teams/{teamId}",
+                "agents.expertTeams.delete",
+            ),
+        ] {
+            let matched = manifest
+                .match_route(method, path)
+                .unwrap_or_else(|| panic!("backend manifest must carry {method} {path}"));
+            assert_eq!(matched.operation_id, operation_id);
+        }
+    }
 }

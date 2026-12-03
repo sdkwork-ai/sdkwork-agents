@@ -69,6 +69,41 @@ fn backend_expert_catalog_routes_require_agents_read_permission() {
     }
 }
 
+/// The tenant-owned expert team writes are manifest gated by the manage
+/// permission: creating, replacing and deleting all mutate the catalog the app
+/// market serves.
+#[test]
+fn backend_expert_team_writes_require_the_manage_permission() {
+    let manifest = backend_route_manifest();
+    for (method, path, operation_id) in [
+        (
+            "POST",
+            "/backend/v3/api/ai/expert_teams",
+            "agents.expertTeams.create",
+        ),
+        (
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/{teamId}",
+            "agents.expertTeams.update",
+        ),
+        (
+            "DELETE",
+            "/backend/v3/api/ai/expert_teams/{teamId}",
+            "agents.expertTeams.delete",
+        ),
+    ] {
+        let matched = manifest
+            .match_route(method, path)
+            .unwrap_or_else(|| panic!("missing expert team {method} {path} route"));
+        assert_eq!(matched.operation_id, operation_id);
+        assert_eq!(
+            matched.required_permission,
+            Some("ai.agents.manage"),
+            "{method} {path} must require the manage permission"
+        );
+    }
+}
+
 /// The unified expert featured-shelf surface is manifest gated: listing needs
 /// the agent read permission, and the curation writes need manage.
 #[test]

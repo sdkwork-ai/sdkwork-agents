@@ -125,10 +125,10 @@ failing the upgrade with a false `checksum_mismatch`.
 catalog contract asserts:
 
 - 331 expert agents and 331 versions, grouped into 22 expert categories;
-- 5 expert teams with 15 ordered members, each member resolving to a seeded
-  expert;
+- 57 expert teams with 266 ordered members, each member resolving to a seeded
+  expert and covering all 22 divisions;
 - 662 persona rows (331 per locale, `zh-CN` and `en-US`);
-- 331 editorial market profiles, 6 curated collections and 18 collection items,
+- 331 editorial market profiles, 12 curated collections and 36 collection items,
   each item resolving to a seeded expert and its own shelf.
 
 The catalog query plan is reviewed against the seeded size: the expert list

@@ -123,7 +123,13 @@ export function readCatalog(catalogPath = CATALOG_PATH) {
   assert(catalog.schemaVersion === '1.0.0', `unexpected schema ${catalog.schemaVersion}`)
   assert(Array.isArray(catalog.experts) && catalog.experts.length === 331, `expected 331 experts, got ${catalog.experts?.length}`)
   assert(Array.isArray(catalog.taxonomy?.divisions) && catalog.taxonomy.divisions.length === 22, 'expected 22 divisions')
-  assert(Array.isArray(catalog.teams) && catalog.teams.length === 5, `expected 5 teams, got ${catalog.teams?.length}`)
+  // The catalog grows with the product; only a floor is fixed here so adding a
+  // team never requires editing the generator, while an empty or truncated
+  // teams array still fails loudly.
+  assert(
+    Array.isArray(catalog.teams) && catalog.teams.length >= 5,
+    `expected at least 5 teams, got ${catalog.teams?.length}`,
+  )
   const slugs = new Set()
   for (const expert of catalog.experts) {
     assert(/^[a-z0-9][a-z0-9-]{1,127}$/u.test(expert.slug), `bad slug ${expert.slug}`)
@@ -131,9 +137,16 @@ export function readCatalog(catalogPath = CATALOG_PATH) {
     slugs.add(expert.slug)
   }
   for (const team of catalog.teams) {
+    assert(
+      typeof team.id === 'string' && /^team-[a-z][a-z0-9-]{0,63}$/u.test(team.id),
+      `bad team id ${team.id}`,
+    )
     assert(team.members.length >= 2 && team.members.length <= 8, `${team.id} member count`)
+    const memberSlugs = new Set()
     for (const member of team.members) {
       assert(slugs.has(member.expertSlug), `${team.id} unknown expert ${member.expertSlug}`)
+      assert(!memberSlugs.has(member.expertSlug), `${team.id} duplicate member ${member.expertSlug}`)
+      memberSlugs.add(member.expertSlug)
     }
     // Optional role assignment: absent/empty means every role sees the team.
     if (team.allowedRoleCodes !== undefined) {
@@ -141,6 +154,32 @@ export function readCatalog(catalogPath = CATALOG_PATH) {
         Array.isArray(team.allowedRoleCodes)
           && team.allowedRoleCodes.every(code => typeof code === 'string' && code.length > 0 && code.length <= 64),
         `${team.id} allowedRoleCodes must be role codes`,
+      )
+    }
+    // Coordinator contract: a template coordinator names one of the catalog
+    // templates, a custom coordinator carries its own prompt. The template id
+    // stays required in both modes (the storage column is non-null).
+    const coordinator = team.coordinator ?? {}
+    assert(
+      coordinator.mode === 'template' || coordinator.mode === 'custom',
+      `${team.id} coordinator mode must be template or custom`,
+    )
+    if (coordinator.mode === 'custom') {
+      assert(
+        typeof coordinator.prompt === 'string' && coordinator.prompt.trim().length > 0,
+        `${team.id} custom coordinator needs a prompt`,
+      )
+      assert(coordinator.prompt.length <= 12000, `${team.id} coordinator prompt is too long`)
+    } else {
+      assert(
+        ['general', 'product', 'technical', 'content', 'data', 'research'].includes(coordinator.templateId),
+        `${team.id} coordinator templateId is invalid`,
+      )
+    }
+    if (coordinator.templateId !== undefined) {
+      assert(
+        ['general', 'product', 'technical', 'content', 'data', 'research'].includes(coordinator.templateId),
+        `${team.id} coordinator templateId is invalid`,
       )
     }
   }
@@ -301,7 +340,7 @@ export function renderCommonSeed(catalog) {
     lines.push('  description_en, tags_json, tags_en_json, goal, goal_en, constraints_text,')
     lines.push('  delivery_requirements, delivery_requirements_en, examples_json,')
     lines.push('  examples_en_json, coordinator_mode, coordinator_template_id,')
-    lines.push('  coordinator_template_version, allowed_role_codes, status, sort_order, version, created_by,')
+    lines.push('  coordinator_template_version, coordinator_prompt, allowed_role_codes, status, sort_order, version, created_by,')
     lines.push('  updated_by, created_at, updated_at, deleted_at, deleted_by')
     lines.push(') VALUES (')
     lines.push(`  ${EXPERT_TEAM_ID_BASE + BigInt(index)}, ${sqlText(uuidFor(`expert.team.${team.id}`))}, ${TENANT_ID}, ${ORGANIZATION_ID},`)
@@ -311,7 +350,13 @@ export function renderCommonSeed(catalog) {
     lines.push(`  ${sqlText(team.goal)}, ${sqlText(team.goalEn)}, ${sqlText(team.constraints)},`)
     lines.push(`  ${sqlText(team.deliveryRequirements)}, ${sqlText(team.deliveryRequirementsEn)},`)
     lines.push(`  ${sqlJsonArray(team.examples)}, ${sqlJsonArray(team.examplesEn)},`)
-    lines.push(`  'template', ${sqlText(team.coordinator.templateId)}, ${team.coordinator.templateVersion},`)
+    // Template coordinators resolve their prompt from the template id; only a
+    // custom coordinator stores its own prompt text. The template id stays
+    // populated in both modes because the column is non-null and constrained.
+    lines.push(
+      `  ${sqlText(team.coordinator.mode)}, ${sqlText(team.coordinator.templateId ?? 'general')}, `
+      + `${team.coordinator.templateVersion ?? 1}, ${sqlText(team.coordinator.mode === 'custom' ? team.coordinator.prompt ?? '' : '')},`,
+    )
     // An empty list keeps the team visible to every role; a populated list
     // restricts it once the tenant turns its role restriction switch on.
     lines.push(`  ${sqlJsonArray(team.allowedRoleCodes ?? [])},`)
@@ -335,6 +380,7 @@ export function renderCommonSeed(catalog) {
     lines.push('  coordinator_mode = EXCLUDED.coordinator_mode,')
     lines.push('  coordinator_template_id = EXCLUDED.coordinator_template_id,')
     lines.push('  coordinator_template_version = EXCLUDED.coordinator_template_version,')
+    lines.push('  coordinator_prompt = EXCLUDED.coordinator_prompt,')
     lines.push('  allowed_role_codes = EXCLUDED.allowed_role_codes,')
     lines.push('  sort_order = EXCLUDED.sort_order,')
     lines.push('  updated_at = EXCLUDED.updated_at,')

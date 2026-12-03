@@ -23,12 +23,14 @@ use serde::{Deserialize, Serialize};
 use crate::expert_catalog::{
     normalize_catalog_locale, persona_locale_candidates, ExpertCatalogStore, ExpertCollectionRow,
     ExpertDivisionRecord, ExpertFeaturedShelfCommand, ExpertFeaturedShelfRecord,
-    ExpertPersonaRecord, ExpertRecord, ExpertTeamMemberRow, ExpertTeamRow, EXPERT_CATALOG_LOCALES,
+    ExpertPersonaRecord, ExpertRecord, ExpertTeamCommand, ExpertTeamMemberRow, ExpertTeamRow,
+    EXPERT_CATALOG_LOCALES,
 };
+use crate::expert_catalog::{team_row_from_command, validate_expert_team_command};
 use crate::http::AgentHttpState;
 use crate::response::{
-    finish_api_json, finish_api_response, no_content, ApiProblem, ApiResult, PageData, PageInfo,
-    PageMode, ResourceData,
+    finish_api_json, finish_api_response, finish_created_api_json, no_content, ApiProblem,
+    ApiResult, PageData, PageInfo, PageMode, ResourceData,
 };
 
 use super::context::{AgentRequestContext, RequestScope};
@@ -75,7 +77,10 @@ pub(crate) fn backend_routes() -> Router<AgentHttpState> {
         )
         .route("/backend/v3/api/ai/experts", get(list_experts))
         .route("/backend/v3/api/ai/experts/{slug}", get(retrieve_expert))
-        .route("/backend/v3/api/ai/expert_teams", get(list_expert_teams))
+        .route(
+            "/backend/v3/api/ai/expert_teams",
+            get(list_expert_teams).post(create_expert_team),
+        )
         .route(
             "/backend/v3/api/ai/expert_personas",
             get(list_expert_personas),
@@ -86,7 +91,9 @@ pub(crate) fn backend_routes() -> Router<AgentHttpState> {
         )
         .route(
             "/backend/v3/api/ai/expert_teams/{teamId}",
-            get(retrieve_expert_team),
+            get(retrieve_expert_team)
+                .put(update_expert_team)
+                .delete(delete_expert_team),
         )
         .route(
             "/backend/v3/api/ai/expert_teams/{teamId}/roles",
@@ -788,6 +795,173 @@ async fn update_expert_team_roles(
     }
     .await;
     finish_api_json(&web_ctx, result)
+}
+
+/// Normalize one team write body against the route it arrived on.
+///
+/// The role list is normalized first (same alphabet the app-side filter
+/// compares verbatim), then the whole command is validated against the column
+/// bounds of `ai_expert_team`, so an over-long goal or a missing member fails
+/// with a 400 instead of a database error.
+fn normalize_team_command(
+    mut command: ExpertTeamCommand,
+    route_team_id: Option<&str>,
+) -> ApiResult<ExpertTeamCommand> {
+    if let Some(team_id) = route_team_id {
+        let body_team_id = command.team_id.trim();
+        if !body_team_id.is_empty() && body_team_id != team_id {
+            return Err(ApiProblem::invalid_parameter(
+                "teamId in the body must match the route",
+            ));
+        }
+        command.team_id = team_id.to_owned();
+    }
+    command.team_id = command.team_id.trim().to_owned();
+    command.allowed_role_codes = normalize_team_role_codes(&command.allowed_role_codes)?;
+    validate_expert_team_command(&command).map_err(ApiProblem::from_kernel_error)?;
+    Ok(command)
+}
+
+/// Resolve the command's member slugs to managed-agent ids.
+///
+/// The administration client names an expert by its catalog slug only. The id a
+/// team stores (`agent.expert.<slug>`) is read from the tenant's own catalog
+/// here, so a foreign or mistyped member is rejected instead of written into
+/// the membership table.
+fn resolve_team_member_ids(
+    store: &dyn ExpertCatalogStore,
+    tenant_id: u64,
+    organization_id: u64,
+    command: &ExpertTeamCommand,
+) -> ApiResult<Vec<(String, String)>> {
+    let mut resolved = Vec::with_capacity(command.members.len());
+    for member in &command.members {
+        let slug = member.expert_slug.trim();
+        let expert = store
+            .expert(tenant_id, organization_id, slug)
+            .map_err(ApiProblem::from_kernel_error)?
+            .ok_or_else(|| ApiProblem::invalid_parameter(format!("unknown expert slug: {slug}")))?;
+        resolved.push((expert.agent_id, expert.slug));
+    }
+    Ok(resolved)
+}
+
+/// Create one expert team (backend administration).
+async fn create_expert_team(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    query: Result<Query<ExpertDetailQuery>, axum::extract::rejection::QueryRejection>,
+    body: Result<Json<ExpertTeamCommand>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<ExpertTeamResponse>> = async {
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let command = normalize_team_command(body, None)?;
+        if command.team_id.is_empty() {
+            return Err(ApiProblem::invalid_parameter(
+                "teamId is required to create an expert team",
+            ));
+        }
+        let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
+        let (tenant_id, organization_id) = scope_ids(context)?;
+        let members = resolve_team_member_ids(
+            state.expert_catalog_store.as_ref(),
+            tenant_id,
+            organization_id,
+            &command,
+        )?;
+        let locale = normalize_catalog_locale(query.locale.as_deref());
+        let team = team_row_from_command(None, &command, &members, locale);
+        state
+            .expert_catalog_store
+            .insert_team(tenant_id, organization_id, operator_id, &team)
+            .map_err(ApiProblem::from_kernel_error)?;
+        let stored = state
+            .expert_catalog_store
+            .team(tenant_id, organization_id, &team.team_id)
+            .map_err(ApiProblem::from_kernel_error)?
+            .ok_or_else(|| ApiProblem::not_found("expert team not found after create"))?;
+        Ok(ResourceData {
+            item: localized_team(&stored, locale),
+        })
+    }
+    .await;
+    finish_created_api_json(&web_ctx, result)
+}
+
+/// Replace one expert team's definition and member set (backend administration).
+async fn update_expert_team(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    team_id: Result<Path<String>, PathRejection>,
+    query: Result<Query<ExpertDetailQuery>, axum::extract::rejection::QueryRejection>,
+    body: Result<Json<ExpertTeamCommand>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<ExpertTeamResponse>> = async {
+        let Path(team_id) = team_id.map_err(ApiProblem::from_path_rejection)?;
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let team_id = team_id.trim().to_owned();
+        let command = normalize_team_command(body, Some(&team_id))?;
+        let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
+        let (tenant_id, organization_id) = scope_ids(context)?;
+        let existing = state
+            .expert_catalog_store
+            .team(tenant_id, organization_id, &team_id)
+            .map_err(ApiProblem::from_kernel_error)?
+            .ok_or_else(|| ApiProblem::not_found("expert team not found"))?;
+        let members = resolve_team_member_ids(
+            state.expert_catalog_store.as_ref(),
+            tenant_id,
+            organization_id,
+            &command,
+        )?;
+        let locale = normalize_catalog_locale(query.locale.as_deref());
+        let team = team_row_from_command(Some(&existing), &command, &members, locale);
+        let replaced = state
+            .expert_catalog_store
+            .replace_team(tenant_id, organization_id, operator_id, &team)
+            .map_err(ApiProblem::from_kernel_error)?;
+        if !replaced {
+            return Err(ApiProblem::not_found("expert team not found"));
+        }
+        let stored = state
+            .expert_catalog_store
+            .team(tenant_id, organization_id, &team.team_id)
+            .map_err(ApiProblem::from_kernel_error)?
+            .ok_or_else(|| ApiProblem::not_found("expert team not found after update"))?;
+        Ok(ResourceData {
+            item: localized_team(&stored, locale),
+        })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Remove one expert team and its members (backend administration).
+async fn delete_expert_team(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    team_id: Result<Path<String>, PathRejection>,
+) -> Response {
+    let result: ApiResult<Response> = async {
+        let Path(team_id) = team_id.map_err(ApiProblem::from_path_rejection)?;
+        let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
+        let (tenant_id, organization_id) = scope_ids(context)?;
+        let removed = state
+            .expert_catalog_store
+            .delete_team(tenant_id, organization_id, operator_id, team_id.trim())
+            .map_err(ApiProblem::from_kernel_error)?;
+        if !removed {
+            return Err(ApiProblem::not_found("expert team not found"));
+        }
+        no_content(&web_ctx)
+    }
+    .await;
+    finish_api_response(&web_ctx, result)
 }
 
 fn ensure_expert_scope(scope: &str) -> ApiResult<()> {

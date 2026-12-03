@@ -4,7 +4,7 @@
 
 - Version: `6.0.0`
 - Status: active
-- Total operations: 272
+- Total operations: 275
 - Domain model: `AgentWorkspace -> AgentProject -> AgentSession -> AgentTurn -> AgentSessionItem -> AgentInteraction`
 
 ## 1. Authorities
@@ -15,7 +15,7 @@ deterministic inventory and must be regenerated after an authority change.
 | Surface | Prefix | Operations | Authentication | Consumer SDK |
 | --- | --- | ---: | --- | --- |
 | App API | `/app/v3/api` | 134 | `Authorization` and `Access-Token` through the global app session | `@sdkwork/agents-app-sdk` and `sdkwork_agents_app_sdk` |
-| Backend API | `/backend/v3/api` | 82 | `Authorization` and `Access-Token` for operator context | `@sdkwork/agents-backend-sdk` |
+| Backend API | `/backend/v3/api` | 85 | `Authorization` and `Access-Token` for operator context | `@sdkwork/agents-backend-sdk` |
 | Open API | `/agent/v3/api` | 56 | `X-API-Key` | `@sdkwork/agents-sdk` |
 
 ## 2. Common Contract
@@ -267,13 +267,16 @@ Authority: [agents-backend-api.openapi.yaml](../../../crates/sdkwork-intelligenc
 | 73 | GET | `/backend/v3/api/ai/experts` | `agents.experts.list` | List experts (admin) |
 | 74 | GET | `/backend/v3/api/ai/experts/{slug}` | `agents.experts.retrieve` | Retrieve one expert (admin) |
 | 75 | GET | `/backend/v3/api/ai/expert_teams` | `agents.expertTeams.list` | List expert teams (admin) |
-| 76 | GET | `/backend/v3/api/ai/expert_teams/{teamId}` | `agents.expertTeams.retrieve` | Retrieve one expert team (admin) |
-| 77 | PUT | `/backend/v3/api/ai/expert_teams/{teamId}/roles` | `agents.expertTeams.update` | Replace the IAM roles of one expert team (admin) |
-| 78 | GET | `/backend/v3/api/ai/expert_personas` | `agents.expertPersonas.list` | List expert personas for one locale (admin) |
-| 79 | GET | `/backend/v3/api/ai/expert_collections` | `agents.expertCollections.list` | List expert collections (admin) |
-| 80 | GET | `/backend/v3/api/experts/featured_shelves` | `agents.featuredShelves.list` | List curated expert shelves (admin) |
-| 81 | PUT | `/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}` | `agents.featuredShelves.update` | Place or replace one curated expert shelf (admin) |
-| 82 | DELETE | `/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}` | `agents.featuredShelves.delete` | Remove one curated expert shelf (admin) |
+| 76 | POST | `/backend/v3/api/ai/expert_teams` | `agents.expertTeams.create` | Create one expert team (admin) |
+| 77 | GET | `/backend/v3/api/ai/expert_teams/{teamId}` | `agents.expertTeams.retrieve` | Retrieve one expert team (admin) |
+| 78 | PUT | `/backend/v3/api/ai/expert_teams/{teamId}` | `agents.expertTeams.update` | Replace one expert team (admin) |
+| 79 | DELETE | `/backend/v3/api/ai/expert_teams/{teamId}` | `agents.expertTeams.delete` | Delete one expert team (admin) |
+| 80 | PUT | `/backend/v3/api/ai/expert_teams/{teamId}/roles` | `agents.expertTeamRoles.update` | Replace the IAM roles of one expert team (admin) |
+| 81 | GET | `/backend/v3/api/ai/expert_personas` | `agents.expertPersonas.list` | List expert personas for one locale (admin) |
+| 82 | GET | `/backend/v3/api/ai/expert_collections` | `agents.expertCollections.list` | List expert collections (admin) |
+| 83 | GET | `/backend/v3/api/experts/featured_shelves` | `agents.featuredShelves.list` | List curated expert shelves (admin) |
+| 84 | PUT | `/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}` | `agents.featuredShelves.update` | Place or replace one curated expert shelf (admin) |
+| 85 | DELETE | `/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}` | `agents.featuredShelves.delete` | Remove one curated expert shelf (admin) |
 
 ### 4.3 Open API
 

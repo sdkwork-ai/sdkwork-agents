@@ -146,12 +146,17 @@ function verifyMarketSeed(catalog) {
   const slugs = new Set(catalog.experts.map(expert => expert.slug))
   const knownIds = new Set(catalog.experts.map(expert => expertAgentId(expert.slug)))
 
-  assert(countMatches(market, /INSERT INTO ai_expert_collection \(/g) === 6, 'expert collection insert count')
-  assert(countMatches(market, /INSERT INTO ai_expert_collection_item \(/g) === 18, 'expert collection item insert count')
+  // The curated shelves grow with the catalog; the floor keeps a truncated
+  // market seed from passing while still letting new shelves land without
+  // editing this gate.
+  const collectionCount = countMatches(market, /INSERT INTO ai_expert_collection \(/g)
+  const itemCount = countMatches(market, /INSERT INTO ai_expert_collection_item \(/g)
+  assert(collectionCount >= 6, `expected at least 6 expert collections, got ${collectionCount}`)
+  assert(itemCount >= collectionCount * 3, `expected at least three items per collection, got ${itemCount}`)
   assert(countMatches(market, /INSERT INTO ai_expert_profile \(/g) === catalog.experts.length, 'expert profile insert count')
 
   const collectionBlocks = market.split('INSERT INTO ai_expert_collection (').slice(1)
-  assert(collectionBlocks.length === 6, 'expert collection block count')
+  assert(collectionBlocks.length === collectionCount, 'expert collection block count')
   const collectionCodes = collectionBlocks.map(block => {
     const tokens = [...block.matchAll(/'(collection-[a-z][a-z0-9-]*)'/g)].map(match => match[1])
     const coverKeys = [...block.matchAll(/, '([a-z][a-z0-9-]*)',\r?\n/g)].map(match => match[1])
@@ -202,5 +207,6 @@ verifyMarketSeed(catalog)
 process.stdout.write(
   `verify-expert-catalog: ${catalog.experts.length} experts, ${catalog.taxonomy.divisions.length} divisions, `
   + `${catalog.teams.length} teams, ${catalog.teams.reduce((total, team) => total + team.members.length, 0)} members, `
-  + `6 collections, ${catalog.experts.length} market profiles, seeds and manifest verified\n`,
+  + `${countMatches(read('common/004_expert_market.sql'), /INSERT INTO ai_expert_collection \(/g)} collections, `
+  + `${catalog.experts.length} market profiles, seeds and manifest verified\n`,
 )

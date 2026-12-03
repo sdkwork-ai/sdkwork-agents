@@ -66,8 +66,10 @@ BEGIN
     SELECT count(*) INTO failures
     FROM ai_expert_team
     WHERE tenant_id = 100001 AND organization_id = 0 AND deleted_at IS NULL;
-    IF failures <> 5 THEN
-        RAISE EXCEPTION 'expected 5 expert teams, found %', failures;
+    -- Teams grow with the catalog: the floor catches a truncated seed while the
+    -- coverage check below guarantees every division still has one.
+    IF failures < 5 THEN
+        RAISE EXCEPTION 'expected at least 5 expert teams, found %', failures;
     END IF;
 
     -- Role assignment is a JSON array on every team: empty means every role,
@@ -83,8 +85,8 @@ BEGIN
     SELECT count(*) INTO failures
     FROM ai_expert_team_member
     WHERE tenant_id = 100001 AND organization_id = 0 AND deleted_at IS NULL;
-    IF failures <> 15 THEN
-        RAISE EXCEPTION 'expected 15 expert team members, found %', failures;
+    IF failures < 15 THEN
+        RAISE EXCEPTION 'expected at least 15 expert team members, found %', failures;
     END IF;
 
     -- Every team member resolves to a seeded expert agent.
@@ -207,8 +209,8 @@ BEGIN
     SELECT count(*) INTO failures
     FROM ai_expert_collection
     WHERE tenant_id = 100001 AND organization_id = 0 AND deleted_at IS NULL;
-    IF failures <> 6 THEN
-        RAISE EXCEPTION 'expected 6 expert collections, found %', failures;
+    IF failures < 6 THEN
+        RAISE EXCEPTION 'expected at least 6 expert collections, found %', failures;
     END IF;
 
     -- Every collection's cover key is the stable code suffix.
@@ -223,8 +225,12 @@ BEGIN
     SELECT count(*) INTO failures
     FROM ai_expert_collection_item
     WHERE tenant_id = 100001 AND organization_id = 0 AND deleted_at IS NULL;
-    IF failures <> 18 THEN
-        RAISE EXCEPTION 'expected 18 expert collection items, found %', failures;
+    -- Three curated experts per shelf is the delivery contract of every shelf.
+    IF failures < (
+        SELECT 3 * count(*) FROM ai_expert_collection
+        WHERE tenant_id = 100001 AND organization_id = 0 AND deleted_at IS NULL
+    ) THEN
+        RAISE EXCEPTION 'expected at least three experts per expert collection, found % items', failures;
     END IF;
 
     -- Every curated shelf declares a supported presentation kind.

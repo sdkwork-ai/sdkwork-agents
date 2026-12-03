@@ -7078,4 +7078,454 @@ ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
   deleted_at = NULL
 ;
 
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
+  374000000000000007, '2cb46799-05b0-41b2-a997-682f0ff7404d', 100001, 0,
+  'collection-engineering', '工程研发', 'Engineering Delivery',
+  '从架构评审到线上稳定性，覆盖日常研发交付的关键角色。', 'Key roles for day-to-day engineering delivery, from architecture review to production stability.', 'engineering',
+  1, 70, 0, 1, 1,
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000019, '9b89bc01-e627-4240-bd18-2665451ea8a5', 100001, 0,
+  'collection-engineering', 'agent.expert.engineering-software-architect', 0,
+  '架构评审与取舍', 'Architecture & trade-offs',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000020, '5f9f1319-c532-4db4-9b62-d38983f3af70', 100001, 0,
+  'collection-engineering', 'agent.expert.engineering-code-reviewer', 1,
+  '代码质量把关', 'Code quality review',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000021, '7dd364ea-1b0a-4938-9559-a08769b0c1ce', 100001, 0,
+  'collection-engineering', 'agent.expert.engineering-sre', 2,
+  '稳定性与可运维性', 'Reliability & operability',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
+  374000000000000008, '0136ec79-4b0f-4b9c-8eda-6e309d64042f', 100001, 0,
+  'collection-quality', '质量与测试', 'Quality & Testing',
+  '把发布质量说清楚：自动化建设、性能基准与验收把关。', 'Make release quality defensible: automation, performance baselines and acceptance checks.', 'quality',
+  1, 80, 0, 1, 1,
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000022, '347b3cba-af6d-4065-a0b6-203b083adcb2', 100001, 0,
+  'collection-quality', 'agent.expert.testing-test-automation-engineer', 0,
+  '自动化测试建设', 'Test automation',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000023, 'e36c5d0b-b165-4abe-9182-b3f55f29e3d3', 100001, 0,
+  'collection-quality', 'agent.expert.testing-performance-benchmarker', 1,
+  '性能基准与压测', 'Performance benchmarking',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000024, 'edbab9c3-6f9a-4e84-ab87-b048460335bd', 100001, 0,
+  'collection-quality', 'agent.expert.testing-reality-checker', 2,
+  '验收与真实场景核验', 'Acceptance & reality check',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
+  374000000000000009, '4df6fffd-1108-47eb-94d2-540388215ecb', 100001, 0,
+  'collection-ai', 'AI 能力落地', 'AI Capability Rollout',
+  '把一个 AI 能力从方案做到可上线、可评估、可治理。', 'Take an AI capability from proposal to shippable, evaluable and governable.', 'ai',
+  1, 90, 0, 1, 1,
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000025, '457c9fad-86f4-4cd8-a4f4-c74bf41fc76a', 100001, 0,
+  'collection-ai', 'agent.expert.engineering-ai-engineer', 0,
+  'AI 方案实现', 'AI implementation',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000026, '9c2c0b95-7013-4a05-ab72-c0ed01748ba1', 100001, 0,
+  'collection-ai', 'agent.expert.engineering-rag-pipeline-engineer', 1,
+  '检索与知识链路', 'Retrieval & knowledge pipeline',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000027, '630aa1fe-a30d-448e-8a82-0abc542b8f78', 100001, 0,
+  'collection-ai', 'agent.expert.specialized-model-qa', 2,
+  '模型质量评估', 'Model quality evaluation',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
+  374000000000000010, '2c116a5c-755d-49d9-9362-58462bc280fb', 100001, 0,
+  'collection-growth', '增长与投放', 'Growth & Paid Media',
+  '自然增长与付费投放的联合视角，覆盖策略、执行与归因。', 'Organic growth and paid media together: strategy, execution and attribution.', 'growth',
+  1, 100, 0, 1, 1,
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000028, '3a4d7cbe-e0b0-4a34-8fec-26cf9cb574ba', 100001, 0,
+  'collection-growth', 'agent.expert.marketing-growth-hacker', 0,
+  '增长假设与实验', 'Growth experiments',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000029, 'd8863b3a-a035-4c37-a6da-596c3567178f', 100001, 0,
+  'collection-growth', 'agent.expert.paid-media-ppc-strategist', 1,
+  '投放执行与优化', 'Campaign optimisation',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000030, 'ee2d65bd-a625-4ba6-a20a-19c79ede75a7', 100001, 0,
+  'collection-growth', 'agent.expert.paid-media-tracking-specialist', 2,
+  '归因与度量', 'Attribution & measurement',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
+  374000000000000011, '896d55c6-81cd-4403-9281-c63e3a032323', 100001, 0,
+  'collection-people', '组织与人才', 'People & Organisation',
+  '招聘、绩效与组织发展的一体化人选组合。', 'A combined slate for hiring, performance and organisation development.', 'people',
+  1, 110, 0, 1, 1,
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000031, '435cd298-eafd-4e8e-acc8-9868b77fa2f2', 100001, 0,
+  'collection-people', 'agent.expert.hr-recruiter', 0,
+  '招聘全流程', 'Full-cycle hiring',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000032, 'b8bef55a-fef7-4f54-abfb-ce95266b3847', 100001, 0,
+  'collection-people', 'agent.expert.hr-performance-reviewer', 1,
+  '绩效与目标管理', 'Performance management',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000033, 'db99aa71-25d5-4d6d-bd87-f7d7854fff88', 100001, 0,
+  'collection-people', 'agent.expert.organizational-psychologist', 2,
+  '组织诊断与发展', 'Organisation diagnosis',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
+  374000000000000012, 'b45e60cd-33f3-4e9a-9919-b4470a78c3d0', 100001, 0,
+  'collection-supply', '供应链与运营', 'Supply Chain & Operations',
+  '库存、物流与供应商管理的常用专家组合。', 'The usual experts for inventory, logistics and vendor management.', 'supply',
+  1, 120, 0, 1, 1,
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000034, '783e0e12-8c42-4082-9028-90952133eb9e', 100001, 0,
+  'collection-supply', 'agent.expert.supply-chain-inventory-forecaster', 0,
+  '库存预测', 'Inventory forecasting',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000035, '29442559-385e-4dd1-9de0-bbc97c572610', 100001, 0,
+  'collection-supply', 'agent.expert.supply-chain-route-optimizer', 1,
+  '物流线路优化', 'Route optimisation',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000036, 'd5bffa9c-5154-4def-8d57-16f8b6725570', 100001, 0,
+  'collection-supply', 'agent.expert.supply-chain-vendor-evaluator', 2,
+  '供应商评估', 'Vendor evaluation',
+  TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
 COMMIT;

@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "780fc3f9f05dfc138836c7aa6c422fa409689bae68c66645170e429d8bd8242d"
+      "sha256": "665d160132c3d2f3f8abf09a7bb74a3a653ae2135bd686cf4bf7c1b2769fdf95"
     },
     {
       "path": "src/api/base.ts",
@@ -603,12 +603,16 @@
       "sha256": "77649bedcf0a9e4b24ba082aecd1b0781c51ea11198ac6dfadd1f8acbf60cd71"
     },
     {
+      "path": "src/types/expert-team-member-command.ts",
+      "sha256": "7b86c0be5ea7db87e949dd161128e5b964d2997ef9e49b45411342b818a9a6ea"
+    },
+    {
       "path": "src/types/expert-team-member.ts",
       "sha256": "c3e507a2dce5ac8445be5aaa2ccd52234aebce0323757d6ef3b95b763a310e85"
     },
     {
       "path": "src/types/expert-team-record.ts",
-      "sha256": "d89a0429254048b4af0299c549b87f45a3ffe242eed71019ae8d661a616cb8f8"
+      "sha256": "b646ae974147b763bb104bb7638428e546daa40b22c849ab23aa94cd81377f0a"
     },
     {
       "path": "src/types/expert-team-response.ts",
@@ -617,6 +621,10 @@
     {
       "path": "src/types/expert-team-roles-update-request.ts",
       "sha256": "64236216641083ec5c427e14549d8403c888f954aa995197007938b3ad6163ba"
+    },
+    {
+      "path": "src/types/expert-team-upsert-request.ts",
+      "sha256": "ca398e82acc29a36a52661937b5028da2b9a73567785bebe9a13db0ba91161c1"
     },
     {
       "path": "src/types/featured-shelf-item-record.ts",
@@ -632,7 +640,7 @@
     },
     {
       "path": "src/types/index.ts",
-      "sha256": "5fe684382df527a5c22119d524cfdf50febbe1f772fa04f68012b5ec05378882"
+      "sha256": "7c965a418c43f2aec22e022c5389cb948730ec3efef931c242912ad8afe30d47"
     },
     {
       "path": "src/types/int64-string.ts",

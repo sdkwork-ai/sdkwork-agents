@@ -28,10 +28,17 @@ const marketSeed = readFileSync(
 describe('expert catalog seeds', () => {
   const catalog = readCatalog()
 
-  it('reads the 331-expert, 22-division, 5-team catalog', () => {
+  it('reads the 331-expert, 22-division, multi-team catalog', () => {
     assert.equal(catalog.experts.length, 331)
     assert.equal(catalog.taxonomy.divisions.length, 22)
-    assert.equal(catalog.teams.length, 5)
+    // Teams grow with the product; the floor keeps a truncated catalog failing.
+    assert.ok(catalog.teams.length >= 5, `expected at least 5 teams, got ${catalog.teams.length}`)
+    // Every division the taxonomy declares must offer at least one team, so an
+    // operator never lands on an empty expert-team view.
+    const covered = new Set(catalog.teams.map(team => team.divisionCode).filter(Boolean))
+    for (const division of catalog.taxonomy.divisions) {
+      assert.ok(covered.has(division.code), `no team covers ${division.code}`)
+    }
     assert.equal(new Set(catalog.experts.map(expert => expert.slug)).size, 331)
   })
 
@@ -113,7 +120,7 @@ describe('expert catalog seeds', () => {
     )
   })
 
-  it('seeds six curated collections of three real catalog experts', () => {
+  it('seeds the curated collections of three real catalog experts', () => {
     const codes = [
       'collection-ecommerce',
       'collection-content',
@@ -121,13 +128,19 @@ describe('expert catalog seeds', () => {
       'collection-legal',
       'collection-smallbusiness',
       'collection-data',
+      'collection-engineering',
+      'collection-quality',
+      'collection-ai',
+      'collection-growth',
+      'collection-people',
+      'collection-supply',
     ]
     const slugs = new Set(catalog.experts.map(expert => expert.slug))
 
     const collectionBlocks = marketSeed
       .split('INSERT INTO ai_expert_collection (')
       .slice(1)
-    assert.equal(collectionBlocks.length, 6)
+    assert.equal(collectionBlocks.length, codes.length)
     for (const block of collectionBlocks) {
       const collectionCode = block.match(/'(collection-[a-z][a-z0-9-]*)'/u)?.[1]
       const coverKey = block.match(/, '([a-z][a-z0-9-]*)',\r?\n/u)?.[1]
@@ -142,7 +155,7 @@ describe('expert catalog seeds', () => {
     const itemBlocks = marketSeed
       .split('INSERT INTO ai_expert_collection_item (')
       .slice(1)
-    assert.equal(itemBlocks.length, 18)
+    assert.equal(itemBlocks.length, codes.length * 3)
     for (const block of itemBlocks) {
       const collectionCode = block.match(/'(collection-[a-z][a-z0-9-]*)'/u)?.[1]
       const agentId = block.match(/'(agent\.expert\.[a-z0-9.-]+)'/u)?.[1]

@@ -3032,6 +3032,53 @@ paths:
                 $ref: '#/components/schemas/ExpertTeamListResponse'
         default:
           $ref: '#/components/responses/Problem'
+    post:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Create one expert team (admin)
+      description: >-
+        Create a tenant-owned expert team from the enterprise administration
+        console. The body is single-language: the request's `locale` selects
+        which stored locale receives the copy, and the other locale is seeded
+        from the same text until it is edited in its own language. Every member
+        is named by its catalog slug and resolved against this tenant's expert
+        catalog, so a team can only reference experts the tenant owns. Requires
+        `ai.agents.manage` and is tenant scoped.
+      operationId: agents.expertTeams.create
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: expert_teams
+      x-sdkwork-permission: ai.agents.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: locale
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+          default: zh-CN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpertTeamUpsertRequest'
+      responses:
+        '201':
+          description: The created expert team
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertTeamResponse'
+        default:
+          $ref: '#/components/responses/Problem'
   /backend/v3/api/ai/expert_teams/{teamId}:
     get:
       x-sdkwork-owner: sdkwork-agents
@@ -3078,6 +3125,90 @@ paths:
                 $ref: '#/components/schemas/ExpertTeamResponse'
         default:
           $ref: '#/components/responses/Problem'
+    put:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Replace one expert team (admin)
+      description: >-
+        Replace one tenant-owned expert team — copy, goal, shared constraints,
+        delivery requirement, coordinator settings and the whole ordered member
+        roster — from the enterprise administration console. The body is
+        single-language: the request's `locale` selects which stored locale is
+        replaced, and the other locale keeps its current text. A missing team is
+        a problem response, never an implicit create. Requires
+        `ai.agents.manage` and is tenant scoped.
+      operationId: agents.expertTeams.update
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: expert_teams
+      x-sdkwork-permission: ai.agents.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^team-[a-z][a-z0-9-]{0,63}$'
+      - name: locale
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+          default: zh-CN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpertTeamUpsertRequest'
+      responses:
+        '200':
+          description: The replaced expert team
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertTeamResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+    delete:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Delete one expert team (admin)
+      description: >-
+        Remove one expert team and its ordered member roster. The experts the
+        team referenced stay in the catalog: only the team aggregate and its
+        membership rows are removed. Requires `ai.agents.manage` and is tenant
+        scoped.
+      operationId: agents.expertTeams.delete
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: expert_teams
+      x-sdkwork-permission: ai.agents.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: teamId
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^team-[a-z][a-z0-9-]{0,63}$'
+      responses:
+        '204':
+          description: The expert team and its members are removed
+        default:
+          $ref: '#/components/responses/Problem'
   /backend/v3/api/ai/expert_teams/{teamId}/roles:
     put:
       x-sdkwork-owner: sdkwork-agents
@@ -3091,7 +3222,7 @@ paths:
         holding none of the codes while the tenant's role restriction switch is
         on; the administration mirror always lists every team. Requires
         `ai.agents.write` and is tenant scoped.
-      operationId: agents.expertTeams.update
+      operationId: agents.expertTeamRoles.update
       security:
       - AuthToken: []
         AccessToken: []
@@ -8514,6 +8645,7 @@ components:
       - coordinatorMode
       - coordinatorTemplateId
       - coordinatorPrompt
+      - allowedRoleCodes
       - locale
       - members
       properties:
@@ -8557,6 +8689,12 @@ components:
           type: string
           description: A custom coordinator's own prompt; empty for a template
             coordinator, whose text the app resolves from coordinatorTemplateId.
+        allowedRoleCodes:
+          type: array
+          description: IAM role codes allowed to see the team; an empty list means
+            every role.
+          items:
+            type: string
         locale:
           type: string
           enum:
@@ -8566,6 +8704,118 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ExpertTeamMember'
+    ExpertTeamMemberCommand:
+      type: object
+      description: >-
+        One ordered member of a team being created or replaced. The catalog slug
+        selects the expert; the server resolves the managed-agent id from the
+        tenant's own catalog and records the position from the array order.
+      required:
+      - expertSlug
+      - duty
+      - instructions
+      properties:
+        expertSlug:
+          type: string
+          maxLength: 120
+          pattern: '^[a-z0-9][a-z0-9.-]{0,119}$'
+        duty:
+          type: string
+          description: The member's duty inside this team.
+          maxLength: 255
+        instructions:
+          type: string
+          description: What this member must read or do when the team runs.
+          maxLength: 8000
+    ExpertTeamUpsertRequest:
+      type: object
+      description: >-
+        Create or replace one expert team. The content is single-language: the
+        request's `locale` selects which stored locale the text replaces, and the
+        other locale keeps whatever the catalog already held (a Chinese edit
+        never wipes the English copy, and the reverse).
+      required:
+      - name
+      - description
+      - goal
+      - deliveryRequirements
+      - coordinatorMode
+      - members
+      properties:
+        teamId:
+          type: string
+          description: >-
+            The team's business id. Required on create; on update the path
+            carries it and a present body value must match it.
+          pattern: '^team-[a-z][a-z0-9-]{0,63}$'
+        name:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          maxLength: 1000
+        tags:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            maxLength: 64
+        goal:
+          type: string
+          maxLength: 4000
+        constraints:
+          type: string
+          description: The team's shared constraints. Authored once, so every
+            locale serves the same text.
+          maxLength: 2000
+        deliveryRequirements:
+          type: string
+          maxLength: 1000
+        examples:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            maxLength: 500
+        coordinatorMode:
+          type: string
+          enum:
+          - template
+          - custom
+        coordinatorTemplateId:
+          type: string
+          description: Required when `coordinatorMode` is `template`.
+          enum:
+          - general
+          - product
+          - technical
+          - content
+          - data
+          - research
+        coordinatorPrompt:
+          type: string
+          description: Required when `coordinatorMode` is `custom`; empty for a
+            template coordinator.
+          maxLength: 12000
+        sortOrder:
+          type: integer
+          description: Catalog position. Absent keeps the stored position.
+          minimum: 0
+          maximum: 9999
+        allowedRoleCodes:
+          type: array
+          description: IAM role codes allowed to see the team; an empty list means
+            every role.
+          maxItems: 64
+          items:
+            type: string
+            pattern: '^[A-Za-z0-9._:-]{1,64}$'
+        members:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            $ref: '#/components/schemas/ExpertTeamMemberCommand'
     ExpertTeamRolesUpdateRequest:
       type: object
       description: Replace the role codes allowed to see one expert team. An empty

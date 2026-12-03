@@ -86,8 +86,9 @@ catalog seed can write `allowed_role_codes`.
 ## 3. Expert Catalog Initialization In A Deployed Environment
 
 The expert market is seeded from the same module: `003_expert_catalog.sql`
-(331 experts, 22 divisions, 5 teams, 15 members), `004_expert_market.sql`
-(331 display profiles, 6 curated collections, 18 collection members) and the
+(331 experts, 22 divisions, 57 teams, 266 members, every division covered),
+`004_expert_market.sql`
+(331 display profiles, 12 curated collections, 36 collection members) and the
 locale file `002_expert_catalog.sql` (personas and display names). A deployment
 that only migrates its schema serves an **empty** expert market: the market page
 loads, shows no category and no expert, and says the catalog is not initialized.
@@ -115,8 +116,8 @@ psql "$SDKWORK_DATABASE_URL" -v ON_ERROR_STOP=1 `
   -f database/verification/expert_catalog_checks.sql
 ```
 
-Expected on a `zh-CN` deployment: 331 expert agents, 22 divisions, 5 teams,
-15 members, 331 personas, 331 profiles, 6 collections, 18 members, and no
+Expected on a `zh-CN` deployment: 331 expert agents, 22 divisions, 57 teams,
+266 members, 331 personas, 331 profiles, 12 collections, 36 members, and no
 dangling reference. A deployment that seeded a second locale carries
 `331 × locales` personas.
 
