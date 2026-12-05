@@ -25,6 +25,7 @@ members = [
     "crates/sdkwork-agents-tool-image",
     "crates/sdkwork-agents-tool-file",
     "crates/sdkwork-agents-tool-intelligence",
+    "crates/sdkwork-agents-remote-transport",
 ]
 
 [workspace.package]
