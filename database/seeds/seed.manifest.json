@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "sdkwork.database.seed",
-  "i18nVersion": "1.6.0",
+  "i18nVersion": "1.7.0",
   "defaultLocale": "zh-CN",
   "fallbackLocale": "zh-CN",
   "supportedLocales": [
@@ -19,18 +19,18 @@
   ],
   "localeSets": {
     "zh-CN": {
-      "version": "1.6.0",
+      "version": "1.7.0",
       "required": true,
-      "checksum": "sha256:8212d3ede7383b21ae8e56ede975204de6bd62e38f3dc4703699005df1e0d3e6",
+      "checksum": "sha256:ff7312c7fd2b1a88b9e9a7375e6e8cbf858fb641085498d3ff7be9c9b346bbec",
       "files": [
         "locales/zh-CN/001_agent_catalog_display.sql",
         "locales/zh-CN/002_expert_catalog.sql"
       ]
     },
     "en-US": {
-      "version": "1.6.0",
+      "version": "1.7.0",
       "required": true,
-      "checksum": "sha256:1a34ca4e0e823f9aa4588827be5fc94148622509d3d1cdedb58b3d33820fd4c8",
+      "checksum": "sha256:c5c518815190170edea758fb08000bdbeebe110719b7f42dce3cd966cbfe8c2b",
       "files": [
         "locales/en-US/001_agent_catalog_display.sql",
         "locales/en-US/002_expert_catalog.sql"

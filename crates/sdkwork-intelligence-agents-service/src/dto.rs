@@ -490,6 +490,8 @@ pub struct AgentManagementProfileDto {
     pub avatar: Option<String>,
     pub category_id: Option<String>,
     pub color: Option<String>,
+    /// Catalog cover image reference shown in the expert catalog list.
+    pub cover_image: Option<String>,
     pub debug_mode: Option<bool>,
     /// Agent-level default execution target (`in_process` | `cloud` | `host`).
     /// Sits between session affinity and the deployment default in the
@@ -501,6 +503,8 @@ pub struct AgentManagementProfileDto {
     pub memory_enabled: Option<bool>,
     pub model: Option<String>,
     pub skill_ids: Vec<String>,
+    /// Ordered catalog screenshot references (App Store style).
+    pub screenshots: Vec<String>,
     pub suggested_prompts: Vec<String>,
     pub system_prompt: Option<String>,
     pub temperature: Option<f64>,
@@ -600,6 +604,7 @@ impl AgentManagementProfileDto {
             avatar: optional_object_string(object.get("avatar")),
             category_id: optional_object_string(object.get("categoryId")),
             color: optional_object_string(object.get("color")),
+            cover_image: optional_object_string(object.get("coverImage")),
             debug_mode: optional_object_bool(object.get("debugMode")),
             execution_route: optional_object_string(object.get("executionRoute")),
             icon_name: optional_object_string(object.get("iconName")),
@@ -608,6 +613,7 @@ impl AgentManagementProfileDto {
             memory_enabled: optional_object_bool(object.get("memoryEnabled")),
             model: optional_object_string(object.get("model")),
             skill_ids: object_string_array(object.get("skillIds")),
+            screenshots: object_string_array(object.get("screenshots")),
             suggested_prompts: object_string_array(object.get("suggestedPrompts")),
             system_prompt: optional_object_string(object.get("systemPrompt")),
             temperature: optional_object_f64(object.get("temperature")),
@@ -631,6 +637,7 @@ impl AgentManagementProfileDto {
         insert_optional_string(&mut object, "avatar", self.avatar.as_ref());
         insert_optional_string(&mut object, "categoryId", self.category_id.as_ref());
         insert_optional_string(&mut object, "color", self.color.as_ref());
+        insert_optional_string(&mut object, "coverImage", self.cover_image.as_ref());
         insert_optional_bool(&mut object, "debugMode", self.debug_mode);
         insert_optional_string(&mut object, "executionRoute", self.execution_route.as_ref());
         insert_optional_string(&mut object, "iconName", self.icon_name.as_ref());
@@ -639,6 +646,7 @@ impl AgentManagementProfileDto {
         insert_optional_bool(&mut object, "memoryEnabled", self.memory_enabled);
         insert_optional_string(&mut object, "model", self.model.as_ref());
         insert_string_array(&mut object, "skillIds", &self.skill_ids);
+        insert_string_array(&mut object, "screenshots", &self.screenshots);
         insert_string_array(&mut object, "suggestedPrompts", &self.suggested_prompts);
         insert_optional_string(&mut object, "systemPrompt", self.system_prompt.as_ref());
         insert_optional_f64(&mut object, "temperature", self.temperature);
@@ -655,6 +663,7 @@ impl AgentManagementProfileDto {
             && self.avatar.is_none()
             && self.category_id.is_none()
             && self.color.is_none()
+            && self.cover_image.is_none()
             && self.debug_mode.is_none()
             && self.execution_route.is_none()
             && self.icon_name.is_none()
@@ -663,6 +672,7 @@ impl AgentManagementProfileDto {
             && self.memory_enabled.is_none()
             && self.model.is_none()
             && self.skill_ids.is_empty()
+            && self.screenshots.is_empty()
             && self.suggested_prompts.is_empty()
             && self.system_prompt.is_none()
             && self.temperature.is_none()
@@ -4162,6 +4172,7 @@ mod tests {
             avatar: None,
             category_id: None,
             color: None,
+            cover_image: None,
             debug_mode: None,
             execution_route: None,
             icon_name: None,
@@ -4170,6 +4181,7 @@ mod tests {
             memory_enabled: None,
             model: None,
             skill_ids: Vec::new(),
+            screenshots: Vec::new(),
             suggested_prompts: Vec::new(),
             system_prompt: None,
             temperature: None,

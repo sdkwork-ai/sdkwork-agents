@@ -2347,6 +2347,11 @@ components:
           type: string
           minLength: 1
           maxLength: 32
+        coverImage:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Catalog cover image reference resolved through SDKWork media.
         debugMode:
           type: boolean
         executionRoute:
@@ -2385,6 +2390,14 @@ components:
             maxLength: 128
             pattern: ^skill\.[a-z0-9_-]+(\.[a-z0-9_-]+)*$
           maxItems: 128
+        screenshots:
+          type: array
+          description: Ordered catalog screenshot references (App Store style).
+          items:
+            type: string
+            minLength: 1
+            maxLength: 512
+          maxItems: 8
         suggestedPrompts:
           type: array
           items:

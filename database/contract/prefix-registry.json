@@ -19,6 +19,20 @@
       "forbidden_aliases": ["app_", "sys_", "common_", "agents_"],
       "status": "ACTIVE",
       "valid_from": "2024-01-01"
+    },
+    {
+      "prefix": "agent_",
+      "owner": "agents-platform",
+      "domain": "intelligence",
+      "capability": "agents",
+      "sub_namespace": "agent",
+      "description": "Legacy Agents-owned per-tenant policy rows. `agent_visibility_policy` predates the `ai_` prefix consolidation and is kept under its original name so existing installations do not need a live rename; every new table uses `ai_`.",
+      "table_examples": [
+        "agent_visibility_policy"
+      ],
+      "forbidden_aliases": ["agents_", "app_"],
+      "status": "ACTIVE",
+      "valid_from": "2025-12-01"
     }
   ]
 }

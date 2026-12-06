@@ -39,7 +39,7 @@ const TENANT_ID = 100001
 const ORGANIZATION_ID = 0
 const OWNER_USER_ID = 1
 const CATALOG_REVISION = '1.0.0'
-const DISPLAY_REVISION = '1.6.0'
+const DISPLAY_REVISION = '1.7.0'
 
 /** Deterministic numeric id bases; each family owns a distinct range. */
 const EXPERT_CATEGORY_ID_BASE = 541000000000000001n
@@ -48,6 +48,9 @@ const EXPERT_AGENT_VERSION_ID_BASE = 366900000000000001n
 const EXPERT_TEAM_ID_BASE = 370000000000000001n
 const EXPERT_TEAM_MEMBER_ID_BASE = 371000000000000001n
 const EXPERT_PERSONA_ID_BASE = 372000000000000001n
+const EXPERT_NAME_TRANSLATION_ID_BASE = 376000000000000001n
+const EXPERT_DESCRIPTION_TRANSLATION_ID_BASE = 377000000000000001n
+const CATEGORY_TRANSLATION_ID_BASE = 542000000000000001n
 
 /** Catalog locale id to persona directory. */
 const PERSONA_LOCALES = [
@@ -131,9 +134,11 @@ export function readCatalog(catalogPath = CATALOG_PATH) {
     `expected at least 5 teams, got ${catalog.teams?.length}`,
   )
   const slugs = new Set()
+  const divisions = new Set(catalog.taxonomy.divisions.map(division => division.code))
   for (const expert of catalog.experts) {
     assert(/^[a-z0-9][a-z0-9-]{1,127}$/u.test(expert.slug), `bad slug ${expert.slug}`)
     assert(!slugs.has(expert.slug), `duplicate slug ${expert.slug}`)
+    assert(divisions.has(expert.divisionCode), `${expert.slug} names unknown division ${expert.divisionCode}`)
     slugs.add(expert.slug)
   }
   for (const team of catalog.teams) {
@@ -141,6 +146,15 @@ export function readCatalog(catalogPath = CATALOG_PATH) {
       typeof team.id === 'string' && /^team-[a-z][a-z0-9-]{0,63}$/u.test(team.id),
       `bad team id ${team.id}`,
     )
+    // A builtin cross-division team (product, technical, content, data,
+    // research) has no single authored division; a team that names one must
+    // name a real catalog division.
+    if (team.divisionCode !== undefined) {
+      assert(
+        typeof team.divisionCode === 'string' && divisions.has(team.divisionCode),
+        `${team.id} names unknown division ${team.divisionCode}`,
+      )
+    }
     assert(team.members.length >= 2 && team.members.length <= 8, `${team.id} member count`)
     const memberSlugs = new Set()
     for (const member of team.members) {
@@ -211,21 +225,22 @@ function readPersona(expert, locale) {
 }
 
 /**
- * Build the agent manifest for one expert.
+ * Build the default-locale agent manifest for one expert.
+ *
+ * The manifest is the neutral base row; localized display text lives in
+ * `ai_expert_translation`, so a locale seed never rewrites this snapshot.
  * @param expert - catalog expert.
  * @param catalog - the catalog (for its version).
- * @param locale - `zh` or `en` display selection.
  * @returns the manifest object.
  */
-function agentManifest(expert, catalog, locale) {
-  const zh = locale === 'zh'
+function agentManifest(expert, catalog) {
   return {
     schema_version: '1.0.0',
     manifest_type: 'agent',
     agent_id: expertAgentId(expert.slug),
     name: expertCode(expert.slug),
-    display_name: zh ? expert.name : expert.nameEn,
-    description: zh ? expert.description : expert.descriptionEn,
+    display_name: expert.name,
+    description: expert.description,
     version: catalog.catalogVersion,
     domain: 'experts',
     agent_kind: 'conversation',
@@ -254,9 +269,9 @@ export function renderCommonSeed(catalog) {
   const divisions = catalog.taxonomy.divisions
   const experts = catalog.experts
   const lines = []
-  lines.push('-- SDKWork expert catalog: neutral category, agent, version, team and')
-  lines.push('-- member base. Display names, descriptions, prompts and persona bodies')
-  lines.push('-- live in the locale seeds.')
+  lines.push('-- SDKWork expert catalog: default-locale (zh-CN) category, agent,')
+  lines.push('-- version, team and member base. Per-locale translation rows, prompts')
+  lines.push('-- and persona bodies live in the locale seeds.')
   lines.push('')
   lines.push(`-- Catalog revision: ${CATALOG_REVISION}.`)
   lines.push('')
@@ -274,11 +289,13 @@ export function renderCommonSeed(catalog) {
     lines.push('  created_at, updated_at, deleted_at, deleted_by')
     lines.push(') VALUES (')
     lines.push(`  ${id}, ${sqlText(uuidFor(`expert.category.${division.code}`))}, ${TENANT_ID}, ${ORGANIZATION_ID},`)
-    lines.push(`  ${sqlText(categoryCode(division.code))}, ${sqlText(division.nameEn)}, NULL,`)
+    lines.push(`  ${sqlText(categoryCode(division.code))}, ${sqlText(division.name)}, NULL,`)
     lines.push(`  NULL, ${(index + 1) * 10}, 'Users', 1, ${OWNER_USER_ID}, ${OWNER_USER_ID}, 0,`)
     lines.push(`  ${SEED_TIMESTAMP}, ${SEED_TIMESTAMP}, NULL, NULL`)
     lines.push(')')
     lines.push('ON CONFLICT (tenant_id, organization_id, category_code) DO UPDATE SET')
+    lines.push('  name = EXCLUDED.name,')
+    lines.push('  description = EXCLUDED.description,')
     lines.push('  sort_order = EXCLUDED.sort_order,')
     lines.push('  icon_ref = EXCLUDED.icon_ref,')
     lines.push('  status = EXCLUDED.status,')
@@ -289,7 +306,7 @@ export function renderCommonSeed(catalog) {
   }
 
   for (const [index, expert] of experts.entries()) {
-    const manifest = agentManifest(expert, catalog, 'en')
+    const manifest = agentManifest(expert, catalog)
     lines.push('INSERT INTO ai_agent (')
     lines.push('  id, uuid, tenant_id, organization_id, owner_user_id, agent_id, code,')
     lines.push('  display_name, description, manifest_json, manifest_schema_version,')
@@ -299,13 +316,15 @@ export function renderCommonSeed(catalog) {
     lines.push(') VALUES (')
     lines.push(`  ${EXPERT_AGENT_ID_BASE + BigInt(index)}, ${sqlText(uuidFor(`expert.agent.${expert.slug}`))}, ${TENANT_ID}, ${ORGANIZATION_ID}, ${OWNER_USER_ID},`)
     lines.push(`  ${sqlText(expertAgentId(expert.slug))}, ${sqlText(expertCode(expert.slug))},`)
-    lines.push(`  ${sqlText(expert.nameEn)}, ${sqlText(expert.descriptionEn)},`)
+    lines.push(`  ${sqlText(expert.name)}, ${sqlText(expert.description)},`)
     lines.push(`  ${sqlJson(manifest)}, '1.0.0', NULL, NULL,`)
     lines.push(`  NULL, 'sdkwork-native', 1, 3, ${sqlJsonArray(['expert', 'conversation', expert.divisionCode, 'official', 'commercial'])},`)
     lines.push(`  '[]'::jsonb, ${SEED_TIMESTAMP}, ${SEED_TIMESTAMP}, NULL, 0`)
     lines.push(')')
     lines.push('ON CONFLICT (tenant_id, agent_id) DO UPDATE SET')
     lines.push('  code = EXCLUDED.code,')
+    lines.push('  display_name = EXCLUDED.display_name,')
+    lines.push('  description = EXCLUDED.description,')
     lines.push('  manifest_schema_version = EXCLUDED.manifest_schema_version,')
     lines.push('  implementation_kind = EXCLUDED.implementation_kind,')
     lines.push('  implementation_type = EXCLUDED.implementation_type,')
@@ -336,7 +355,7 @@ export function renderCommonSeed(catalog) {
 
   for (const [index, team] of catalog.teams.entries()) {
     lines.push('INSERT INTO ai_expert_team (')
-    lines.push('  id, uuid, tenant_id, organization_id, team_id, name, name_en, description,')
+    lines.push('  id, uuid, tenant_id, organization_id, team_id, category_code, name, name_en, description,')
     lines.push('  description_en, tags_json, tags_en_json, goal, goal_en, constraints_text,')
     lines.push('  delivery_requirements, delivery_requirements_en, examples_json,')
     lines.push('  examples_en_json, coordinator_mode, coordinator_template_id,')
@@ -344,7 +363,10 @@ export function renderCommonSeed(catalog) {
     lines.push('  updated_by, created_at, updated_at, deleted_at, deleted_by')
     lines.push(') VALUES (')
     lines.push(`  ${EXPERT_TEAM_ID_BASE + BigInt(index)}, ${sqlText(uuidFor(`expert.team.${team.id}`))}, ${TENANT_ID}, ${ORGANIZATION_ID},`)
-    lines.push(`  ${sqlText(team.id)}, ${sqlText(team.name)}, ${sqlText(team.nameEn)},`)
+    const teamCategory = team.divisionCode === undefined
+      ? 'NULL'
+      : sqlText(categoryCode(team.divisionCode))
+    lines.push(`  ${sqlText(team.id)}, ${teamCategory}, ${sqlText(team.name)}, ${sqlText(team.nameEn)},`)
     lines.push(`  ${sqlText(team.description)}, ${sqlText(team.descriptionEn)},`)
     lines.push(`  ${sqlJsonArray(team.tags)}, ${sqlJsonArray(team.tagsEn)},`)
     lines.push(`  ${sqlText(team.goal)}, ${sqlText(team.goalEn)}, ${sqlText(team.constraints)},`)
@@ -364,6 +386,7 @@ export function renderCommonSeed(catalog) {
     lines.push(`  ${SEED_TIMESTAMP}, ${SEED_TIMESTAMP}, NULL, NULL`)
     lines.push(')')
     lines.push('ON CONFLICT (tenant_id, organization_id, team_id) DO UPDATE SET')
+    lines.push('  category_code = EXCLUDED.category_code,')
     lines.push('  name = EXCLUDED.name,')
     lines.push('  name_en = EXCLUDED.name_en,')
     lines.push('  description = EXCLUDED.description,')
@@ -440,32 +463,47 @@ export function renderLocaleSeed(catalog, locale) {
   lines.push('BEGIN;')
   lines.push('')
 
-  for (const division of catalog.taxonomy.divisions) {
-    lines.push('UPDATE ai_agent_category SET')
-    lines.push(`  name = ${sqlText(zh ? division.name : division.nameEn)},`)
-    lines.push(`  description = NULL,`)
-    lines.push(`  updated_at = ${SEED_TIMESTAMP}`)
-    lines.push(`WHERE tenant_id = ${TENANT_ID} AND organization_id = ${ORGANIZATION_ID} AND category_code = ${sqlText(categoryCode(division.code))};`)
+  for (const [index, division] of catalog.taxonomy.divisions.entries()) {
+    const rowId = CATEGORY_TRANSLATION_ID_BASE + BigInt(index) * 2n + BigInt(zh ? 0 : 1)
+    lines.push('INSERT INTO ai_agent_category_translation (')
+    lines.push('  id, uuid, tenant_id, organization_id, category_code, locale, field_name,')
+    lines.push('  value, version, created_at, updated_at')
+    lines.push(') VALUES (')
+    lines.push(`  ${rowId}, ${sqlText(uuidFor(`expert.category.${division.code}.translation.${locale}.name`))}, ${TENANT_ID}, ${ORGANIZATION_ID},`)
+    lines.push(`  ${sqlText(categoryCode(division.code))}, ${sqlText(locale)}, 'name',`)
+    lines.push(`  ${sqlText(zh ? division.name : division.nameEn)}, 0,`)
+    lines.push(`  ${SEED_TIMESTAMP}, ${SEED_TIMESTAMP}`)
+    lines.push(')')
+    lines.push('ON CONFLICT (tenant_id, organization_id, category_code, locale, field_name) DO UPDATE SET')
+    lines.push('  value = EXCLUDED.value,')
+    lines.push('  updated_at = EXCLUDED.updated_at')
+    lines.push(';')
     lines.push('')
   }
 
   for (const [index, expert] of catalog.experts.entries()) {
-    const manifest = agentManifest(expert, catalog, zh ? 'zh' : 'en')
     const body = readPersona(expert, locale)
+    for (const [baseId, field, value] of [
+      [EXPERT_NAME_TRANSLATION_ID_BASE, 'name', zh ? expert.name : expert.nameEn],
+      [EXPERT_DESCRIPTION_TRANSLATION_ID_BASE, 'description', zh ? expert.description : expert.descriptionEn],
+    ]) {
+      const rowId = baseId + BigInt(index) * 2n + BigInt(zh ? 0 : 1)
+      lines.push('INSERT INTO ai_expert_translation (')
+      lines.push('  id, uuid, tenant_id, organization_id, expert_agent_id, locale,')
+      lines.push('  field_name, value, version, created_at, updated_at')
+      lines.push(') VALUES (')
+      lines.push(`  ${rowId}, ${sqlText(uuidFor(`expert.translation.${expert.slug}.${locale}.${field}`))}, ${TENANT_ID}, ${ORGANIZATION_ID},`)
+      lines.push(`  ${sqlText(expertAgentId(expert.slug))}, ${sqlText(locale)}, ${sqlText(field)},`)
+      lines.push(`  ${sqlText(value)}, 0,`)
+      lines.push(`  ${SEED_TIMESTAMP}, ${SEED_TIMESTAMP}`)
+      lines.push(')')
+      lines.push('ON CONFLICT (tenant_id, organization_id, expert_agent_id, locale, field_name) DO UPDATE SET')
+      lines.push('  value = EXCLUDED.value,')
+      lines.push('  updated_at = EXCLUDED.updated_at')
+      lines.push(';')
+      lines.push('')
+    }
     const personaRow = EXPERT_PERSONA_ID_BASE + BigInt(index * 2 + (zh ? 0 : 1))
-    lines.push('UPDATE ai_agent SET')
-    lines.push(`  display_name = ${sqlText(zh ? expert.name : expert.nameEn)},`)
-    lines.push(`  description = ${sqlText(zh ? expert.description : expert.descriptionEn)},`)
-    lines.push(`  manifest_json = ${sqlJson(manifest)},`)
-    lines.push(`  updated_at = ${SEED_TIMESTAMP}`)
-    lines.push(`WHERE tenant_id = ${TENANT_ID} AND agent_id = ${sqlText(expertAgentId(expert.slug))};`)
-    lines.push('')
-    lines.push('UPDATE ai_agent_version SET')
-    lines.push(`  manifest_json = ${sqlJson(manifest)},`)
-    lines.push('  description = NULL')
-    lines.push(`WHERE tenant_id = ${TENANT_ID} AND organization_id = ${ORGANIZATION_ID}`)
-    lines.push(`  AND agent_id = ${sqlText(expertAgentId(expert.slug))} AND version_id = ${sqlText(`version.${expertCode(expert.slug)}.1`)};`)
-    lines.push('')
     lines.push('INSERT INTO ai_expert_persona (')
     lines.push('  id, uuid, tenant_id, organization_id, expert_agent_id, locale,')
     lines.push('  persona_text, content_sha256, created_at, updated_at')

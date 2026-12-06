@@ -119,7 +119,7 @@ function runStandardMaterializer(targetRoot) {
       "--owner",
       "agents-platform",
       "--prefixes",
-      "ai_",
+      "ai_,agent_",
       "--engines",
       "postgres",
     ],

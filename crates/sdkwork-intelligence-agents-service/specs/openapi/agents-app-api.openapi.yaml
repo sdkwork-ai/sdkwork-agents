@@ -5105,8 +5105,9 @@ paths:
       tags:
       - ai
       summary: List expert teams
-      description: Expert teams with their ordered members, localized for the
-        requested locale.
+      description: Expert teams with their catalog division and ordered members,
+        localized for the requested locale. Cross-division builtin teams carry
+        no category of their own and are matched through their members.
       operationId: expertTeams.list
       x-sdkwork-pagination-mode: offset
       security:
@@ -5120,6 +5121,14 @@ paths:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/PageSize'
       - $ref: '#/components/parameters/SearchQ'
+      - name: division
+        in: query
+        required: false
+        description: Expert division code (`expert-<division>` or the bare division
+          code).
+        schema:
+          type: string
+          maxLength: 64
       - name: locale
         in: query
         required: false
@@ -5809,6 +5818,11 @@ components:
           type: string
           minLength: 1
           maxLength: 32
+        coverImage:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: Catalog cover image reference resolved through SDKWork media.
         debugMode:
           type: boolean
         executionRoute:
@@ -5849,6 +5863,14 @@ components:
             maxLength: 128
             pattern: ^skill\.[a-z0-9_-]+(\.[a-z0-9_-]+)*$
           maxItems: 128
+        screenshots:
+          type: array
+          description: Ordered catalog screenshot references (App Store style).
+          items:
+            type: string
+            minLength: 1
+            maxLength: 512
+          maxItems: 8
         suggestedPrompts:
           type: array
           items:
@@ -12875,13 +12897,19 @@ components:
       required:
       - code
       - name
+      - nameEn
       - sortOrder
       - expertCount
       properties:
         code:
           type: string
+          description: The bare catalog division code (`academic`), matching an expert record's `divisionCode`.
         name:
           type: string
+          description: Default-locale (Chinese) display name.
+        nameEn:
+          type: string
+          description: English display name.
         sortOrder:
           type: integer
         expertCount:
@@ -12912,7 +12940,9 @@ components:
       - slug
       - agentId
       - name
+      - nameEn
       - description
+      - descriptionEn
       - emoji
       - divisionCode
       - tags
@@ -12927,7 +12957,11 @@ components:
           type: string
         name:
           type: string
+        nameEn:
+          type: string
         description:
+          type: string
+        descriptionEn:
           type: string
         emoji:
           type: string
@@ -13057,6 +13091,10 @@ components:
       properties:
         teamId:
           type: string
+        divisionCode:
+          type: string
+          nullable: true
+          description: The team's catalog division (bare code). Cross-division builtin teams omit it, and a client matches those through their members.
         name:
           type: string
         description:

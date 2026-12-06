@@ -12,7 +12,7 @@
   "generatedFiles": [
     {
       "path": "bin/publish-core.mjs",
-      "sha256": "a47e95119bf3eafcbcb2102f7024c147f967924e4e3f343d1a29effb4b6765df"
+      "sha256": "6c2553df857f332f1a19e552f24b3320632d898eea5bd7a75fa5dc13a84b141b"
     },
     {
       "path": "bin/publish.ps1",
@@ -192,7 +192,7 @@
     },
     {
       "path": "src/types/agent-management-profile.ts",
-      "sha256": "d482dd54babfbfbc400d3d4570d64df6e3fd52fdb782e6a098127642e67300ba"
+      "sha256": "3f72a0654b98d16330976d80c4cb88c07a032cec99824aa4be4304e7a0a36e59"
     },
     {
       "path": "src/types/agent-provider-binding-list-response.ts",

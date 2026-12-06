@@ -193,6 +193,7 @@ export interface AiAgentsExpertTeamsListParams {
   page?: number;
   pageSize?: number;
   q?: string;
+  division?: string;
   locale?: 'zh-CN' | 'en-US';
 }
 
@@ -222,6 +223,7 @@ export class AiAgentsExpertTeamsApi {
       { name: 'page', value: params?.page, style: 'form', explode: true, allowReserved: false },
       { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
       { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
+      { name: 'division', value: params?.division, style: 'form', explode: true, allowReserved: false },
       { name: 'locale', value: params?.locale, style: 'form', explode: true, allowReserved: false },
     ]);
     return this.client.request<SdkWorkPageData & { items: ExpertTeamRecord[]; }>(appendQueryString(backendApiPath(`/ai/expert_teams`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });

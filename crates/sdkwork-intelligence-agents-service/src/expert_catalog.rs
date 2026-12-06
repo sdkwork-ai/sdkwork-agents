@@ -39,8 +39,14 @@ pub const EXPERT_CATALOG_DEFAULT_LOCALE: &str = "zh-CN";
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExpertDivisionRecord {
+    /// The bare catalog division code (`academic`), not the storage category
+    /// code (`expert-academic`). Expert records carry the same value, so a
+    /// consumer's category filter compares one vocabulary.
     pub code: String,
+    /// Default-locale (`zh-CN`) display name.
     pub name: String,
+    /// English display name.
+    pub name_en: String,
     pub sort_order: i32,
     pub expert_count: u64,
 }
@@ -56,8 +62,14 @@ pub struct ExpertDivisionRecord {
 pub struct ExpertRecord {
     pub slug: String,
     pub agent_id: String,
+    /// Default-locale (`zh-CN`) display name.
     pub name: String,
+    /// English display name.
+    pub name_en: String,
+    /// Default-locale (`zh-CN`) description.
     pub description: String,
+    /// English description.
+    pub description_en: String,
     pub emoji: String,
     pub division_code: String,
     pub tags: Vec<String>,
@@ -97,6 +109,9 @@ pub struct ExpertTeamMemberRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExpertTeamRow {
     pub team_id: String,
+    /// The team's catalog division stored as an `ai_agent_category` code
+    /// (`expert-<division>`). Cross-division builtin teams leave it `None`.
+    pub category_code: Option<String>,
     pub name: String,
     pub name_en: String,
     pub description: String,
@@ -274,8 +289,14 @@ pub const EXPERT_TEAM_COORDINATOR_MODES: [&str; 2] = ["template", "custom"];
 
 /// Coordinator templates a `template` coordinator may name. The list mirrors
 /// the `ck_ai_expert_team_coordinator_template` database constraint.
-pub const EXPERT_TEAM_COORDINATOR_TEMPLATES: [&str; 6] =
-    ["general", "product", "technical", "content", "data", "research"];
+pub const EXPERT_TEAM_COORDINATOR_TEMPLATES: [&str; 6] = [
+    "general",
+    "product",
+    "technical",
+    "content",
+    "data",
+    "research",
+];
 
 /// One ordered member of an expert team being created or replaced.
 ///
@@ -302,6 +323,12 @@ pub struct ExpertTeamMemberCommand {
 pub struct ExpertTeamCommand {
     #[serde(default)]
     pub team_id: String,
+    /// The team's catalog division. The wire value is the bare catalog code
+    /// (`academic`); the server persists `expert-<division>`. Absent keeps the
+    /// stored division on update and creates an unclassified team; an empty
+    /// string clears it.
+    #[serde(default)]
+    pub division_code: Option<String>,
     pub name: String,
     pub description: String,
     #[serde(default)]
@@ -356,7 +383,9 @@ fn require_text(field: &str, value: &str, max_chars: usize, allow_empty: bool) -
         )));
     }
     if !allow_empty && value.trim().is_empty() {
-        return Err(KernelError::validation(format!("{field} must not be empty")));
+        return Err(KernelError::validation(format!(
+            "{field} must not be empty"
+        )));
     }
     Ok(())
 }
@@ -373,6 +402,19 @@ pub fn validate_expert_team_command(command: &ExpertTeamCommand) -> KernelResult
         ));
     }
     require_text("name", &command.name, 255, false)?;
+    if let Some(division) = command.division_code.as_deref() {
+        let division = division.trim();
+        if !division.is_empty()
+            && (division.len() > 63
+                || !division.chars().all(|value| {
+                    value.is_ascii_lowercase() || value.is_ascii_digit() || value == '-'
+                }))
+        {
+            return Err(KernelError::validation(
+                "divisionCode must match ^[a-z][a-z0-9-]{0,63}$",
+            ));
+        }
+    }
     require_text("description", &command.description, 1000, false)?;
     require_text("goal", &command.goal, 4000, false)?;
     require_text("constraints", &command.constraints, 2000, true)?;
@@ -382,14 +424,24 @@ pub fn validate_expert_team_command(command: &ExpertTeamCommand) -> KernelResult
         1000,
         false,
     )?;
-    require_text("coordinatorPrompt", &command.coordinator_prompt, 12_000, true)?;
+    require_text(
+        "coordinatorPrompt",
+        &command.coordinator_prompt,
+        12_000,
+        true,
+    )?;
     if !EXPERT_TEAM_COORDINATOR_MODES.contains(&command.coordinator_mode.trim()) {
         return Err(KernelError::validation(
             "coordinatorMode must be template or custom",
         ));
     }
     if command.coordinator_mode.trim() == "custom" {
-        require_text("coordinatorPrompt", &command.coordinator_prompt, 12_000, false)?;
+        require_text(
+            "coordinatorPrompt",
+            &command.coordinator_prompt,
+            12_000,
+            false,
+        )?;
     } else if command.coordinator_template_id.trim().is_empty()
         || !EXPERT_TEAM_COORDINATOR_TEMPLATES.contains(&command.coordinator_template_id.trim())
     {
@@ -408,9 +460,7 @@ pub fn validate_expert_team_command(command: &ExpertTeamCommand) -> KernelResult
         return Err(KernelError::validation("a team needs at least one member"));
     }
     if command.members.len() > 64 {
-        return Err(KernelError::validation(
-            "a team carries at most 64 members",
-        ));
+        return Err(KernelError::validation("a team carries at most 64 members"));
     }
     let mut seen: Vec<&str> = Vec::with_capacity(command.members.len());
     for member in &command.members {
@@ -420,10 +470,9 @@ pub fn validate_expert_team_command(command: &ExpertTeamCommand) -> KernelResult
                 "member expertSlug must be 1..=120 characters",
             ));
         }
-        if !slug
-            .chars()
-            .all(|value| value.is_ascii_lowercase() || value.is_ascii_digit() || matches!(value, '.' | '-'))
-        {
+        if !slug.chars().all(|value| {
+            value.is_ascii_lowercase() || value.is_ascii_digit() || matches!(value, '.' | '-')
+        }) {
             return Err(KernelError::validation(format!(
                 "invalid member expertSlug: {}",
                 member.expert_slug
@@ -468,10 +517,7 @@ pub fn team_row_from_command(
     };
     let pair = |edited: String, stored: Option<&String>| -> (String, String) {
         if english {
-            (
-                stored.cloned().unwrap_or_else(|| edited.clone()),
-                edited,
-            )
+            (stored.cloned().unwrap_or_else(|| edited.clone()), edited)
         } else {
             (edited.clone(), stored.cloned().unwrap_or(edited))
         }
@@ -489,7 +535,9 @@ pub fn team_row_from_command(
     let tags = list(&command.tags);
     let tags_pair = if english {
         (
-            existing.map(|team| team.tags.clone()).unwrap_or_else(|| tags.clone()),
+            existing
+                .map(|team| team.tags.clone())
+                .unwrap_or_else(|| tags.clone()),
             tags,
         )
     } else {
@@ -528,11 +576,16 @@ pub fn team_row_from_command(
             let instructions = command_member
                 .map(|member| text(&member.instructions))
                 .unwrap_or_default();
-            let stored = existing
-                .and_then(|team| team.members.iter().find(|member| member.expert_slug == *slug));
+            let stored = existing.and_then(|team| {
+                team.members
+                    .iter()
+                    .find(|member| member.expert_slug == *slug)
+            });
             let duty_pair = if english {
                 (
-                    stored.map(|member| member.duty.clone()).unwrap_or_else(|| duty.clone()),
+                    stored
+                        .map(|member| member.duty.clone())
+                        .unwrap_or_else(|| duty.clone()),
                     duty,
                 )
             } else {
@@ -570,9 +623,18 @@ pub fn team_row_from_command(
 
     ExpertTeamRow {
         team_id: if command.team_id.trim().is_empty() {
-            existing.map(|team| team.team_id.clone()).unwrap_or_default()
+            existing
+                .map(|team| team.team_id.clone())
+                .unwrap_or_default()
         } else {
             command.team_id.trim().to_owned()
+        },
+        category_code: match command.division_code.as_deref().map(str::trim) {
+            // An explicit empty division clears a classification; an absent
+            // field keeps what the stored team already had.
+            Some("") => None,
+            Some(division) => Some(format!("expert-{division}")),
+            None => existing.and_then(|team| team.category_code.clone()),
         },
         name: name.0,
         name_en: name.1,
@@ -1159,7 +1221,10 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
             .teams
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if teams.iter().any(|existing| existing.team_id == team.team_id) {
+        if teams
+            .iter()
+            .any(|existing| existing.team_id == team.team_id)
+        {
             return Err(KernelError::conflict(format!(
                 "expert team {} already exists",
                 team.team_id
@@ -1406,8 +1471,9 @@ fn featured_shelf_uuid(tenant_id: u64, organization_id: u64, shelf_code: &str) -
 /// stable across environments (the same property the featured shelves use).
 #[cfg(feature = "postgres-sync")]
 fn team_uuid(tenant_id: u64, organization_id: u64, team_id: &str) -> String {
-    let material =
-        format!("sdkwork.agents.storage.v1\nexpert-team\n{tenant_id}\n{organization_id}\n{team_id}");
+    let material = format!(
+        "sdkwork.agents.storage.v1\nexpert-team\n{tenant_id}\n{organization_id}\n{team_id}"
+    );
     format!(
         "team.{}",
         sdkwork_utils_rust::sha256_hash(material.as_bytes())
@@ -1427,8 +1493,22 @@ fn encode_json_list(values: &[String]) -> KernelResult<String> {
 
 #[cfg(feature = "postgres-sync")]
 const EXPERT_SELECT: &str = "a.agent_id, \
-    COALESCE(a.display_name, '') AS display_name, \
-    COALESCE(a.description, '') AS description, \
+    COALESCE((SELECT t.value FROM ai_expert_translation t \
+        WHERE t.tenant_id = a.tenant_id AND t.organization_id = a.organization_id \
+          AND t.expert_agent_id = a.agent_id AND t.locale = 'zh-CN' AND t.field_name = 'name'), \
+        a.display_name, '') AS name_zh, \
+    COALESCE((SELECT t.value FROM ai_expert_translation t \
+        WHERE t.tenant_id = a.tenant_id AND t.organization_id = a.organization_id \
+          AND t.expert_agent_id = a.agent_id AND t.locale = 'en-US' AND t.field_name = 'name'), \
+        a.display_name, '') AS name_en, \
+    COALESCE((SELECT t.value FROM ai_expert_translation t \
+        WHERE t.tenant_id = a.tenant_id AND t.organization_id = a.organization_id \
+          AND t.expert_agent_id = a.agent_id AND t.locale = 'zh-CN' AND t.field_name = 'description'), \
+        a.description, '') AS description_zh, \
+    COALESCE((SELECT t.value FROM ai_expert_translation t \
+        WHERE t.tenant_id = a.tenant_id AND t.organization_id = a.organization_id \
+          AND t.expert_agent_id = a.agent_id AND t.locale = 'en-US' AND t.field_name = 'description'), \
+        a.description, '') AS description_en, \
     COALESCE(a.manifest_json #>> '{expert,slug}', '') AS slug, \
     COALESCE(a.manifest_json #>> '{expert,emoji}', '') AS emoji, \
     COALESCE(a.manifest_json #>> '{expert,division_code}', '') AS division_code, \
@@ -1446,6 +1526,71 @@ const EXPERT_PROFILE_JOIN: &str = "LEFT JOIN ai_expert_profile p \
     ON p.tenant_id = a.tenant_id AND p.organization_id = a.organization_id \
    AND p.expert_agent_id = a.agent_id AND p.deleted_at IS NULL";
 
+/// The ordered catalog read.
+///
+/// The `WHERE` predicates are exactly the predicate of the partial index
+/// `idx_ai_agent_expert_catalog_order` (migration `0017`), so PostgreSQL proves
+/// the implication, scans only the expert rows instead of the tenant's whole
+/// agent population, and already receives them in catalog order. Dropping a
+/// predicate here silently turns every page back into a full agent scan, which
+/// is what `catalog_sql_matches_the_partial_index_predicates` guards.
+#[cfg(feature = "postgres-sync")]
+static EXPERT_LIST_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    format!(
+        "SELECT {EXPERT_SELECT} FROM ai_agent a {EXPERT_PROFILE_JOIN} \
+         WHERE a.tenant_id = $1 AND a.organization_id = $2 \
+           AND a.deleted_at IS NULL AND a.status = 1 \
+           AND a.manifest_json->>'domain' = 'experts' \
+           AND a.manifest_json->>'manifest_type' = 'agent' \
+         ORDER BY a.display_name ASC, a.agent_id ASC"
+    )
+});
+
+/// The detail read by catalog slug. Its lookup predicate is the expression of
+/// `idx_ai_agent_expert_slug` (migration `0017`), so a detail request resolves
+/// one index entry instead of scanning the tenant's agents.
+#[cfg(feature = "postgres-sync")]
+static EXPERT_DETAIL_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    format!(
+        "SELECT {EXPERT_SELECT} FROM ai_agent a {EXPERT_PROFILE_JOIN} \
+         WHERE a.tenant_id = $1 AND a.organization_id = $2 \
+           AND a.deleted_at IS NULL AND a.status = 1 \
+           AND a.manifest_json->>'domain' = 'experts' \
+           AND a.manifest_json #>> '{{expert,slug}}' = $3 \
+         LIMIT 1"
+    )
+});
+
+/// Division taxonomy with its expert counts.
+///
+/// The count is one grouped aggregation over the expert rows (served by
+/// `idx_ai_agent_expert_catalog_order`) instead of a correlated `count(*)` per
+/// division, which used to rescan the tenant's agent population once per row.
+#[cfg(feature = "postgres-sync")]
+const EXPERT_DIVISIONS_SQL: &str = "SELECT c.category_code, \
+        COALESCE((SELECT t.value FROM ai_agent_category_translation t \
+            WHERE t.tenant_id = c.tenant_id AND t.organization_id = c.organization_id \
+              AND t.category_code = c.category_code AND t.locale = 'zh-CN' \
+              AND t.field_name = 'name'), c.name) AS name_zh, \
+        COALESCE((SELECT t.value FROM ai_agent_category_translation t \
+            WHERE t.tenant_id = c.tenant_id AND t.organization_id = c.organization_id \
+              AND t.category_code = c.category_code AND t.locale = 'en-US' \
+              AND t.field_name = 'name'), c.name) AS name_en, \
+        c.sort_order, \
+        COALESCE(counts.expert_count, 0) AS expert_count \
+    FROM ai_agent_category c \
+    LEFT JOIN ( \
+        SELECT a.category_code, count(*) AS expert_count \
+        FROM ai_agent a \
+        WHERE a.tenant_id = $1 AND a.organization_id = $2 \
+          AND a.deleted_at IS NULL AND a.status = 1 \
+          AND a.manifest_json->>'domain' = 'experts' \
+        GROUP BY a.category_code \
+    ) AS counts ON counts.category_code = c.category_code \
+    WHERE c.tenant_id = $1 AND c.organization_id = $2 AND c.deleted_at IS NULL \
+      AND c.status = 1 AND c.category_code LIKE 'expert-%' \
+    ORDER BY c.sort_order ASC, c.category_code ASC";
+
 #[cfg(feature = "postgres-sync")]
 const COLLECTION_SELECT: &str = "id, uuid, tenant_id, organization_id, collection_code, kind, \
     name, name_en, description, description_en, cover_key, artwork_url, visibility, \
@@ -1457,7 +1602,7 @@ const COLLECTION_ITEM_SELECT: &str = "i.collection_code, i.expert_agent_id, i.po
     COALESCE(a.manifest_json #>> '{expert,slug}', '') AS expert_slug";
 
 #[cfg(feature = "postgres-sync")]
-const TEAM_SELECT: &str = "team_id, name, name_en, description, description_en, \
+const TEAM_SELECT: &str = "team_id, category_code, name, name_en, description, description_en, \
     tags_json::text AS tags_json, tags_en_json::text AS tags_en_json, \
     goal, goal_en, constraints_text, delivery_requirements, delivery_requirements_en, \
     examples_json::text AS examples_json, examples_en_json::text AS examples_en_json, \
@@ -1520,6 +1665,7 @@ fn team_from_rows(
     }
     Ok(ExpertTeamRow {
         team_id,
+        category_code: team.try_get("category_code").map_err(row_error)?,
         name: team.try_get("name").map_err(row_error)?,
         name_en: team.try_get("name_en").map_err(row_error)?,
         description: team.try_get("description").map_err(row_error)?,
@@ -1616,7 +1762,9 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             tenant_id as i64,
         )?;
         match rows.first() {
-            Some(row) => Ok(row.try_get::<bool, _>("role_restriction_enabled").map_err(row_error)?),
+            Some(row) => Ok(row
+                .try_get::<bool, _>("role_restriction_enabled")
+                .map_err(row_error)?),
             None => Ok(false),
         }
     }
@@ -1626,26 +1774,22 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         tenant_id: u64,
         organization_id: u64,
     ) -> KernelResult<Vec<ExpertDivisionRecord>> {
-        let query = "SELECT c.category_code, c.name, c.sort_order, \
-            (SELECT count(*) FROM ai_agent a \
-              WHERE a.tenant_id = c.tenant_id AND a.organization_id = c.organization_id \
-                AND a.category_code = c.category_code AND a.deleted_at IS NULL AND a.status = 1 \
-                AND a.manifest_json->>'domain' = 'experts') AS expert_count \
-            FROM ai_agent_category c \
-            WHERE c.tenant_id = $1 AND c.organization_id = $2 AND c.deleted_at IS NULL \
-              AND c.status = 1 AND c.category_code LIKE 'expert-%' \
-            ORDER BY c.sort_order ASC, c.category_code ASC";
         let rows = crate::pg_query!(
             self.pool,
-            sqlx::AssertSqlSafe(query),
+            sqlx::AssertSqlSafe(EXPERT_DIVISIONS_SQL),
             tenant_id as i64,
             organization_id as i64
         )?;
         rows.iter()
             .map(|row| {
+                let category: String = row.try_get("category_code").map_err(row_error)?;
                 Ok(ExpertDivisionRecord {
-                    code: row.try_get("category_code").map_err(row_error)?,
-                    name: row.try_get("name").map_err(row_error)?,
+                    code: category
+                        .strip_prefix("expert-")
+                        .map(str::to_owned)
+                        .unwrap_or(category),
+                    name: row.try_get("name_zh").map_err(row_error)?,
+                    name_en: row.try_get("name_en").map_err(row_error)?,
                     sort_order: row.try_get("sort_order").map_err(row_error)?,
                     expert_count: row.try_get::<i64, _>("expert_count").map_err(row_error)? as u64,
                 })
@@ -1654,17 +1798,9 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
     }
 
     fn experts(&self, tenant_id: u64, organization_id: u64) -> KernelResult<Vec<ExpertRecord>> {
-        let query = format!(
-            "SELECT {EXPERT_SELECT} FROM ai_agent a {EXPERT_PROFILE_JOIN} \
-             WHERE a.tenant_id = $1 AND a.organization_id = $2 \
-               AND a.deleted_at IS NULL AND a.status = 1 \
-               AND a.manifest_json->>'domain' = 'experts' \
-               AND a.manifest_json->>'manifest_type' = 'agent' \
-             ORDER BY a.display_name ASC, a.agent_id ASC"
-        );
         let rows = crate::pg_query!(
             self.pool,
-            sqlx::AssertSqlSafe(query.as_str()),
+            sqlx::AssertSqlSafe(EXPERT_LIST_SQL.as_str()),
             tenant_id as i64,
             organization_id as i64
         )?;
@@ -1677,17 +1813,9 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         organization_id: u64,
         slug: &str,
     ) -> KernelResult<Option<ExpertRecord>> {
-        let query = format!(
-            "SELECT {EXPERT_SELECT} FROM ai_agent a {EXPERT_PROFILE_JOIN} \
-             WHERE a.tenant_id = $1 AND a.organization_id = $2 \
-               AND a.deleted_at IS NULL AND a.status = 1 \
-               AND a.manifest_json->>'domain' = 'experts' \
-               AND a.manifest_json #>> '{{expert,slug}}' = $3 \
-             LIMIT 1"
-        );
         let row = crate::pg_query_optional!(
             self.pool,
-            sqlx::AssertSqlSafe(query.as_str()),
+            sqlx::AssertSqlSafe(EXPERT_DETAIL_SQL.as_str()),
             tenant_id as i64,
             organization_id as i64,
             slug
@@ -1920,11 +2048,11 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
                     delivery_requirements_en, examples_json, examples_en_json, \
                     coordinator_mode, coordinator_template_id, coordinator_template_version, \
                     allowed_role_codes, status, sort_order, version, created_by, updated_by, \
-                    created_at, updated_at\
+                    created_at, updated_at, category_code\
                  ) VALUES (\
                     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13, \
                     $14, $15, $16, $17, $18::jsonb, $19::jsonb, $20, $21, $22, $23::jsonb, \
-                    1, $24, 1, $25, $25, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                    1, $24, 1, $25, $25, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, $26\
                  )",
             )
             .bind(id)
@@ -1952,6 +2080,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             .bind(roles_json.as_str())
             .bind(team.sort_order)
             .bind(operator_id as i64)
+            .bind(team.category_code.as_deref())
             .execute(&mut *transaction)
             .await?;
             write_team_members(
@@ -2009,6 +2138,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
                     examples_en_json = $17::jsonb, coordinator_mode = $18, \
                     coordinator_template_id = $19, allowed_role_codes = $21::jsonb, \
                     sort_order = $22, updated_by = $23, coordinator_template_version = $20, \
+                    category_code = $24, \
                     status = 1, deleted_at = NULL, \
                     updated_at = CURRENT_TIMESTAMP, version = version + 1 \
                  WHERE tenant_id = $1 AND organization_id = $2 AND team_id = $3 \
@@ -2037,6 +2167,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             .bind(roles_json.as_str())
             .bind(team.sort_order)
             .bind(operator_id as i64)
+            .bind(team.category_code.as_deref())
             .execute(&mut *transaction)
             .await?
             .rows_affected();
@@ -2462,8 +2593,10 @@ fn row_to_expert(row: &sqlx::postgres::PgRow) -> KernelResult<ExpertRecord> {
     Ok(ExpertRecord {
         slug: row.try_get("slug").map_err(row_error)?,
         agent_id: row.try_get("agent_id").map_err(row_error)?,
-        name: row.try_get("display_name").map_err(row_error)?,
-        description: row.try_get("description").map_err(row_error)?,
+        name: row.try_get("name_zh").map_err(row_error)?,
+        name_en: row.try_get("name_en").map_err(row_error)?,
+        description: row.try_get("description_zh").map_err(row_error)?,
+        description_en: row.try_get("description_en").map_err(row_error)?,
         emoji: row.try_get("emoji").map_err(row_error)?,
         division_code: {
             let category: String = row.try_get("division_code").map_err(row_error)?;
@@ -2539,7 +2672,9 @@ mod tests {
             slug: slug.to_owned(),
             agent_id: format!("agent.expert.{slug}"),
             name: format!("expert {slug}"),
+            name_en: format!("expert {slug}"),
             description: "desc".to_owned(),
+            description_en: "desc".to_owned(),
             emoji: "🧩".to_owned(),
             division_code: division.to_owned(),
             tags: vec!["expert".to_owned(), division.to_owned()],
@@ -2587,6 +2722,7 @@ mod tests {
     fn team(team_id: &str) -> ExpertTeamRow {
         ExpertTeamRow {
             team_id: team_id.to_owned(),
+            category_code: Some("expert-product".to_owned()),
             name: "团队".to_owned(),
             name_en: "Team".to_owned(),
             description: "描述".to_owned(),
@@ -2919,5 +3055,77 @@ mod tests {
         // A catalog with no descriptive tags serves an empty list rather than
         // the record vocabulary.
         assert!(display_tags(&tags[..5], "expert-marketing").is_empty());
+    }
+
+    /// The catalog reads only stay index-backed while their predicates match the
+    /// partial indexes from migration `0017`. Dropping `deleted_at IS NULL`,
+    /// `status = 1` or the JSONB domain/manifest_type flags silently turns every
+    /// expert page back into a full `ai_agent` scan, so the statements are pinned
+    /// here the same way the page SQL of other catalogs is pinned.
+    #[cfg(feature = "postgres-sync")]
+    #[test]
+    fn catalog_sql_matches_the_partial_index_predicates() {
+        let list_sql = EXPERT_LIST_SQL.as_str();
+        assert!(list_sql.contains("AND a.deleted_at IS NULL AND a.status = 1"));
+        assert!(list_sql.contains("a.manifest_json->>'domain' = 'experts'"));
+        assert!(list_sql.contains("a.manifest_json->>'manifest_type' = 'agent'"));
+        assert!(list_sql.contains("ORDER BY a.display_name ASC, a.agent_id ASC"));
+        assert!(list_sql.contains(EXPERT_PROFILE_JOIN));
+
+        let detail_sql = EXPERT_DETAIL_SQL.as_str();
+        assert!(detail_sql.contains("AND a.deleted_at IS NULL AND a.status = 1"));
+        assert!(detail_sql.contains("a.manifest_json->>'domain' = 'experts'"));
+        assert!(detail_sql.contains("a.manifest_json #>> '{expert,slug}' = $3"));
+        assert!(detail_sql.contains("LIMIT 1"));
+
+        // The division counts aggregate once; a correlated `count(*)` per
+        // division is what made the taxonomy read scale with the agent table.
+        assert!(EXPERT_DIVISIONS_SQL.contains("GROUP BY a.category_code"));
+        assert!(EXPERT_DIVISIONS_SQL.contains("a.manifest_json->>'domain' = 'experts'"));
+        assert!(!EXPERT_DIVISIONS_SQL.contains("(SELECT count(*)"));
+    }
+
+    /// Fresh installs get their schema from the consolidated baseline, not from
+    /// the catch-up migrations, so the catalog indexes must be declared in both
+    /// places. This pins the baseline half: a missing index here means a new
+    /// deployment silently serves the catalog with the full `ai_agent` scan the
+    /// migration was added to remove.
+    #[cfg(feature = "postgres-sync")]
+    #[test]
+    fn baseline_declares_the_expert_catalog_indexes() {
+        const BASELINE: &str =
+            include_str!("../../../database/ddl/baseline/postgres/0001_agents_baseline.sql");
+
+        // List read: ordered partial index over the expert rows.
+        let order_index = BASELINE
+            .find("CREATE INDEX IF NOT EXISTS idx_ai_agent_expert_catalog_order")
+            .expect("baseline declares the expert catalog order index");
+        let order_def = &BASELINE[order_index..(order_index + 420).min(BASELINE.len())];
+        assert!(
+            order_def.contains("ON ai_agent (tenant_id, organization_id, display_name, agent_id)")
+        );
+        assert!(order_def.contains("manifest_json->>'domain' = 'experts'"));
+        assert!(order_def.contains("manifest_json->>'manifest_type' = 'agent'"));
+        assert!(order_def.contains("status = 1"));
+        assert!(order_def.contains("deleted_at IS NULL"));
+
+        // Detail read: slug expression index.
+        let slug_index = BASELINE
+            .find("CREATE INDEX IF NOT EXISTS idx_ai_agent_expert_slug")
+            .expect("baseline declares the expert slug index");
+        let slug_def = &BASELINE[slug_index..(slug_index + 260).min(BASELINE.len())];
+        assert!(slug_def.contains("(manifest_json #>> '{expert,slug}')"));
+        assert!(slug_def.contains("manifest_json->>'domain' = 'experts'"));
+    }
+
+    /// A division with no experts must still be listed with `expertCount: 0`,
+    /// which is why the taxonomy read is a `LEFT JOIN` over one aggregate and
+    /// not an inner join.
+    #[cfg(feature = "postgres-sync")]
+    #[test]
+    fn division_counts_keep_empty_divisions() {
+        assert!(EXPERT_DIVISIONS_SQL.contains("LEFT JOIN ("));
+        assert!(EXPERT_DIVISIONS_SQL.contains("COALESCE(counts.expert_count, 0) AS expert_count"));
+        assert!(EXPERT_DIVISIONS_SQL.contains("GROUP BY a.category_code"));
     }
 }

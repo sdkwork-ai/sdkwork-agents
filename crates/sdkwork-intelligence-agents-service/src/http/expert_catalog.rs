@@ -129,6 +129,9 @@ pub struct ExpertCatalogListQuery {
     pub page: Option<i64>,
     #[serde(default)]
     pub page_size: Option<i64>,
+    /// Optional catalog division filter (`expert-<division>` or the bare code).
+    #[serde(default)]
+    pub division: Option<String>,
     #[serde(default)]
     pub q: Option<String>,
     #[serde(default)]
@@ -157,6 +160,10 @@ struct ExpertTeamMemberResponse {
 #[serde(rename_all = "camelCase")]
 struct ExpertTeamResponse {
     team_id: String,
+    /// The team's catalog division (bare code). Cross-division builtin teams
+    /// leave it absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    division_code: Option<String>,
     name: String,
     description: String,
     tags: Vec<String>,
@@ -252,6 +259,10 @@ fn localized_team(team: &ExpertTeamRow, locale: &str) -> ExpertTeamResponse {
     let (name, description, tags, goal, delivery, examples) = team.localized(locale);
     ExpertTeamResponse {
         team_id: team.team_id.clone(),
+        division_code: team
+            .category_code
+            .as_deref()
+            .map(|code| code.strip_prefix("expert-").unwrap_or(code).to_owned()),
         name: name.to_owned(),
         description: description.to_owned(),
         tags: tags.to_vec(),
@@ -315,7 +326,9 @@ fn expert_matches(expert: &ExpertRecord, division: Option<&str>, keyword: Option
     };
     expert.slug.to_lowercase().contains(keyword)
         || expert.name.to_lowercase().contains(keyword)
+        || expert.name_en.to_lowercase().contains(keyword)
         || expert.description.to_lowercase().contains(keyword)
+        || expert.description_en.to_lowercase().contains(keyword)
         || expert
             .tags
             .iter()
@@ -373,7 +386,10 @@ impl ExpertViewer {
     /// The unrestricted viewer (backend administration, and any surface that
     /// must not hide catalog rows from its operator).
     fn all() -> Self {
-        Self { restricted: false, roles: Vec::new() }
+        Self {
+            restricted: false,
+            roles: Vec::new(),
+        }
     }
 
     /// Whether a viewer may see a row carrying `allowed_role_codes`.
@@ -399,7 +415,10 @@ fn expert_viewer(
     let restricted = store
         .role_restriction_enabled(tenant_id)
         .map_err(ApiProblem::from_kernel_error)?;
-    Ok(ExpertViewer { restricted, roles: role_codes })
+    Ok(ExpertViewer {
+        restricted,
+        roles: role_codes,
+    })
 }
 
 /// Resolve the requested persona locale with the catalog fallback order.
@@ -449,21 +468,17 @@ async fn list_expert_divisions(
             .experts(tenant_id, organization_id)
             .map_err(ApiProblem::from_kernel_error)?;
         let mut counts = std::collections::HashMap::<String, u64>::new();
-        for expert in experts.iter().filter(|expert| viewer.visible(&expert.allowed_role_codes)) {
+        for expert in experts
+            .iter()
+            .filter(|expert| viewer.visible(&expert.allowed_role_codes))
+        {
             *counts.entry(expert.division_code.clone()).or_default() += 1;
         }
         let mut items: Vec<ExpertDivisionRecord> = divisions
             .into_iter()
-            .map(|division| {
-                let key = division
-                    .code
-                    .strip_prefix("expert-")
-                    .unwrap_or(&division.code)
-                    .to_owned();
-                ExpertDivisionRecord {
-                    expert_count: counts.get(&key).copied().unwrap_or(0),
-                    ..division
-                }
+            .map(|division| ExpertDivisionRecord {
+                expert_count: counts.get(&division.code).copied().unwrap_or(0),
+                ..division
             })
             .filter(|division| division.expert_count > 0)
             .collect();
@@ -471,6 +486,7 @@ async fn list_expert_divisions(
             items.retain(|division| {
                 division.code.to_lowercase().contains(&keyword)
                     || division.name.to_lowercase().contains(&keyword)
+                    || division.name_en.to_lowercase().contains(&keyword)
             });
         }
         Ok(paginate(items, query.page, query.page_size))
@@ -589,12 +605,43 @@ async fn list_expert_teams(
         )?;
         let locale = normalize_catalog_locale(query.locale.as_deref());
         let keyword = normalize_keyword(query.q.as_deref());
+        let division = normalize_division_filter(query.division.as_deref());
+        // A cross-division builtin team carries no category of its own; it is
+        // matched through the divisions its members belong to, so a category
+        // filter never hides a team that actually staffs that division.
+        let member_divisions: std::collections::HashMap<String, String> = if division.is_some() {
+            state
+                .expert_catalog_store
+                .experts(tenant_id, organization_id)
+                .map_err(ApiProblem::from_kernel_error)?
+                .into_iter()
+                .filter(|expert| viewer.visible(&expert.allowed_role_codes))
+                .map(|expert| (expert.agent_id, expert.division_code))
+                .collect()
+        } else {
+            std::collections::HashMap::new()
+        };
         let items = state
             .expert_catalog_store
             .teams(tenant_id, organization_id)
             .map_err(ApiProblem::from_kernel_error)?
             .iter()
             .filter(|team| viewer.visible(&team.allowed_role_codes))
+            .filter(|team| {
+                let Some(division) = division.as_deref() else {
+                    return true;
+                };
+                match team.category_code.as_deref() {
+                    Some(category) => {
+                        category.strip_prefix("expert-").unwrap_or(category) == division
+                    }
+                    None => team.members.iter().any(|member| {
+                        member_divisions
+                            .get(&member.expert_agent_id)
+                            .is_some_and(|member_division| member_division == division)
+                    }),
+                }
+            })
             .map(|team| localized_team(team, locale))
             .filter(|team| {
                 keyword.as_deref().is_none_or(|keyword| {
@@ -746,9 +793,9 @@ fn normalize_team_role_codes(codes: &[String]) -> ApiResult<Vec<String>> {
         let trimmed = code.trim();
         if trimmed.is_empty()
             || trimmed.len() > 64
-            || !trimmed
-                .chars()
-                .all(|value| value.is_ascii_alphanumeric() || matches!(value, '.' | '_' | ':' | '-'))
+            || !trimmed.chars().all(|value| {
+                value.is_ascii_alphanumeric() || matches!(value, '.' | '_' | ':' | '-')
+            })
         {
             return Err(ApiProblem::invalid_parameter(format!(
                 "invalid role code: {code}"
@@ -846,6 +893,39 @@ fn resolve_team_member_ids(
     Ok(resolved)
 }
 
+/// Reject a team write that names a division the tenant's catalog does not own.
+///
+/// The empty string clears the classification and an absent field keeps the
+/// stored one, so only a non-empty value is checked. The database enforces the
+/// same relation through a composite foreign key; this check turns it into a
+/// 400 instead of a provider error.
+fn ensure_team_division(
+    store: &dyn ExpertCatalogStore,
+    tenant_id: u64,
+    organization_id: u64,
+    command: &ExpertTeamCommand,
+) -> ApiResult<()> {
+    let Some(raw) = command.division_code.as_deref() else {
+        return Ok(());
+    };
+    let division = raw.trim();
+    if division.is_empty() {
+        return Ok(());
+    }
+    let known = store
+        .divisions(tenant_id, organization_id)
+        .map_err(ApiProblem::from_kernel_error)?
+        .iter()
+        .any(|record| record.code == division);
+    if known {
+        Ok(())
+    } else {
+        Err(ApiProblem::invalid_parameter(format!(
+            "unknown divisionCode: {division}"
+        )))
+    }
+}
+
 /// Create one expert team (backend administration).
 async fn create_expert_team(
     State(state): State<AgentHttpState>,
@@ -865,6 +945,12 @@ async fn create_expert_team(
         }
         let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
         let (tenant_id, organization_id) = scope_ids(context)?;
+        ensure_team_division(
+            state.expert_catalog_store.as_ref(),
+            tenant_id,
+            organization_id,
+            &command,
+        )?;
         let members = resolve_team_member_ids(
             state.expert_catalog_store.as_ref(),
             tenant_id,
@@ -907,6 +993,12 @@ async fn update_expert_team(
         let command = normalize_team_command(body, Some(&team_id))?;
         let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
         let (tenant_id, organization_id) = scope_ids(context)?;
+        ensure_team_division(
+            state.expert_catalog_store.as_ref(),
+            tenant_id,
+            organization_id,
+            &command,
+        )?;
         let existing = state
             .expert_catalog_store
             .team(tenant_id, organization_id, &team_id)
@@ -1061,6 +1153,7 @@ mod tests {
     fn team(_locale: &str) -> ExpertTeamRow {
         ExpertTeamRow {
             team_id: "team-product".to_owned(),
+            category_code: Some("expert-product".to_owned()),
             name: "产品评审团".to_owned(),
             name_en: "Product Review Team".to_owned(),
             description: "中文".to_owned(),
@@ -1121,7 +1214,9 @@ mod tests {
             slug: "product-manager".to_owned(),
             agent_id: "agent.expert.product-manager".to_owned(),
             name: "产品经理".to_owned(),
+            name_en: "Product Manager".to_owned(),
             description: "负责需求与路线图".to_owned(),
+            description_en: "Owns requirements and the roadmap".to_owned(),
             emoji: "🧩".to_owned(),
             division_code: "product".to_owned(),
             tags: vec!["roadmap".to_owned()],
@@ -1132,6 +1227,7 @@ mod tests {
             allowed_role_codes: Vec::new(),
         };
         assert!(expert_matches(&expert, Some("product"), Some("经理")));
+        assert!(expert_matches(&expert, Some("product"), Some("manager")));
         assert!(expert_matches(&expert, None, Some("roadmap")));
         assert!(!expert_matches(&expert, Some("engineering"), None));
         assert!(!expert_matches(&expert, None, Some("missing")));
@@ -1139,8 +1235,8 @@ mod tests {
 
     #[test]
     fn normalizes_the_documented_division_filter_to_the_stored_code() {
-        // The catalog division rows carry `expert-<code>` while expert rows store
-        // the bare `<code>`; both documented spellings must match the same rows.
+        // The API serves the bare division code, while the documented filter
+        // also accepts the storage spelling `expert-<code>`.
         assert_eq!(
             normalize_division_filter(Some("expert-engineering")).as_deref(),
             Some("engineering")

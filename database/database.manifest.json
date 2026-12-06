@@ -10,8 +10,11 @@
     "postgres"
   ],
   "defaultEngine": "postgres",
-  "tablePrefix": "ai_",
-  "contractVersion": "7.9.0",
+  "tablePrefixes": [
+    "ai_",
+    "agent_"
+  ],
+  "contractVersion": "7.10.0",
   "baselineStrategy": "baseline-plus-migrations",
   "baselineAnchorTable": "ai_agent_category",
   "modules": [],

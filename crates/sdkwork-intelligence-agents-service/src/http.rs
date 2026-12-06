@@ -5661,6 +5661,8 @@ struct AgentManagementProfileResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     color: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    cover_image: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     debug_mode: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     execution_route: Option<String>,
@@ -5674,6 +5676,7 @@ struct AgentManagementProfileResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     model: Option<String>,
     skill_ids: Vec<String>,
+    screenshots: Vec<String>,
     suggested_prompts: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     system_prompt: Option<String>,
@@ -5724,6 +5727,7 @@ struct AgentManagementProfileBody {
     avatar: Option<String>,
     category_id: Option<String>,
     color: Option<String>,
+    cover_image: Option<String>,
     debug_mode: Option<bool>,
     #[serde(default)]
     execution_route: Option<String>,
@@ -5733,6 +5737,7 @@ struct AgentManagementProfileBody {
     memory_enabled: Option<bool>,
     model: Option<String>,
     skill_ids: Option<Vec<String>>,
+    screenshots: Option<Vec<String>>,
     suggested_prompts: Option<Vec<String>>,
     system_prompt: Option<String>,
     temperature: Option<f64>,
@@ -6036,6 +6041,7 @@ impl From<AgentManagementProfileBody> for AgentManagementProfileDto {
             avatar: value.avatar,
             category_id: value.category_id,
             color: value.color,
+            cover_image: value.cover_image,
             debug_mode: value.debug_mode,
             execution_route: value.execution_route,
             icon_name: value.icon_name,
@@ -6044,6 +6050,7 @@ impl From<AgentManagementProfileBody> for AgentManagementProfileDto {
             memory_enabled: value.memory_enabled,
             model: value.model,
             skill_ids: value.skill_ids.unwrap_or_default(),
+            screenshots: value.screenshots.unwrap_or_default(),
             suggested_prompts: value.suggested_prompts.unwrap_or_default(),
             system_prompt: value.system_prompt,
             temperature: value.temperature,
@@ -6098,6 +6105,11 @@ fn validate_agent_management_profile_body(
     )?;
     validate_optional_profile_string(profile.color.as_deref(), "managementProfile.color", 32)?;
     validate_optional_profile_string(
+        profile.cover_image.as_deref(),
+        "managementProfile.coverImage",
+        512,
+    )?;
+    validate_optional_profile_string(
         profile.icon_name.as_deref(),
         "managementProfile.iconName",
         64,
@@ -6107,6 +6119,12 @@ fn validate_agent_management_profile_body(
             .map_err(ApiProblem::from_kernel_error)?;
     }
     validate_profile_suggested_prompts(profile.suggested_prompts.as_deref().unwrap_or_default())?;
+    validate_profile_image_ref_array(
+        profile.screenshots.as_deref(),
+        "managementProfile.screenshots",
+        8,
+        512,
+    )?;
     validate_optional_profile_string(
         profile.system_prompt.as_deref(),
         "managementProfile.systemPrompt",
@@ -6235,6 +6253,53 @@ fn validate_profile_suggested_prompts(values: &[String]) -> Result<(), ApiProble
         }
     }
     Ok(())
+}
+
+/// Validates an ordered image-reference list (catalog screenshots).
+///
+/// Each reference is either a canonical `drive://` URI or an absolute
+/// `http(s)`/root-relative URL, so a screenshot list can never carry an opaque
+/// blob or a data URL into the catalog.
+fn validate_profile_image_ref_array(
+    values: Option<&[String]>,
+    field_name: &str,
+    max_items: usize,
+    max_length: usize,
+) -> Result<(), ApiProblem> {
+    let Some(values) = values else {
+        return Ok(());
+    };
+    if values.len() > max_items {
+        return Err(ApiProblem::validation(format!(
+            "{field_name} must contain at most {max_items} items"
+        )));
+    }
+    for value in values {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            return Err(ApiProblem::validation(format!(
+                "{field_name} items is required"
+            )));
+        }
+        if trimmed.chars().count() > max_length {
+            return Err(ApiProblem::validation(format!(
+                "{field_name} items must be at most {max_length} characters"
+            )));
+        }
+        if !is_catalog_image_reference(trimmed) {
+            return Err(ApiProblem::validation(format!(
+                "{field_name} items must be a drive://, http(s) or root-relative image reference"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn is_catalog_image_reference(value: &str) -> bool {
+    value.starts_with("drive://")
+        || value.starts_with("https://")
+        || value.starts_with("http://")
+        || value.starts_with('/')
 }
 
 /// Kernel- and axum-rejection-aware constructors for the canonical
@@ -14792,6 +14857,7 @@ fn map_agent_management_profile(
         avatar: profile.avatar.clone(),
         category_id: profile.category_id.clone(),
         color: profile.color.clone(),
+        cover_image: profile.cover_image.clone(),
         debug_mode: profile.debug_mode,
         execution_route: profile.execution_route.clone(),
         icon_name: profile.icon_name.clone(),
@@ -14800,6 +14866,7 @@ fn map_agent_management_profile(
         memory_enabled: profile.memory_enabled,
         model: profile.model.clone(),
         skill_ids: profile.skill_ids.clone(),
+        screenshots: profile.screenshots.clone(),
         suggested_prompts: profile.suggested_prompts.clone(),
         system_prompt: profile.system_prompt.clone(),
         temperature: profile.temperature,
@@ -19035,14 +19102,16 @@ mod expert_catalog_http_tests {
             }])
             .with_divisions(vec![
                 ExpertDivisionRecord {
-                    code: "expert-design".to_owned(),
+                    code: "design".to_owned(),
                     name: "设计".to_owned(),
+                    name_en: "Design".to_owned(),
                     sort_order: 10,
                     expert_count: 2,
                 },
                 ExpertDivisionRecord {
-                    code: "expert-engineering".to_owned(),
+                    code: "engineering".to_owned(),
                     name: "工程".to_owned(),
+                    name_en: "Engineering".to_owned(),
                     sort_order: 20,
                     expert_count: 1,
                 },
@@ -19052,7 +19121,9 @@ mod expert_catalog_http_tests {
                     slug: "design-ui".to_owned(),
                     agent_id: "agent.expert.design-ui".to_owned(),
                     name: "界面设计师".to_owned(),
+                    name_en: "UI Designer".to_owned(),
                     description: "设计界面与视觉系统".to_owned(),
+                    description_en: "Designs interfaces and visual systems".to_owned(),
                     emoji: "🎨".to_owned(),
                     division_code: "design".to_owned(),
                     tags: vec!["界面".to_owned(), "视觉".to_owned()],
@@ -19066,7 +19137,9 @@ mod expert_catalog_http_tests {
                     slug: "engineering-api".to_owned(),
                     agent_id: "agent.expert.engineering-api".to_owned(),
                     name: "接口工程师".to_owned(),
+                    name_en: "API Engineer".to_owned(),
                     description: "设计并实现接口".to_owned(),
+                    description_en: "Designs and implements APIs".to_owned(),
                     emoji: "🧩".to_owned(),
                     division_code: "engineering".to_owned(),
                     tags: Vec::new(),
@@ -19079,6 +19152,7 @@ mod expert_catalog_http_tests {
             ])
             .with_teams(vec![ExpertTeamRow {
                 team_id: "team-product".to_owned(),
+                category_code: Some("expert-design".to_owned()),
                 name: "产品评审团".to_owned(),
                 name_en: "Product review team".to_owned(),
                 description: "评审产品方案".to_owned(),
@@ -19174,7 +19248,9 @@ mod expert_catalog_http_tests {
                 slug: slug.to_owned(),
                 agent_id: format!("agent.expert.{slug}"),
                 name: slug.to_owned(),
+                name_en: slug.to_owned(),
                 description: String::new(),
+                description_en: String::new(),
                 emoji: "🧩".to_owned(),
                 division_code: division.to_owned(),
                 tags: Vec::new(),
@@ -19188,6 +19264,7 @@ mod expert_catalog_http_tests {
         fn team(team_id: &str, roles: &[&str]) -> ExpertTeamRow {
             ExpertTeamRow {
                 team_id: team_id.to_owned(),
+                category_code: None,
                 name: team_id.to_owned(),
                 name_en: team_id.to_owned(),
                 description: String::new(),
@@ -19213,14 +19290,16 @@ mod expert_catalog_http_tests {
             .with_role_restriction(true)
             .with_divisions(vec![
                 ExpertDivisionRecord {
-                    code: "expert-design".to_owned(),
+                    code: "design".to_owned(),
                     name: "设计".to_owned(),
+                    name_en: "Design".to_owned(),
                     sort_order: 10,
                     expert_count: 1,
                 },
                 ExpertDivisionRecord {
-                    code: "expert-finance".to_owned(),
+                    code: "finance".to_owned(),
                     name: "财务".to_owned(),
+                    name_en: "Finance".to_owned(),
                     sort_order: 20,
                     expert_count: 1,
                 },
@@ -19273,15 +19352,8 @@ mod expert_catalog_http_tests {
             }])
     }
 
-    fn role_router(
-        roles: &[&str],
-        surface: sdkwork_web_core::WebApiSurface,
-    ) -> axum::Router {
-        role_router_with(
-            Arc::new(restricted_store()),
-            roles,
-            surface,
-        )
+    fn role_router(roles: &[&str], surface: sdkwork_web_core::WebApiSurface) -> axum::Router {
+        role_router_with(Arc::new(restricted_store()), roles, surface)
     }
 
     /// A router over a store the caller owns, so a write test can observe the
@@ -19328,7 +19400,10 @@ mod expert_catalog_http_tests {
         )
         .await;
         assert_eq!(status, StatusCode::OK, "{body}");
-        assert_eq!(body["data"]["item"]["allowedRoleCodes"], serde_json::json!(["org_finance"]));
+        assert_eq!(
+            body["data"]["item"]["allowedRoleCodes"],
+            serde_json::json!(["org_finance"])
+        );
 
         // The app surface, whose viewer holds no role, no longer sees it.
         let app = role_router_with(store.clone(), &[], sdkwork_web_core::WebApiSurface::AppApi);
@@ -19378,6 +19453,7 @@ mod expert_catalog_http_tests {
     fn team_create_body(team_id: &str) -> Value {
         serde_json::json!({
             "teamId": team_id,
+            "divisionCode": "design",
             "name": "质量保障团",
             "description": "把关发布质量",
             "tags": ["质量"],
@@ -19410,9 +19486,16 @@ mod expert_catalog_http_tests {
         .await;
         assert_eq!(status, StatusCode::CREATED, "{created}");
         assert_eq!(created["data"]["item"]["teamId"], "team-quality");
+        assert_eq!(created["data"]["item"]["divisionCode"], "design");
         assert_eq!(created["data"]["item"]["name"], "质量保障团");
-        assert_eq!(created["data"]["item"]["coordinatorTemplateId"], "technical");
-        assert_eq!(created["data"]["item"]["allowedRoleCodes"], serde_json::json!(["org_finance"]));
+        assert_eq!(
+            created["data"]["item"]["coordinatorTemplateId"],
+            "technical"
+        );
+        assert_eq!(
+            created["data"]["item"]["allowedRoleCodes"],
+            serde_json::json!(["org_finance"])
+        );
         // The member's managed-agent id comes from the server's catalog, never
         // from the request.
         assert_eq!(
@@ -19422,8 +19505,33 @@ mod expert_catalog_http_tests {
         assert_eq!(created["data"]["item"]["members"][0]["duty"], "体验评审");
 
         // The created team is part of the tenant catalog now.
-        let (_, teams) = get_json(&backend, "/backend/v3/api/ai/expert_teams?page=1&page_size=10").await;
+        let (_, teams) = get_json(
+            &backend,
+            "/backend/v3/api/ai/expert_teams?page=1&page_size=10",
+        )
+        .await;
         assert!(teams["data"]["items"]
+            .as_array()
+            .expect("teams")
+            .iter()
+            .any(|team| team["teamId"] == "team-quality"));
+        // The persisted division is a list filter, still inside the tenant.
+        let (_, design_teams) = get_json(
+            &backend,
+            "/backend/v3/api/ai/expert_teams?page=1&page_size=10&division=design",
+        )
+        .await;
+        assert!(design_teams["data"]["items"]
+            .as_array()
+            .expect("teams")
+            .iter()
+            .any(|team| team["teamId"] == "team-quality"));
+        let (_, finance_teams) = get_json(
+            &backend,
+            "/backend/v3/api/ai/expert_teams?page=1&page_size=10&division=finance",
+        )
+        .await;
+        assert!(!finance_teams["data"]["items"]
             .as_array()
             .expect("teams")
             .iter()
@@ -19456,10 +19564,16 @@ mod expert_catalog_http_tests {
         assert_eq!(status, StatusCode::OK, "{replaced}");
         assert_eq!(replaced["data"]["item"]["name"], "质量保障团（二版）");
         assert_eq!(
-            replaced["data"]["item"]["members"].as_array().expect("members").len(),
+            replaced["data"]["item"]["members"]
+                .as_array()
+                .expect("members")
+                .len(),
             1
         );
-        assert_eq!(replaced["data"]["item"]["members"][0]["expertSlug"], "finance-auditor");
+        assert_eq!(
+            replaced["data"]["item"]["members"][0]["expertSlug"],
+            "finance-auditor"
+        );
 
         // Editing the English copy leaves the stored Chinese copy intact.
         let mut english_body = replaced_body;
@@ -19489,8 +19603,14 @@ mod expert_catalog_http_tests {
             "/backend/v3/api/ai/expert_teams/team-quality?locale=en-US",
         )
         .await;
-        assert_eq!(english_again["data"]["item"]["goal"], "Reach a release verdict");
-        assert_eq!(english_again["data"]["item"]["members"][0]["duty"], "cost review");
+        assert_eq!(
+            english_again["data"]["item"]["goal"],
+            "Reach a release verdict"
+        );
+        assert_eq!(
+            english_again["data"]["item"]["members"][0]["duty"],
+            "cost review"
+        );
 
         // Deleting the team removes it and its roster.
         let (status, _) = send_json(
@@ -19531,6 +19651,18 @@ mod expert_catalog_http_tests {
             "POST",
             "/backend/v3/api/ai/expert_teams",
             Some(unknown_member),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+        // A division the tenant's catalog does not own cannot classify a team.
+        let mut unknown_division = team_create_body("team-quality");
+        unknown_division["divisionCode"] = serde_json::json!("ghost-division");
+        let (status, body) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/expert_teams",
+            Some(unknown_division),
         )
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
@@ -19602,10 +19734,11 @@ mod expert_catalog_http_tests {
         let items = body["data"]["items"].as_array().expect("experts");
         assert_eq!(items.len(), 1);
         assert_eq!(items[0]["slug"], "design-ui");
-        let (_, divisions) = get_json(&app, "/app/v3/api/ai/expert_divisions?page=1&page_size=10").await;
+        let (_, divisions) =
+            get_json(&app, "/app/v3/api/ai/expert_divisions?page=1&page_size=10").await;
         let rows = divisions["data"]["items"].as_array().expect("divisions");
         assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0]["code"], "expert-design");
+        assert_eq!(rows[0]["code"], "design");
         // Teams: the restricted one is absent, and its detail is a 404.
         let (_, teams) = get_json(&app, "/app/v3/api/ai/expert_teams?page=1&page_size=10").await;
         let rows = teams["data"]["items"].as_array().expect("teams");
@@ -19615,9 +19748,14 @@ mod expert_catalog_http_tests {
         assert_eq!(hidden, StatusCode::NOT_FOUND);
         // A shelf keeps only the members this viewer can see, and never renders
         // empty, so it stays with one expert.
-        let (_, collections) =
-            get_json(&app, "/app/v3/api/ai/expert_collections?page=1&page_size=10").await;
-        let rows = collections["data"]["items"].as_array().expect("collections");
+        let (_, collections) = get_json(
+            &app,
+            "/app/v3/api/ai/expert_collections?page=1&page_size=10",
+        )
+        .await;
+        let rows = collections["data"]["items"]
+            .as_array()
+            .expect("collections");
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0]["experts"].as_array().expect("members").len(), 1);
     }
@@ -19629,9 +19767,14 @@ mod expert_catalog_http_tests {
         assert_eq!(body["data"]["items"].as_array().expect("experts").len(), 2);
         let (status, team) = get_json(&app, "/app/v3/api/ai/expert_teams/team-finance").await;
         assert_eq!(status, StatusCode::OK, "{team}");
-        let (_, collections) =
-            get_json(&app, "/app/v3/api/ai/expert_collections?page=1&page_size=10").await;
-        let rows = collections["data"]["items"].as_array().expect("collections");
+        let (_, collections) = get_json(
+            &app,
+            "/app/v3/api/ai/expert_collections?page=1&page_size=10",
+        )
+        .await;
+        let rows = collections["data"]["items"]
+            .as_array()
+            .expect("collections");
         assert_eq!(rows[0]["experts"].as_array().expect("members").len(), 2);
     }
 
@@ -19640,11 +19783,21 @@ mod expert_catalog_http_tests {
         let backend = role_router(&[], sdkwork_web_core::WebApiSurface::BackendApi);
         let (_, body) = get_json(&backend, "/backend/v3/api/ai/experts?page=1&page_size=10").await;
         assert_eq!(body["data"]["items"].as_array().expect("experts").len(), 2);
-        let (status, team) = get_json(&backend, "/backend/v3/api/ai/expert_teams/team-finance").await;
+        let (status, team) =
+            get_json(&backend, "/backend/v3/api/ai/expert_teams/team-finance").await;
         assert_eq!(status, StatusCode::OK, "{team}");
-        let (_, divisions) =
-            get_json(&backend, "/backend/v3/api/ai/expert_divisions?page=1&page_size=10").await;
-        assert_eq!(divisions["data"]["items"].as_array().expect("divisions").len(), 2);
+        let (_, divisions) = get_json(
+            &backend,
+            "/backend/v3/api/ai/expert_divisions?page=1&page_size=10",
+        )
+        .await;
+        assert_eq!(
+            divisions["data"]["items"]
+                .as_array()
+                .expect("divisions")
+                .len(),
+            2
+        );
     }
 
     #[tokio::test]
@@ -19848,6 +20001,12 @@ mod expert_catalog_http_tests {
         assert_eq!(first["slug"], "design-ui");
         assert_eq!(first["agentId"], "agent.expert.design-ui");
         assert_eq!(first["name"], "界面设计师");
+        assert_eq!(first["nameEn"], "UI Designer");
+        assert_eq!(first["description"], "设计界面与视觉系统");
+        assert_eq!(
+            first["descriptionEn"],
+            "Designs interfaces and visual systems"
+        );
         assert_eq!(first["divisionCode"], "design");
         assert_eq!(first["tags"], serde_json::json!(["界面", "视觉"]));
         // The editorial profile the market cards render.
@@ -19872,8 +20031,9 @@ mod expert_catalog_http_tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         let items = body["data"]["items"].as_array().expect("divisions");
         assert_eq!(items.len(), 2);
-        assert_eq!(items[0]["code"], "expert-design");
+        assert_eq!(items[0]["code"], "design");
         assert_eq!(items[0]["name"], "设计");
+        assert_eq!(items[0]["nameEn"], "Design");
         // Counts describe the rows the viewer can see, so they are recomputed
         // from the expert list rather than trusted from the store's fixture.
         assert_eq!(items[0]["expertCount"], 1);
@@ -19906,6 +20066,7 @@ mod expert_catalog_http_tests {
         assert_eq!(status, StatusCode::OK, "{body}");
         let item = &body["data"]["items"][0];
         assert_eq!(item["teamId"], "team-product");
+        assert_eq!(item["divisionCode"], "design");
         assert_eq!(item["name"], "产品评审团");
         assert_eq!(item["coordinatorMode"], "template");
         let members = item["members"].as_array().expect("team members");

@@ -2,7 +2,7 @@
 
 Owner: `agents-platform`
 
-Canonical contract: `database/contract/schema.yaml` (`7.9.0`)
+Canonical contract: `database/contract/schema.yaml` (`7.10.0`)
 
 Physical authority: `database/ddl/baseline/postgres/0001_agents_baseline.sql`
 
@@ -45,10 +45,20 @@ in `sdkwork-specs/specs/expert-catalog` and rendered into the
 hand-maintained `004_expert_market` seed. See
 `sdkwork-specs/EXPERTS_CATALOG_SPEC.md`.
 
+Catalog display text is localized through translation rows, not per-language
+columns: `ai_agent_category_translation` and `ai_expert_translation` hold one
+`(resource, locale, field_name)` row per display field per `DATABASE_SPEC` 6.4.1.
+The base `ai_agent_category.name` and `ai_agent.display_name`/`description`
+columns keep the default-locale (`zh-CN`) display as the fallback, so locale
+seeds can run in any order and still converge on the same bilingual catalog.
+`ai_expert_team.category_code` persists the team's catalog division with a
+composite foreign key to `ai_agent_category`, so a team is classified by its
+authored division rather than by a member intersection.
+
 ## Engine And Lifecycle
 
-PostgreSQL is the only managed-store engine. The `7.9.0` greenfield baseline
-contains the complete 39-table Session execution, Task scheduling,
+PostgreSQL is the only managed-store engine. The `7.10.0` greenfield baseline
+contains the complete 42-table Session execution, Task scheduling,
 execution-placement and expert catalog model. It is the only database state
 supported before the first release. `baseline-plus-migrations` remains the
 lifecycle strategy. New installations use the complete baseline; the
@@ -59,7 +69,9 @@ session execution placement, `0004` agent role assignment, `0005` managed agent
 category catalog, `0006`-`0008` manifest-derived delivery projections and
 invariants, `0009` built-in chat agent tenant visibility, `0010` expert team and
  persona aggregates, `0011` expert market profiles and collections, `0015`
- expert collection kind and the unified featured-shelf presentation columns),
+ expert collection kind and the unified featured-shelf presentation columns,
+ `0016` expert team role assignment, `0017` expert catalog read-path indexes,
+ `0018` expert catalog translation tables and the team category association),
  so shared
 development schemas converge on the baseline without replaying from an empty
 schema.
@@ -125,8 +137,11 @@ failing the upgrade with a false `checksum_mismatch`.
 catalog contract asserts:
 
 - 331 expert agents and 331 versions, grouped into 22 expert categories;
+- 44 category translation rows and 1,324 expert translation rows (`name` and
+  `description` for both catalog locales);
 - 57 expert teams with 266 ordered members, each member resolving to a seeded
-  expert and covering all 22 divisions;
+  expert, every team carrying its authored `category_code`, and all 22 divisions
+  covered by at least one team;
 - 662 persona rows (331 per locale, `zh-CN` and `en-US`);
 - 331 editorial market profiles, 12 curated collections and 36 collection items,
   each item resolving to a seeded expert and its own shelf.

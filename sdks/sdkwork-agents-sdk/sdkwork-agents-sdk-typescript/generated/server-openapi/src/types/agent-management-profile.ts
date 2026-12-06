@@ -3,6 +3,8 @@ export interface AgentManagementProfile {
   avatar?: string;
   categoryId?: string;
   color?: string;
+  /** Catalog cover image reference resolved through SDKWork media. */
+  coverImage?: string;
   debugMode?: boolean;
   /** Agent-level default execution target. */
   executionRoute?: 'in_process' | 'cloud' | 'host';
@@ -12,6 +14,8 @@ export interface AgentManagementProfile {
   memoryEnabled?: boolean;
   model?: string;
   skillIds?: string[];
+  /** Ordered catalog screenshot references (App Store style). */
+  screenshots?: string[];
   suggestedPrompts?: string[];
   systemPrompt?: string;
   temperature?: number;

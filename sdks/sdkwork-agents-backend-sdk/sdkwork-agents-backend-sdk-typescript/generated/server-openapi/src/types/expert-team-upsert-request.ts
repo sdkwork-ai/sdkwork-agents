@@ -4,6 +4,8 @@ import type { ExpertTeamMemberCommand } from './expert-team-member-command';
 export interface ExpertTeamUpsertRequest {
   /** The team's business id. Required on create; on update the path carries it and a present body value must match it. */
   teamId?: string;
+  /** The team's catalog division (bare code). Absent keeps the stored division on update and creates an unclassified team; an empty string clears it, and a value must name an existing expert division. */
+  divisionCode?: string | null;
   name: string;
   description: string;
   tags?: string[];

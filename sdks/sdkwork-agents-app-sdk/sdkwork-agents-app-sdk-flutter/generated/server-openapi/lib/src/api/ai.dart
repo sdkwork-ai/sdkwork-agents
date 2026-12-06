@@ -1390,11 +1390,12 @@ class AiApi {
   }
 
   /// List expert teams
-  Future<ExpertTeamListResponse?> expertTeamsList([int? page, int? pageSize, String? q, String? locale]) async {
+  Future<ExpertTeamListResponse?> expertTeamsList([int? page, int? pageSize, String? q, String? division, String? locale]) async {
     final query = buildQueryString([
       QueryParameterSpec('page', page, 'form', true, false, null),
       QueryParameterSpec('page_size', pageSize, 'form', true, false, null),
       QueryParameterSpec('q', q, 'form', true, false, null),
+      QueryParameterSpec('division', division, 'form', true, false, null),
       QueryParameterSpec('locale', locale, 'form', true, false, null)
     ]);
     final response = await _client.get(ApiPaths.appendQueryString(ApiPaths.appPath('/ai/expert_teams'), query));

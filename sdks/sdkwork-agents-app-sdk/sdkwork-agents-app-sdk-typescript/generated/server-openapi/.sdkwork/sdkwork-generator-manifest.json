@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "5b437a8a9dd81c422289a010a2683872078cac3957250c22740210b130506579"
+      "sha256": "684f08fcd17c72f20e42393ec453213b88bc45df43a365ef3feeb8eaf16d0686"
     },
     {
       "path": "src/api/base.ts",
@@ -264,7 +264,7 @@
     },
     {
       "path": "src/types/agent-management-profile.ts",
-      "sha256": "561aa8411c0164ae31e6fa8a0ddab6dccb9b6d7e8ed2381165da90a4bcbe8c6d"
+      "sha256": "b6249e0253e66a3cb64050298370bdb70e65697093d962b4380a403f4bb9bba0"
     },
     {
       "path": "src/types/agent-model-provider-id.ts",
@@ -812,7 +812,7 @@
     },
     {
       "path": "src/types/expert-detail-record.ts",
-      "sha256": "26336adcb8e7106ea74f9eeccae7f4e48f562c92d91c36e6c2854a7acc3df928"
+      "sha256": "0d20e466d5696df6b94c4594669a70d88358c60da93d029e7be9800a17a3e288"
     },
     {
       "path": "src/types/expert-detail-response.ts",
@@ -824,7 +824,7 @@
     },
     {
       "path": "src/types/expert-division-record.ts",
-      "sha256": "bb00b05ac31cc2af320a6ebe955661c9f0a6eb31cab2256860561b2355a6a856"
+      "sha256": "4fbf22a16a3ec87b69618daeca626fddafe8444b3c8e5c676812b81bcafb52cf"
     },
     {
       "path": "src/types/expert-list-response.ts",
@@ -840,7 +840,7 @@
     },
     {
       "path": "src/types/expert-record.ts",
-      "sha256": "195b0f471f0db28a35a3aedda20d6fb011c2b9b49eb1bdc84cd3016fb51aa62c"
+      "sha256": "a47ade20b20411c361babd8b51c53f3adc3bf66218419858f963816bbc96f2d5"
     },
     {
       "path": "src/types/expert-team-list-response.ts",
@@ -852,7 +852,7 @@
     },
     {
       "path": "src/types/expert-team-record.ts",
-      "sha256": "d89a0429254048b4af0299c549b87f45a3ffe242eed71019ae8d661a616cb8f8"
+      "sha256": "8895bfa588f4060ae02b262f15e03f0cbb368929106a69d5b8e4d09d74aa75f7"
     },
     {
       "path": "src/types/expert-team-response.ts",

@@ -2,7 +2,7 @@
 
 Pre-launch the agents schema is consolidated on the single greenfield baseline:
 `database/ddl/baseline/postgres/0001_agents_baseline.sql`. It contains the
-complete `7.9.0` schema (canonical Agent, Session, Turn, Task Run/Attempt,
+complete `7.10.0` schema (canonical Agent, Session, Turn, Task Run/Attempt,
 Turn input queue, provider Session directory, typed Interaction envelope,
 materialized Session activity keyset (`ai_agent_session.activity_at` with
 trigger-maintained recency), turn streaming-content checkpoint, execution
@@ -55,6 +55,19 @@ them via `IF NOT EXISTS`:
   model: `kind` (`item` with exactly one member, or `collection` with at least
   one), the shelf artwork reference and visibility policy, and the per-member
   copy override plus "install with the collection" flag.
+- `0016` adds `ai_expert_team.allowed_role_codes`, the IAM role-code assignment
+  list for an expert team (`[]` = every role, the default), with a JSON-array
+  check constraint and a GIN index.
+- `0017` covers the expert catalog read path with the two partial expression
+  indexes (`idx_ai_agent_expert_catalog_order`, `idx_ai_agent_expert_slug`) that
+  restrict the catalog scan to the expert rows and provide the catalog order
+  `(display_name, agent_id)`.
+- `0018` moves expert-catalog display text into locale translation rows
+  (`ai_agent_category_translation`, `ai_expert_translation`) keyed by
+  `(resource, locale, field_name)`, and persists the team's catalog division as
+  `ai_expert_team.category_code` with a composite foreign key to
+  `ai_agent_category`. The base display columns keep the default-locale
+  (`zh-CN`) text as the fallback.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

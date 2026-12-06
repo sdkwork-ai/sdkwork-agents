@@ -2,6 +2,8 @@ import type { ExpertTeamMember } from './expert-team-member';
 
 export interface ExpertTeamRecord {
   teamId: string;
+  /** The team's catalog division (bare code). Cross-division builtin teams omit it, and a client matches those through their members. */
+  divisionCode?: string | null;
   name: string;
   description: string;
   tags: string[];

@@ -2,7 +2,7 @@ schema_version: 1
 kind: sdkwork.database.schema
 database_role: authoritative-server
 module_id: agents
-contract_version: 7.9.0
+contract_version: 7.10.0
 owner_team: agents-platform
 compliance_level: L2
 engines:
@@ -209,13 +209,22 @@ tables:
       optional same-tenant parent (at most two levels), an optional icon
       reference, lifecycle status, sort order, and an optimistic-concurrency
       version.
+  - name: ai_agent_category_translation
+    profile: localized_reference_data
+    lifecycle_status: active
+    owner: agents-platform
+    description: Locale-specific expert-category display text. One row per
+      `(category_code, locale, field_name)`; the base category row keeps the
+      default-locale display as the fallback.
   - name: ai_expert_team
     profile: tenant_entity
     lifecycle_status: active
     owner: agents-platform
     description: SDKWork expert-team aggregate. A team is a named, ordered set
       of expert agents plus a coordinator template; both display locales are
-      stored on the row and the team is referenced by the stable `team_id`.
+      stored on the row, the catalog division is persisted as `category_code`
+      (a composite foreign key to `ai_agent_category`), and the team is
+      referenced by the stable `team_id`.
   - name: ai_expert_team_member
     profile: relation_entity
     lifecycle_status: active
@@ -230,6 +239,13 @@ tables:
     description: Localized expert persona body with its content hash, one row per
       expert agent and locale. The persona text is the summon payload; it never
       lives in the agent manifest.
+  - name: ai_expert_translation
+    profile: localized_reference_data
+    lifecycle_status: active
+    owner: agents-platform
+    description: Locale-specific expert display text. One row per
+      `(expert_agent_id, locale, field_name)` for the expert's name and
+      description; the managed-agent row keeps the default-locale display.
   - name: ai_expert_profile
     profile: tenant_entity
     lifecycle_status: active
@@ -256,6 +272,14 @@ tables:
       optional description override and "install with collection" flag the
       shelf shows; holds at most one row per expert and position inside a
       collection.
+  - name: agent_visibility_policy
+    profile: tenant_entity
+    lifecycle_status: active
+    owner: agents-platform
+    description: Per-tenant role-restriction switch for the managed agent and
+      expert catalogs. Off means every viewer sees the same published catalog;
+      on means a row with a non-empty allowed-role list is visible only to a
+      viewer holding one of those roles.
 external_references:
   - module: sdkwork-memory
     columns: [target_ref, target_version_ref]

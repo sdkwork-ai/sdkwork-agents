@@ -46,7 +46,7 @@ describe('expert catalog seeds', () => {
     assert.deepEqual(renderAll(), renderAll())
   })
 
-  it('renders one neutral seed and two locale seeds', () => {
+  it('renders one default-locale seed and two locale seeds', () => {
     const files = renderAll()
     assert.deepEqual(files.map(file => file.relative), [
       'common/003_expert_catalog.sql',
@@ -56,6 +56,36 @@ describe('expert catalog seeds', () => {
     for (const file of files) {
       assert.ok(file.content.startsWith('-- SDKWork expert catalog'))
       assert.ok(file.content.includes('COMMIT;'))
+    }
+  })
+
+  it('seeds the default-locale base and the per-locale translation rows', () => {
+    const files = renderAll()
+    const common = files.find(file => file.relative === 'common/003_expert_catalog.sql').content
+    const zh = files.find(file => file.relative === LOCALE_SEEDS['zh-CN']).content
+    const en = files.find(file => file.relative === LOCALE_SEEDS['en-US']).content
+
+    // The base row carries the default-locale display, never the last locale.
+    for (const division of catalog.taxonomy.divisions) {
+      assert.ok(common.includes(`'expert-${division.code}', '${division.name}'`), `${division.code} base name`)
+    }
+    for (const expert of catalog.experts) {
+      assert.ok(common.includes(`'${expert.name}'`), `${expert.slug} default name`)
+    }
+    assert.ok(common.includes('team_id, category_code, name, name_en, description'))
+
+    const count = (text, pattern) => (text.match(pattern) ?? []).length
+    for (const [locale, sql] of [['zh-CN', zh], ['en-US', en]]) {
+      assert.equal(count(sql, /INSERT INTO ai_agent_category_translation \(/gu), catalog.taxonomy.divisions.length)
+      assert.equal(count(sql, /INSERT INTO ai_expert_translation \(/gu), catalog.experts.length * 2)
+      assert.equal(count(sql, /UPDATE ai_agent SET/gu), 0, `${locale} must not overwrite the base display`)
+      assert.equal(count(sql, /UPDATE ai_agent_category SET/gu), 0, `${locale} must not overwrite the category base`)
+    }
+    // A team's authored division is persisted; the cross-division builtin teams
+    // stay nullable instead of being assigned an invented division.
+    for (const team of catalog.teams) {
+      const expected = team.divisionCode === undefined ? 'NULL' : `'expert-${team.divisionCode}'`
+      assert.ok(common.includes(`'${team.id}', ${expected}, '${team.name}'`), `${team.id} category`)
     }
   })
 
@@ -79,7 +109,7 @@ describe('expert catalog seeds', () => {
     const twice = renderSeedManifest(once, files, () => '')
     assert.equal(once, twice)
     const manifest = JSON.parse(once)
-    assert.equal(manifest.i18nVersion, '1.6.0')
+    assert.equal(manifest.i18nVersion, '1.7.0')
     assert.ok(manifest.profiles.standard.common.includes('003_expert_catalog.sql'))
     for (const locale of Object.keys(LOCALE_SEEDS)) {
       assert.ok(manifest.profiles.standard.locales[locale].includes('002_expert_catalog.sql'))

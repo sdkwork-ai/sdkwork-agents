@@ -7140,7 +7140,7 @@ INSERT INTO ai_expert_collection_item (
   id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
   position, label, label_en, created_at, updated_at, deleted_at
 ) VALUES (
-  375000000000000021, '7dd364ea-1b0a-4938-9559-a08769b0c1ce', 100001, 0,
+  375000000000000061, '7dd364ea-1b0a-4938-9559-a08769b0c1ce', 100001, 0,
   'collection-engineering', 'agent.expert.engineering-sre', 2,
   '稳定性与可运维性', 'Reliability & operability',
   TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
@@ -7181,7 +7181,7 @@ INSERT INTO ai_expert_collection_item (
   id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
   position, label, label_en, created_at, updated_at, deleted_at
 ) VALUES (
-  375000000000000022, '347b3cba-af6d-4065-a0b6-203b083adcb2', 100001, 0,
+  375000000000000062, '347b3cba-af6d-4065-a0b6-203b083adcb2', 100001, 0,
   'collection-quality', 'agent.expert.testing-test-automation-engineer', 0,
   '自动化测试建设', 'Test automation',
   TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
@@ -7198,7 +7198,7 @@ INSERT INTO ai_expert_collection_item (
   id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
   position, label, label_en, created_at, updated_at, deleted_at
 ) VALUES (
-  375000000000000023, 'e36c5d0b-b165-4abe-9182-b3f55f29e3d3', 100001, 0,
+  375000000000000063, 'e36c5d0b-b165-4abe-9182-b3f55f29e3d3', 100001, 0,
   'collection-quality', 'agent.expert.testing-performance-benchmarker', 1,
   '性能基准与压测', 'Performance benchmarking',
   TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
@@ -7406,7 +7406,7 @@ INSERT INTO ai_expert_collection_item (
   id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
   position, label, label_en, created_at, updated_at, deleted_at
 ) VALUES (
-  375000000000000031, '435cd298-eafd-4e8e-acc8-9868b77fa2f2', 100001, 0,
+  375000000000000064, '435cd298-eafd-4e8e-acc8-9868b77fa2f2', 100001, 0,
   'collection-people', 'agent.expert.hr-recruiter', 0,
   '招聘全流程', 'Full-cycle hiring',
   TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
@@ -7423,7 +7423,7 @@ INSERT INTO ai_expert_collection_item (
   id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
   position, label, label_en, created_at, updated_at, deleted_at
 ) VALUES (
-  375000000000000032, 'b8bef55a-fef7-4f54-abfb-ce95266b3847', 100001, 0,
+  375000000000000065, 'b8bef55a-fef7-4f54-abfb-ce95266b3847', 100001, 0,
   'collection-people', 'agent.expert.hr-performance-reviewer', 1,
   '绩效与目标管理', 'Performance management',
   TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL
@@ -7440,7 +7440,7 @@ INSERT INTO ai_expert_collection_item (
   id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
   position, label, label_en, created_at, updated_at, deleted_at
 ) VALUES (
-  375000000000000033, 'db99aa71-25d5-4d6d-bd87-f7d7854fff88', 100001, 0,
+  375000000000000066, 'db99aa71-25d5-4d6d-bd87-f7d7854fff88', 100001, 0,
   'collection-people', 'agent.expert.organizational-psychologist', 2,
   '组织诊断与发展', 'Organisation diagnosis',
   TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL

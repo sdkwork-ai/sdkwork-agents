@@ -105,18 +105,33 @@ function verifyCommonSeed(catalog) {
   }
   for (const division of catalog.taxonomy.divisions) {
     assert(common.includes(`'expert-${division.code}'`), `common seed is missing division ${division.code}`)
+    assert(common.includes(`'${division.name}'`), `common seed is missing the default-locale name for ${division.code}`)
   }
+  assert(
+    common.includes('team_id, category_code, name, name_en, description'),
+    'common seed does not persist the team category association',
+  )
   assert(!/\bNaN\b/u.test(common) && !/\bundefined\b/u.test(common), 'common seed contains NaN/undefined')
 }
 
-/** Assert each locale seed localizes every expert and carries its persona row. */
+/** Assert each locale seed writes translation rows and carries its persona row. */
 function verifyLocaleSeed(catalog, locale) {
   const sql = read(LOCALE_SEEDS[locale])
   const basename = path.posix.basename(LOCALE_SEEDS[locale])
   assert(basename === '002_expert_catalog.sql', 'locale seed name')
-  assert(countMatches(sql, /UPDATE ai_agent SET/g) === catalog.experts.length, `${locale} agent display update count`)
-  assert(countMatches(sql, /UPDATE ai_agent_version SET/g) === catalog.experts.length, `${locale} version update count`)
-  assert(countMatches(sql, /UPDATE ai_agent_category SET/g) === catalog.taxonomy.divisions.length, `${locale} category update count`)
+  // Locale seeds must not rewrite the shared base display columns: doing so made
+  // the last applied locale own the catalog.
+  assert(countMatches(sql, /UPDATE ai_agent SET/g) === 0, `${locale} must not update ai_agent display`)
+  assert(countMatches(sql, /UPDATE ai_agent_version SET/g) === 0, `${locale} must not update agent versions`)
+  assert(countMatches(sql, /UPDATE ai_agent_category SET/g) === 0, `${locale} must not update ai_agent_category display`)
+  assert(
+    countMatches(sql, /INSERT INTO ai_agent_category_translation \(/g) === catalog.taxonomy.divisions.length,
+    `${locale} category translation count`,
+  )
+  assert(
+    countMatches(sql, /INSERT INTO ai_expert_translation \(/g) === catalog.experts.length * 2,
+    `${locale} expert translation count`,
+  )
   assert(countMatches(sql, /INSERT INTO ai_expert_persona \(/g) === catalog.experts.length, `${locale} persona insert count`)
   assert(countMatches(sql, /content_sha256, created_at, updated_at/g) === catalog.experts.length, `${locale} persona column header`)
   // Persona bodies are expert-authored markdown and may legitimately contain
@@ -125,6 +140,10 @@ function verifyLocaleSeed(catalog, locale) {
   // content sentinels.
   for (const expert of catalog.experts) {
     assert(sql.includes(`'${expertAgentId(expert.slug)}'`), `${locale} seed is missing expert ${expert.slug}`)
+  }
+  for (const division of catalog.taxonomy.divisions) {
+    const label = locale === 'zh-CN' ? division.name : division.nameEn
+    assert(sql.includes(`'${label}'`), `${locale} seed is missing the ${division.code} translation`)
   }
 }
 
@@ -154,6 +173,13 @@ function verifyMarketSeed(catalog) {
   assert(collectionCount >= 6, `expected at least 6 expert collections, got ${collectionCount}`)
   assert(itemCount >= collectionCount * 3, `expected at least three items per collection, got ${itemCount}`)
   assert(countMatches(market, /INSERT INTO ai_expert_profile \(/g) === catalog.experts.length, 'expert profile insert count')
+  // The shelf rows carry deterministic ids; a duplicated explicit id collides
+  // with the primary key even when the natural key differs, so a renumbering
+  // mistake must fail here instead of halfway through a seed run.
+  const itemIds = [...market.matchAll(/INSERT INTO ai_expert_collection_item \([\s\S]*?\) VALUES \(\n  (\d+),/g)]
+    .map(match => match[1])
+  assert(itemIds.length === itemCount, 'expert collection item id scan count')
+  assert(new Set(itemIds).size === itemIds.length, 'expert collection item ids must be unique')
 
   const collectionBlocks = market.split('INSERT INTO ai_expert_collection (').slice(1)
   assert(collectionBlocks.length === collectionCount, 'expert collection block count')

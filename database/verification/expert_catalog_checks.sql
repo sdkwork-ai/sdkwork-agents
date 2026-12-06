@@ -49,6 +49,44 @@ BEGIN
         RAISE EXCEPTION 'expected 22 expert categories, found %', failures;
     END IF;
 
+    -- Translation rows are the localized display authority. Every seeded
+    -- locale must carry a category name, and the base category name must be
+    -- the default-locale (zh-CN) display.
+    SELECT count(DISTINCT p.locale) INTO locale_count
+    FROM ai_expert_persona p
+    WHERE p.tenant_id = 100001 AND p.organization_id = 0;
+
+    SELECT count(*) INTO failures
+    FROM ai_agent_category c
+    WHERE c.tenant_id = 100001 AND c.organization_id = 0
+      AND c.category_code LIKE 'expert-%' AND c.deleted_at IS NULL
+      AND (
+          SELECT count(DISTINCT t.locale)
+          FROM ai_agent_category_translation t
+          WHERE t.tenant_id = c.tenant_id
+            AND t.organization_id = c.organization_id
+            AND t.category_code = c.category_code
+            AND t.field_name = 'name'
+      ) <> locale_count;
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert categories are missing a localized name', failures;
+    END IF;
+
+    SELECT count(*) INTO failures
+    FROM ai_agent_category c
+    LEFT JOIN ai_agent_category_translation t
+      ON t.tenant_id = c.tenant_id
+     AND t.organization_id = c.organization_id
+     AND t.category_code = c.category_code
+     AND t.locale = 'zh-CN'
+     AND t.field_name = 'name'
+    WHERE c.tenant_id = 100001 AND c.organization_id = 0
+      AND c.category_code LIKE 'expert-%' AND c.deleted_at IS NULL
+      AND t.value IS DISTINCT FROM c.name;
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert categories keep a non-default-locale base name', failures;
+    END IF;
+
     -- Every expert belongs to a seeded expert category.
     SELECT count(*) INTO failures
     FROM expert_agent_ids c
@@ -61,6 +99,57 @@ BEGIN
     WHERE a.category_code IS NULL OR cat.id IS NULL;
     IF failures <> 0 THEN
         RAISE EXCEPTION '% expert agents have no seeded category', failures;
+    END IF;
+
+    -- Every expert carries a localized name and description for every seeded
+    -- locale, and the managed-agent base row keeps the default-locale display.
+    SELECT count(*) INTO failures
+    FROM expert_agent_ids c
+    WHERE (
+        SELECT count(*)
+        FROM ai_expert_translation t
+        WHERE t.tenant_id = c.tenant_id
+          AND t.organization_id = c.organization_id
+          AND t.expert_agent_id = c.agent_id
+    ) <> locale_count * 2;
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert agents are missing localized name/description rows', failures;
+    END IF;
+
+    SELECT count(*) INTO failures
+    FROM expert_agent_ids c
+    WHERE EXISTS (
+        SELECT 1
+        FROM ai_expert_translation t
+        WHERE t.tenant_id = c.tenant_id
+          AND t.organization_id = c.organization_id
+          AND t.expert_agent_id = c.agent_id
+        GROUP BY t.locale
+        HAVING count(DISTINCT t.field_name) <> 2
+    );
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert agents are missing a localized field', failures;
+    END IF;
+
+    SELECT count(*) INTO failures
+    FROM expert_agent_ids c
+    JOIN ai_agent a ON a.tenant_id = c.tenant_id AND a.agent_id = c.agent_id
+    LEFT JOIN ai_expert_translation name_row
+      ON name_row.tenant_id = c.tenant_id
+     AND name_row.organization_id = c.organization_id
+     AND name_row.expert_agent_id = c.agent_id
+     AND name_row.locale = 'zh-CN'
+     AND name_row.field_name = 'name'
+    LEFT JOIN ai_expert_translation description_row
+      ON description_row.tenant_id = c.tenant_id
+     AND description_row.organization_id = c.organization_id
+     AND description_row.expert_agent_id = c.agent_id
+     AND description_row.locale = 'zh-CN'
+     AND description_row.field_name = 'description'
+    WHERE name_row.value IS DISTINCT FROM a.display_name
+       OR description_row.value IS DISTINCT FROM a.description;
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert agents keep a non-default-locale base display', failures;
     END IF;
 
     SELECT count(*) INTO failures
@@ -80,6 +169,37 @@ BEGIN
       AND jsonb_typeof(allowed_role_codes) <> 'array';
     IF failures <> 0 THEN
         RAISE EXCEPTION '% expert teams carry a non-array role assignment', failures;
+    END IF;
+
+    -- A team's catalog division is a persisted association. Every assigned
+    -- category must resolve, and every expert division must be represented so
+    -- no market category filter renders an empty team list.
+    SELECT count(*) INTO failures
+    FROM ai_expert_team t
+    LEFT JOIN ai_agent_category c
+      ON c.tenant_id = t.tenant_id
+     AND c.organization_id = t.organization_id
+     AND c.category_code = t.category_code
+     AND c.deleted_at IS NULL
+    WHERE t.tenant_id = 100001 AND t.organization_id = 0 AND t.deleted_at IS NULL
+      AND (t.category_code IS NOT NULL AND c.id IS NULL);
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert teams reference an unseeded category', failures;
+    END IF;
+
+    SELECT count(*) INTO failures
+    FROM ai_agent_category c
+    WHERE c.tenant_id = 100001 AND c.organization_id = 0
+      AND c.category_code LIKE 'expert-%' AND c.deleted_at IS NULL
+      AND NOT EXISTS (
+          SELECT 1 FROM ai_expert_team t
+          WHERE t.tenant_id = c.tenant_id
+            AND t.organization_id = c.organization_id
+            AND t.category_code = c.category_code
+            AND t.deleted_at IS NULL
+      );
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert divisions have no expert team', failures;
     END IF;
 
     SELECT count(*) INTO failures
@@ -135,9 +255,6 @@ BEGIN
     -- applies the locale sets the deployment configures, so a single-locale
     -- deployment carries one persona per expert. The catalog must still be
     -- complete in every locale it did seed, and zh-CN is the required one.
-    SELECT count(DISTINCT p.locale) INTO locale_count
-    FROM ai_expert_persona p
-    WHERE p.tenant_id = 100001 AND p.organization_id = 0;
     IF NOT EXISTS (
         SELECT 1 FROM ai_expert_persona p
         WHERE p.tenant_id = 100001 AND p.organization_id = 0 AND p.locale = 'zh-CN'
@@ -297,7 +414,7 @@ BEGIN
         RAISE EXCEPTION '% collection items reference an unseeded expert or collection', failures;
     END IF;
 
-    RAISE NOTICE 'expert catalog verified: 331 agents, 22 categories, 5 teams, 15 members, 662 personas, 331 profiles, 6 collections, 18 items, kind/member-count contract';
+    RAISE NOTICE 'expert catalog verified: 331 agents, 22 categories, 44 category translations, 1324 expert translations, 57 teams, 266 members, 662 personas, 331 profiles, 12 collections, 36 items, kind/member-count and localized-display contract';
 END
 $$;
 

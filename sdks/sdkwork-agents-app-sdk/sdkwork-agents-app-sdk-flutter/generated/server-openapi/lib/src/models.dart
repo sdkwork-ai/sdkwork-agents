@@ -495,6 +495,7 @@ class AgentManagementProfile {
   final String? avatar;
   final String? categoryId;
   final String? color;
+  final String? coverImage;
   final bool? debugMode;
   final String? executionRoute;
   final String? iconName;
@@ -503,6 +504,7 @@ class AgentManagementProfile {
   final bool? memoryEnabled;
   final String? model;
   final List<String>? skillIds;
+  final List<String>? screenshots;
   final List<String>? suggestedPrompts;
   final String? systemPrompt;
   final double? temperature;
@@ -517,6 +519,7 @@ class AgentManagementProfile {
     this.avatar,
     this.categoryId,
     this.color,
+    this.coverImage,
     this.debugMode,
     this.executionRoute,
     this.iconName,
@@ -525,6 +528,7 @@ class AgentManagementProfile {
     this.memoryEnabled,
     this.model,
     this.skillIds,
+    this.screenshots,
     this.suggestedPrompts,
     this.systemPrompt,
     this.temperature,
@@ -541,6 +545,7 @@ class AgentManagementProfile {
       avatar: json['avatar']?.toString(),
       categoryId: json['categoryId']?.toString(),
       color: json['color']?.toString(),
+      coverImage: json['coverImage']?.toString(),
       debugMode: json['debugMode'] is bool ? json['debugMode'] : null,
       executionRoute: json['executionRoute']?.toString(),
       iconName: json['iconName']?.toString(),
@@ -559,6 +564,16 @@ class AgentManagementProfile {
       model: json['model']?.toString(),
       skillIds: (() {
         final list = _sdkworkAsList(json['skillIds']);
+        if (list == null) {
+          return null;
+        }
+        return list
+            .map((item) => item?.toString())
+            .whereType<String>()
+            .toList();
+      })(),
+      screenshots: (() {
+        final list = _sdkworkAsList(json['screenshots']);
         if (list == null) {
           return null;
         }
@@ -611,6 +626,7 @@ class AgentManagementProfile {
       'avatar': avatar,
       'categoryId': categoryId,
       'color': color,
+      'coverImage': coverImage,
       'debugMode': debugMode,
       'executionRoute': executionRoute,
       'iconName': iconName,
@@ -619,6 +635,7 @@ class AgentManagementProfile {
       'memoryEnabled': memoryEnabled,
       'model': model,
       'skillIds': skillIds?.map((item) => item).toList(),
+      'screenshots': screenshots?.map((item) => item).toList(),
       'suggestedPrompts': suggestedPrompts?.map((item) => item).toList(),
       'systemPrompt': systemPrompt,
       'temperature': temperature,
@@ -15379,12 +15396,14 @@ class FieldError {
 class ExpertDivisionRecord {
   final String code;
   final String name;
+  final String nameEn;
   final int sortOrder;
   final int expertCount;
 
   ExpertDivisionRecord({
     required this.code,
     required this.name,
+    required this.nameEn,
     required this.sortOrder,
     required this.expertCount
   });
@@ -15402,6 +15421,13 @@ class ExpertDivisionRecord {
         final value = json['name']?.toString();
         if (value == null) {
           throw FormatException('ExpertDivisionRecord.name is required');
+        }
+        return value;
+      })(),
+      nameEn: (() {
+        final value = json['nameEn']?.toString();
+        if (value == null) {
+          throw FormatException('ExpertDivisionRecord.nameEn is required');
         }
         return value;
       })(),
@@ -15426,6 +15452,7 @@ class ExpertDivisionRecord {
     return <String, dynamic>{
       'code': code,
       'name': name,
+      'nameEn': nameEn,
       'sortOrder': sortOrder,
       'expertCount': expertCount,
     };
@@ -15482,7 +15509,9 @@ class ExpertRecord {
   final String slug;
   final String agentId;
   final String name;
+  final String nameEn;
   final String description;
+  final String descriptionEn;
   final String emoji;
   final String divisionCode;
   final List<String> tags;
@@ -15495,7 +15524,9 @@ class ExpertRecord {
     required this.slug,
     required this.agentId,
     required this.name,
+    required this.nameEn,
     required this.description,
+    required this.descriptionEn,
     required this.emoji,
     required this.divisionCode,
     required this.tags,
@@ -15528,10 +15559,24 @@ class ExpertRecord {
         }
         return value;
       })(),
+      nameEn: (() {
+        final value = json['nameEn']?.toString();
+        if (value == null) {
+          throw FormatException('ExpertRecord.nameEn is required');
+        }
+        return value;
+      })(),
       description: (() {
         final value = json['description']?.toString();
         if (value == null) {
           throw FormatException('ExpertRecord.description is required');
+        }
+        return value;
+      })(),
+      descriptionEn: (() {
+        final value = json['descriptionEn']?.toString();
+        if (value == null) {
+          throw FormatException('ExpertRecord.descriptionEn is required');
         }
         return value;
       })(),
@@ -15613,7 +15658,9 @@ class ExpertRecord {
       'slug': slug,
       'agentId': agentId,
       'name': name,
+      'nameEn': nameEn,
       'description': description,
+      'descriptionEn': descriptionEn,
       'emoji': emoji,
       'divisionCode': divisionCode,
       'tags': tags.map((item) => item).toList(),
@@ -15675,7 +15722,9 @@ class ExpertDetailRecord {
   final String slug;
   final String agentId;
   final String name;
+  final String nameEn;
   final String description;
+  final String descriptionEn;
   final String emoji;
   final String divisionCode;
   final List<String> tags;
@@ -15692,7 +15741,9 @@ class ExpertDetailRecord {
     required this.slug,
     required this.agentId,
     required this.name,
+    required this.nameEn,
     required this.description,
+    required this.descriptionEn,
     required this.emoji,
     required this.divisionCode,
     required this.tags,
@@ -15729,10 +15780,24 @@ class ExpertDetailRecord {
         }
         return value;
       })(),
+      nameEn: (() {
+        final value = json['nameEn']?.toString();
+        if (value == null) {
+          throw FormatException('ExpertDetailRecord.nameEn is required');
+        }
+        return value;
+      })(),
       description: (() {
         final value = json['description']?.toString();
         if (value == null) {
           throw FormatException('ExpertDetailRecord.description is required');
+        }
+        return value;
+      })(),
+      descriptionEn: (() {
+        final value = json['descriptionEn']?.toString();
+        if (value == null) {
+          throw FormatException('ExpertDetailRecord.descriptionEn is required');
         }
         return value;
       })(),
@@ -15845,7 +15910,9 @@ class ExpertDetailRecord {
       'slug': slug,
       'agentId': agentId,
       'name': name,
+      'nameEn': nameEn,
       'description': description,
+      'descriptionEn': descriptionEn,
       'emoji': emoji,
       'divisionCode': divisionCode,
       'tags': tags.map((item) => item).toList(),
@@ -15965,6 +16032,7 @@ class ExpertTeamMember {
 
 class ExpertTeamRecord {
   final String teamId;
+  final String? divisionCode;
   final String name;
   final String description;
   final List<String> tags;
@@ -15980,6 +16048,7 @@ class ExpertTeamRecord {
 
   ExpertTeamRecord({
     required this.teamId,
+    this.divisionCode,
     required this.name,
     required this.description,
     required this.tags,
@@ -16003,6 +16072,7 @@ class ExpertTeamRecord {
         }
         return value;
       })(),
+      divisionCode: json['divisionCode']?.toString(),
       name: (() {
         final value = json['name']?.toString();
         if (value == null) {
@@ -16105,6 +16175,7 @@ class ExpertTeamRecord {
   Map<String, dynamic> toJson() {
     return <String, dynamic>{
       'teamId': teamId,
+      'divisionCode': divisionCode,
       'name': name,
       'description': description,
       'tags': tags.map((item) => item).toList(),

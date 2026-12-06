@@ -2,7 +2,9 @@ export interface ExpertRecord {
   slug: string;
   agentId: string;
   name: string;
+  nameEn: string;
   description: string;
+  descriptionEn: string;
   emoji: string;
   divisionCode: string;
   tags: string[];
