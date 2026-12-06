@@ -20121,6 +20121,13 @@ mod expert_catalog_http_tests {
     /// implementation that could drift from the market page.
     #[tokio::test]
     async fn serves_the_same_expert_catalog_on_the_backend_admin_surface() {
+        let (_, detail) = get_json(&router(), "/app/v3/api/ai/experts/design-ui").await;
+        assert_eq!(detail["data"]["item"]["name"], "界面设计师");
+        assert_eq!(detail["data"]["item"]["nameEn"], "UI Designer");
+        assert_eq!(
+            detail["data"]["item"]["descriptionEn"],
+            "Designs interfaces and visual systems"
+        );
         for (app_uri, backend_uri) in [
             (
                 "/app/v3/api/ai/expert_divisions?page=1&page_size=10",
