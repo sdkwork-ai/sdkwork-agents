@@ -12050,6 +12050,7 @@ dependencies = [
  "aws-smithy-xml",
  "aws-types",
  "futures-util",
+ "md-5",
  "sdkwork-drive-storage-contract",
  "tokio",
 ]
@@ -12297,6 +12298,7 @@ dependencies = [
  "sha1 0.10.7",
  "sha2 0.10.9",
  "sqlx",
+ "tokio",
  "tracing",
  "urlencoding",
  "uuid",
