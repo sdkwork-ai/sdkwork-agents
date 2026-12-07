@@ -1730,6 +1730,11 @@ pub struct AgentHttpState {
     /// self-contained; the PostgreSQL-backed store is installed by the kernel
     /// bridge for server-authoritative deployments.
     pub(crate) expert_catalog_store: Arc<dyn crate::expert_catalog::ExpertCatalogStore>,
+    /// Proactively refreshed whole-catalog snapshot the PostgreSQL store serves
+    /// its unfiltered pages from. Installed by the kernel bridge; absent in
+    /// local development, where the in-memory store is already authoritative.
+    #[cfg(feature = "postgres-sync")]
+    expert_catalog_refresher: Option<Arc<crate::expert_catalog::ExpertCatalogRefresher>>,
 }
 
 #[derive(Clone)]
@@ -1776,6 +1781,8 @@ impl AgentHttpState {
             media_tool_invocation: None,
             agent_category_store: Arc::new(crate::agent_category::InMemoryAgentCategoryStore::new()),
             expert_catalog_store: Arc::new(crate::expert_catalog::InMemoryExpertCatalogStore::new()),
+            #[cfg(feature = "postgres-sync")]
+            expert_catalog_refresher: None,
         }
     }
 
@@ -1790,6 +1797,44 @@ impl AgentHttpState {
     ) -> Self {
         self.expert_catalog_store = store;
         self
+    }
+
+    /// Installs the snapshotted expert catalog read model.
+    ///
+    /// `store` answers unfiltered pages from `cache`, and `refresher` keeps that
+    /// cache published. The cache is also published process-wide so the write
+    /// paths that do not own the store (the tenant visibility policy) can mark
+    /// it stale.
+    #[cfg(feature = "postgres-sync")]
+    pub fn with_expert_catalog_snapshot(
+        mut self,
+        store: Arc<dyn crate::expert_catalog::ExpertCatalogStore>,
+        cache: crate::expert_catalog::ExpertCatalogCache,
+        refresher: Arc<crate::expert_catalog::ExpertCatalogRefresher>,
+    ) -> Self {
+        crate::expert_catalog::install_expert_catalog_cache(cache);
+        self.expert_catalog_store = store;
+        self.expert_catalog_refresher = Some(refresher);
+        self
+    }
+
+    /// Warm the expert catalog snapshot and start its refresh timer.
+    ///
+    /// Call once per process after the state is built: the warm fill publishes
+    /// the whole catalog before the first request, and the timer keeps it fresh
+    /// (`SDKWORK_AGENTS_EXPERT_CATALOG_REFRESH_SECONDS`, `0` disables it). Until
+    /// the first fill lands the catalog reads keep using the page statement.
+    ///
+    /// Returns whether a snapshot was installed at all.
+    #[cfg(feature = "postgres-sync")]
+    pub async fn start_expert_catalog_refresher(&self) -> bool {
+        match &self.expert_catalog_refresher {
+            Some(refresher) => {
+                refresher.start().await;
+                true
+            }
+            None => false,
+        }
     }
 
     /// Installs the managed agent category catalog store.
@@ -20022,6 +20067,24 @@ mod expert_catalog_http_tests {
     }
 
     #[tokio::test]
+    async fn serves_the_exact_page_metadata_of_one_catalog_page() {
+        // The catalog page is selected by the store, which also returns the
+        // exact filtered total; the handler must keep the standard offset
+        // envelope from those two values.
+        let (status, body) = get_json(&router(), "/app/v3/api/ai/experts?page=2&page_size=1").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["data"]["items"].as_array().expect("experts");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["slug"], "engineering-api");
+        let page_info = &body["data"]["pageInfo"];
+        assert_eq!(page_info["page"], 2);
+        assert_eq!(page_info["pageSize"], 1);
+        assert_eq!(page_info["totalItems"], "2");
+        assert_eq!(page_info["totalPages"], 2);
+        assert_eq!(page_info["hasMore"], false);
+    }
+
+    #[tokio::test]
     async fn serves_divisions_with_counts() {
         let (status, body) = get_json(
             &router(),
@@ -20034,9 +20097,12 @@ mod expert_catalog_http_tests {
         assert_eq!(items[0]["code"], "design");
         assert_eq!(items[0]["name"], "设计");
         assert_eq!(items[0]["nameEn"], "Design");
-        // Counts describe the rows the viewer can see, so they are recomputed
-        // from the expert list rather than trusted from the store's fixture.
-        assert_eq!(items[0]["expertCount"], 1);
+        // The taxonomy statement already counts the published experts per
+        // division, so an unrestricted viewer is served that count directly
+        // (the fixture deliberately disagrees with its expert rows to prove the
+        // handler no longer recomputes from the full catalog). The restricted
+        // path recomputes and is covered by the role tests.
+        assert_eq!(items[0]["expertCount"], 2);
     }
 
     #[tokio::test]

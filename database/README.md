@@ -71,7 +71,9 @@ invariants, `0009` built-in chat agent tenant visibility, `0010` expert team and
  persona aggregates, `0011` expert market profiles and collections, `0015`
  expert collection kind and the unified featured-shelf presentation columns,
  `0016` expert team role assignment, `0017` expert catalog read-path indexes,
- `0018` expert catalog translation tables and the team category association),
+ `0018` expert catalog translation tables and the team category association,
+ `0019` expert catalog generated manifest projections and the per-expert
+ translation index),
  so shared
 development schemas converge on the baseline without replaying from an empty
 schema.

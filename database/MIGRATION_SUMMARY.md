@@ -10,7 +10,7 @@ Updated: 2026-11-28
 - Managed engine: PostgreSQL
 - Physical authority: `database/ddl/baseline/postgres/0001_agents_baseline.sql`
 - Lifecycle strategy: `baseline-plus-migrations`
-- Development migrations: catch-up set `0001`..`0018` aligning
+- Development migrations: catch-up set `0001`..`0019` aligning
   previously initialized shared development schemas with the folded baseline
 - Active tables: 42
 
@@ -29,9 +29,10 @@ invariant constraints, `0009` built-in chat agent tenant visibility, `0010`
   prompt and the summonable constraints bound, `0015` expert collection kind and
   the unified featured-shelf presentation columns, `0016` expert team role
   assignment, `0017` expert catalog read-path indexes, `0018` expert catalog
-  translation tables and the team category association) re-align databases that were
-initialized from an older baseline and no-op on fresh baseline installs via
-`IF NOT EXISTS`. There is
+  translation tables and the team category association, `0019` expert catalog
+  generated manifest projections and the per-expert translation index) re-align
+  databases that were initialized from an older baseline and no-op on fresh
+  baseline installs via `IF NOT EXISTS`. There is
 no dual-write path, derived read store, legacy Session table, or runtime
 compatibility branch.
 

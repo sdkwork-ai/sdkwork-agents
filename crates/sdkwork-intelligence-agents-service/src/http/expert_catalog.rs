@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::expert_catalog::{
     normalize_catalog_locale, persona_locale_candidates, ExpertCatalogStore, ExpertCollectionRow,
-    ExpertDivisionRecord, ExpertFeaturedShelfCommand, ExpertFeaturedShelfRecord,
+    ExpertDivisionRecord, ExpertFeaturedShelfCommand, ExpertFeaturedShelfRecord, ExpertPageFilter,
     ExpertPersonaRecord, ExpertRecord, ExpertTeamCommand, ExpertTeamMemberRow, ExpertTeamRow,
     EXPERT_CATALOG_LOCALES,
 };
@@ -337,25 +337,30 @@ fn expert_matches(expert: &ExpertRecord, division: Option<&str>, keyword: Option
             .any(|tag| tag.to_lowercase().contains(keyword))
 }
 
-fn paginate<T>(items: Vec<T>, page: Option<i64>, page_size: Option<i64>) -> PageData<T> {
+/// Clamp the documented offset-page parameters to their accepted bounds.
+fn resolve_page(page: Option<i64>, page_size: Option<i64>) -> (i64, i64) {
     let page = page.unwrap_or(DEFAULT_PAGE).clamp(1, MAX_PAGE);
     let page_size = page_size
         .unwrap_or(DEFAULT_PAGE_SIZE)
         .clamp(1, MAX_PAGE_SIZE);
-    let total_items = items.len();
-    let offset = ((page - 1) * page_size) as usize;
-    let page_items = items
-        .into_iter()
-        .skip(offset)
-        .take(page_size as usize)
-        .collect::<Vec<_>>();
+    (page, page_size)
+}
+
+/// Build the standard offset envelope for an already-selected page.
+///
+/// One helper serves both page sources: the in-process lists that paginate a
+/// projection they just assembled, and the store-selected catalog page that
+/// carries its exact total from SQL. `totalItems`/`totalPages` therefore stay
+/// the same shape for every expert-catalog list.
+fn page_data<T>(items: Vec<T>, page: i64, page_size: i64, total_items: u64) -> PageData<T> {
+    let has_more = (page as u64) * (page_size as u64) < total_items;
     let total_pages = if total_items == 0 {
         0
     } else {
         ((total_items as i64 + page_size - 1) / page_size) as i32
     };
     PageData {
-        items: page_items,
+        items,
         page_info: PageInfo {
             mode: PageMode::Offset,
             page: Some(page as i32),
@@ -363,9 +368,21 @@ fn paginate<T>(items: Vec<T>, page: Option<i64>, page_size: Option<i64>) -> Page
             total_items: Some(total_items.to_string()),
             total_pages: Some(total_pages),
             next_cursor: None,
-            has_more: Some(page as i64 * page_size < total_items as i64),
+            has_more: Some(has_more),
         },
     }
+}
+
+fn paginate<T>(items: Vec<T>, page: Option<i64>, page_size: Option<i64>) -> PageData<T> {
+    let (page, page_size) = resolve_page(page, page_size);
+    let total_items = items.len() as u64;
+    let offset = ((page - 1) * page_size) as usize;
+    let page_items = items
+        .into_iter()
+        .skip(offset)
+        .take(page_size as usize)
+        .collect::<Vec<_>>();
+    page_data(page_items, page, page_size, total_items)
 }
 
 fn scope_ids(context: AgentRequestContext) -> ApiResult<(u64, u64)> {
@@ -402,6 +419,19 @@ impl ExpertViewer {
         allowed_role_codes
             .iter()
             .any(|code| self.roles.iter().any(|role| role == code))
+    }
+
+    /// The authorization filter a page-selecting store must apply.
+    ///
+    /// [`None`] means every published row is visible when the tenant switch is
+    /// off. When it is on, the page statement keeps rows with no role list or
+    /// with an intersection, so a page never hides rows from its own total.
+    fn role_filter(&self) -> Option<Vec<String>> {
+        if self.restricted {
+            Some(self.roles.clone())
+        } else {
+            None
+        }
     }
 }
 
@@ -463,23 +493,34 @@ async fn list_expert_divisions(
             .expert_catalog_store
             .divisions(tenant_id, organization_id)
             .map_err(ApiProblem::from_kernel_error)?;
-        // Division counts describe what the viewer can see, so they are
-        // recomputed from the visible experts instead of the catalog total.
-        let experts = state
-            .expert_catalog_store
-            .experts(tenant_id, organization_id)
-            .map_err(ApiProblem::from_kernel_error)?;
-        let mut counts = std::collections::HashMap::<String, u64>::new();
-        for expert in experts
-            .iter()
-            .filter(|expert| viewer.visible(&expert.allowed_role_codes))
-        {
-            *counts.entry(expert.division_code.clone()).or_default() += 1;
-        }
+        // The taxonomy statement already counts the published experts per
+        // division, and an unrestricted viewer sees exactly those rows, so the
+        // stored count is served as is. Only a role-restricted viewer needs the
+        // counts recomputed from the rows it can see; that is the one case that
+        // still reads the catalog.
+        let counts = if viewer.role_filter().is_some() {
+            let experts = state
+                .expert_catalog_store
+                .experts(tenant_id, organization_id)
+                .map_err(ApiProblem::from_kernel_error)?;
+            let mut counts = std::collections::HashMap::<String, u64>::new();
+            for expert in experts
+                .iter()
+                .filter(|expert| viewer.visible(&expert.allowed_role_codes))
+            {
+                *counts.entry(expert.division_code.clone()).or_default() += 1;
+            }
+            Some(counts)
+        } else {
+            None
+        };
         let mut items: Vec<ExpertDivisionRecord> = divisions
             .into_iter()
             .map(|division| ExpertDivisionRecord {
-                expert_count: counts.get(&division.code).copied().unwrap_or(0),
+                expert_count: counts
+                    .as_ref()
+                    .map(|counts| counts.get(&division.code).copied().unwrap_or(0))
+                    .unwrap_or(division.expert_count),
                 ..division
             })
             .filter(|division| division.expert_count > 0)
@@ -516,15 +557,45 @@ async fn list_experts(
         )?;
         let division = normalize_division_filter(query.division.as_deref());
         let keyword = normalize_keyword(query.q.as_deref());
-        let items = state
+        if keyword.is_some() {
+            // A keyword search reads the localized name/description and the
+            // served tag chips, which live across the translation rows and the
+            // agent manifest. The seeded catalog is only a few hundred rows, so
+            // the search filters the aggregated fill read rather than
+            // duplicating that text matching in SQL.
+            let items = state
+                .expert_catalog_store
+                .experts(tenant_id, organization_id)
+                .map_err(ApiProblem::from_kernel_error)?
+                .into_iter()
+                .filter(|expert| viewer.visible(&expert.allowed_role_codes))
+                .filter(|expert| expert_matches(expert, division.as_deref(), keyword.as_deref()))
+                .collect::<Vec<_>>();
+            return Ok(paginate(items, query.page, query.page_size));
+        }
+        // The catalog list is selected and sliced by SQL: the page statement
+        // applies the division and viewer-role filters before LIMIT, so both
+        // the page and its exact total describe the rows this viewer can see.
+        let (page_number, page_size) = resolve_page(query.page, query.page_size);
+        let selected = state
             .expert_catalog_store
-            .experts(tenant_id, organization_id)
-            .map_err(ApiProblem::from_kernel_error)?
-            .into_iter()
-            .filter(|expert| viewer.visible(&expert.allowed_role_codes))
-            .filter(|expert| expert_matches(expert, division.as_deref(), keyword.as_deref()))
-            .collect::<Vec<_>>();
-        Ok(paginate(items, query.page, query.page_size))
+            .expert_page(
+                tenant_id,
+                organization_id,
+                &ExpertPageFilter {
+                    division_code: division,
+                    viewer_role_codes: viewer.role_filter(),
+                },
+                page_number,
+                page_size,
+            )
+            .map_err(ApiProblem::from_kernel_error)?;
+        Ok(page_data(
+            selected.items,
+            page_number,
+            page_size,
+            selected.total_items,
+        ))
     }
     .await;
     finish_api_json(&web_ctx, result)

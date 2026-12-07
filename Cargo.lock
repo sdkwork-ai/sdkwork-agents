@@ -12350,6 +12350,7 @@ dependencies = [
  "sdkwork-iam-context-service",
  "sdkwork-intelligence-prompts-ai-contract",
  "sdkwork-utils-rust",
+ "sdkwork-web-bootstrap",
  "sdkwork-web-core",
  "serde",
  "serde_json",

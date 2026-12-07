@@ -68,6 +68,13 @@ them via `IF NOT EXISTS`:
   `ai_expert_team.category_code` with a composite foreign key to
   `ai_agent_category`. The base display columns keep the default-locale
   (`zh-CN`) text as the fallback.
+- `0019` materializes the expert catalog's manifest projections
+  (`ai_agent.expert_slug`, `expert_emoji`, `expert_division_code`) as STORED
+  generated columns and adds `idx_ai_agent_expert_slug_gen` plus
+  `idx_ai_expert_translation_by_expert` with `INCLUDE (locale, field_name,
+  value)`. The catalog page is now selected by SQL (`LIMIT`/`OFFSET`) and
+  aggregates one expert's four localized display values in a single index-only
+  probe instead of four correlated subqueries per row.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

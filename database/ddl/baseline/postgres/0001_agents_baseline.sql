@@ -98,6 +98,16 @@ CREATE TABLE IF NOT EXISTS ai_agent (
                 ELSE NULL
             END
         ) STORED,
+    -- Expert catalog projections. An expert is an ordinary `ai_agent` row
+    -- flagged by `manifest_json->>'domain' = 'experts'`; these STORED columns
+    -- make its catalog identity indexable instead of detoasting the manifest
+    -- for every list row and detail lookup.
+    expert_slug VARCHAR(128)
+        GENERATED ALWAYS AS (NULLIF(BTRIM(manifest_json #>> '{expert,slug}'), '')) STORED,
+    expert_emoji VARCHAR(32)
+        GENERATED ALWAYS AS (NULLIF(BTRIM(manifest_json #>> '{expert,emoji}'), '')) STORED,
+    expert_division_code VARCHAR(128)
+        GENERATED ALWAYS AS (NULLIF(BTRIM(manifest_json #>> '{expert,division_code}'), '')) STORED,
     CONSTRAINT uk_ai_agent_uuid UNIQUE (uuid),
     CONSTRAINT uk_ai_agent_tenant_agent_id UNIQUE (tenant_id, agent_id),
     CONSTRAINT uk_ai_agent_tenant_code UNIQUE (tenant_id, code),
@@ -196,6 +206,15 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_expert_catalog_order
       AND manifest_json->>'manifest_type' = 'agent';
 CREATE INDEX IF NOT EXISTS idx_ai_agent_expert_slug
     ON ai_agent (tenant_id, organization_id, (manifest_json #>> '{expert,slug}'))
+    WHERE deleted_at IS NULL
+      AND status = 1
+      AND manifest_json->>'domain' = 'experts';
+-- The page read selects and orders by the generated `expert_slug` so the
+-- deferred page is an index-only partial-index scan, and the detail read
+-- resolves `expert_slug = $3` through the same generated column. Migration:
+-- migrations/postgres/0019_expert_catalog_read_model.up.sql.
+CREATE INDEX IF NOT EXISTS idx_ai_agent_expert_slug_gen
+    ON ai_agent (tenant_id, organization_id, expert_slug)
     WHERE deleted_at IS NULL
       AND status = 1
       AND manifest_json->>'domain' = 'experts';
@@ -4138,6 +4157,13 @@ CREATE INDEX IF NOT EXISTS idx_ai_expert_translation_lookup
     ON ai_expert_translation (
         tenant_id, organization_id, locale, expert_agent_id, field_name
     );
+
+-- The catalog page and detail reads aggregate the four localized display
+-- values per expert. This index serves that aggregate as one index-only probe
+-- per row instead of four correlated lookups (migration `0019`).
+CREATE INDEX IF NOT EXISTS idx_ai_expert_translation_by_expert
+    ON ai_expert_translation (tenant_id, organization_id, expert_agent_id)
+    INCLUDE (locale, field_name, value);
 
 ALTER TABLE ai_expert_team
     ADD COLUMN IF NOT EXISTS category_code VARCHAR(128);

@@ -397,10 +397,20 @@ fn production_postgres_agent_http_state(
     state = state.with_agent_category_store(Arc::new(agent_category_store));
 
     // Expert catalog read model: the same canonical Agents database carries the
-    // expert agents, divisions, teams and personas.
-    let expert_catalog_store = PostgresExpertCatalogStore::from_pool(configuration_pool)
-        .context("build agents expert catalog store")?;
-    state = state.with_expert_catalog_store(Arc::new(expert_catalog_store));
+    // expert agents, divisions, teams and personas. The whole published catalog
+    // is also kept in a process-wide snapshot that the unfiltered catalog page
+    // reads from; the refresher is started by the async bootstrap caller once a
+    // runtime is available (see `start_expert_catalog_refresher`).
+    let (expert_catalog_cache, expert_catalog_refresher) =
+        sdkwork_intelligence_agents_service::build_expert_catalog_cache(&configuration_pool);
+    let expert_catalog_store = PostgresExpertCatalogStore::from_pool(configuration_pool.clone())
+        .context("build agents expert catalog store")?
+        .with_catalog_cache(expert_catalog_cache.clone());
+    state = state.with_expert_catalog_snapshot(
+        Arc::new(expert_catalog_store),
+        expert_catalog_cache,
+        expert_catalog_refresher,
+    );
 
     // Media tool pipeline: registry + tenant configuration + server-side
     // drive persistence sharing the canonical Agents database.

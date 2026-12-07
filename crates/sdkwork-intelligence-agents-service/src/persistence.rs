@@ -7309,6 +7309,11 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
             )?;
             let row = row
                 .ok_or_else(|| KernelError::conflict("agent visibility policy version changed"))?;
+            // The snapshot holds the unfiltered rows, so the switch itself does
+            // not change it: the per-request viewer filter reads the switch at
+            // request time. Invalidating here keeps a rebuilt catalog aligned
+            // with the policy for one debounced refill.
+            crate::expert_catalog::mark_expert_catalog_dirty();
             Ok(AgentVisibilityPolicyRecord {
                 role_restriction_enabled: row
                     .try_get("role_restriction_enabled")

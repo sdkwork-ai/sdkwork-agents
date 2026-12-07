@@ -15,7 +15,7 @@
 //! [`PostgresExpertCatalogStore`] over the canonical tables for
 //! server-authoritative deployments.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Mutex;
 
 use sdkwork_agent_kernel::{KernelError, KernelResult};
@@ -24,6 +24,12 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "postgres-sync")]
 use sqlx::Row;
+
+#[cfg(feature = "postgres-sync")]
+use std::sync::Arc;
+
+#[cfg(feature = "postgres-sync")]
+use sdkwork_web_bootstrap::{CatalogCache, CatalogLoader, CatalogRefreshConfig, CatalogRefresher};
 
 #[cfg(feature = "postgres-sync")]
 use crate::id::AgentIdGenerator as _;
@@ -81,6 +87,146 @@ pub struct ExpertRecord {
     pub published_at: Option<String>,
     /// IAM role codes allowed to see this expert; empty means every role.
     pub allowed_role_codes: Vec<String>,
+}
+
+/// The filters of one catalog page read, resolved before the page is selected.
+///
+/// Pushing both into the page statement is what keeps `totalItems` exact: the
+/// count and the page describe the same row set. `viewer_role_codes` is
+/// [`None`] when the tenant's role restriction is off; otherwise the page keeps
+/// rows whose `allowed_role_codes` is empty or intersects the list.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ExpertPageFilter {
+    /// Bare division code (`design`), already normalized from `expert-<code>`.
+    pub division_code: Option<String>,
+    /// The viewer's role codes while the tenant restriction is on.
+    pub viewer_role_codes: Option<Vec<String>>,
+}
+
+impl ExpertPageFilter {
+    /// Whether one in-memory catalog row matches this filter.
+    fn matches(&self, expert: &ExpertRecord) -> bool {
+        if let Some(division) = self.division_code.as_deref() {
+            if expert.division_code != division {
+                return false;
+            }
+        }
+        match self.viewer_role_codes.as_deref() {
+            None => true,
+            Some(roles) => {
+                expert.allowed_role_codes.is_empty()
+                    || expert
+                        .allowed_role_codes
+                        .iter()
+                        .any(|code| roles.contains(code))
+            }
+        }
+    }
+}
+
+/// One page of the expert catalog plus the exact number of rows the same
+/// filters match.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpertPageRecord {
+    pub items: Vec<ExpertRecord>,
+    pub total_items: u64,
+}
+
+/// One immutable snapshot of the whole published expert catalog of one scope.
+///
+/// The market is a seeded catalog of a few hundred experts, so the entire
+/// catalog fits in process memory. Serving a page from the snapshot turns the
+/// unfiltered read into one filtered slice and keeps the statement's semantics:
+/// the rows keep the catalog order (`display_name`, `agent_id`) they were read
+/// in, and the division and viewer-role filters are the same in-memory
+/// predicate the page statement applies ([`ExpertPageFilter::matches`]), so a
+/// page and its total describe the same row set they described in SQL.
+///
+/// The snapshot is scope tagged: the catalog tables are tenant and organization
+/// scoped, so a reader serves from the snapshot only when the request scope is
+/// the scope the snapshot was filled for, and otherwise keeps reading the
+/// statement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpertCatalogSnapshot {
+    /// Tenant the snapshot was filled for.
+    pub tenant_id: u64,
+    /// Organization the snapshot was filled for.
+    pub organization_id: u64,
+    /// Every published expert of the scope, in catalog order.
+    pub rows: Vec<ExpertRecord>,
+    /// `slug` mapped to its index in [`Self::rows`].
+    pub by_slug: HashMap<String, usize>,
+    /// The division taxonomy with its expert counts.
+    pub divisions: Vec<ExpertDivisionRecord>,
+    /// The revision this snapshot represents; monotonic per process.
+    pub generation: u64,
+}
+
+impl ExpertCatalogSnapshot {
+    /// Build one snapshot and index its rows by slug.
+    pub fn new(
+        tenant_id: u64,
+        organization_id: u64,
+        rows: Vec<ExpertRecord>,
+        divisions: Vec<ExpertDivisionRecord>,
+        generation: u64,
+    ) -> Self {
+        let by_slug = rows
+            .iter()
+            .enumerate()
+            .map(|(index, row)| (row.slug.clone(), index))
+            .collect();
+        Self {
+            tenant_id,
+            organization_id,
+            rows,
+            by_slug,
+            divisions,
+            generation,
+        }
+    }
+
+    /// Whether this snapshot describes the requested tenant scope.
+    pub fn covers(&self, tenant_id: u64, organization_id: u64) -> bool {
+        self.tenant_id == tenant_id && self.organization_id == organization_id
+    }
+
+    /// One expert row by catalog slug.
+    pub fn expert(&self, slug: &str) -> Option<&ExpertRecord> {
+        self.by_slug.get(slug).and_then(|index| self.rows.get(*index))
+    }
+
+    /// Slice one catalog page out of the snapshot with the page statement's
+    /// `LIMIT`/`OFFSET` arithmetic.
+    ///
+    /// `total_items` is the number of rows the filters match, which is what
+    /// `count(*) OVER ()` and [`EXPERT_PAGE_COUNT_SQL`] report for the same row
+    /// set, so a page past the end still carries the exact total instead of
+    /// falling back to a count statement.
+    pub fn expert_page(
+        &self,
+        filter: &ExpertPageFilter,
+        page: i64,
+        page_size: i64,
+    ) -> ExpertPageRecord {
+        let page_size = page_size.max(1);
+        let offset = (page.max(1) - 1).saturating_mul(page_size) as usize;
+        let matching = self
+            .rows
+            .iter()
+            .filter(|row| filter.matches(row))
+            .collect::<Vec<_>>();
+        let total_items = matching.len() as u64;
+        ExpertPageRecord {
+            items: matching
+                .into_iter()
+                .skip(offset)
+                .take(page_size as usize)
+                .cloned()
+                .collect(),
+            total_items,
+        }
+    }
 }
 
 /// One localized expert persona body.
@@ -941,6 +1087,21 @@ pub trait ExpertCatalogStore: Send + Sync {
 
     fn experts(&self, tenant_id: u64, organization_id: u64) -> KernelResult<Vec<ExpertRecord>>;
 
+    /// One catalog page selected by the store, with the exact filtered total.
+    ///
+    /// `page` is one-based; the caller clamps it to the documented offset-page
+    /// bounds before calling. The division and viewer-role filters are part of
+    /// the page selection, so the returned `total_items` counts the same rows
+    /// the page is drawn from instead of the whole published catalog.
+    fn expert_page(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        filter: &ExpertPageFilter,
+        page: i64,
+        page_size: i64,
+    ) -> KernelResult<ExpertPageRecord>;
+
     fn expert(
         &self,
         tenant_id: u64,
@@ -1125,6 +1286,33 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
 
     fn experts(&self, _tenant_id: u64, _organization_id: u64) -> KernelResult<Vec<ExpertRecord>> {
         Ok(self.experts.lock().unwrap().clone())
+    }
+
+    fn expert_page(
+        &self,
+        _tenant_id: u64,
+        _organization_id: u64,
+        filter: &ExpertPageFilter,
+        page: i64,
+        page_size: i64,
+    ) -> KernelResult<ExpertPageRecord> {
+        let experts = self.experts.lock().unwrap();
+        let matching = experts
+            .iter()
+            .filter(|expert| filter.matches(expert))
+            .cloned()
+            .collect::<Vec<_>>();
+        let total_items = matching.len() as u64;
+        let page_size = page_size.max(1);
+        let offset = (page.max(1) - 1).saturating_mul(page_size) as usize;
+        Ok(ExpertPageRecord {
+            items: matching
+                .into_iter()
+                .skip(offset)
+                .take(page_size as usize)
+                .collect(),
+            total_items,
+        })
     }
 
     fn expert(
@@ -1491,33 +1679,66 @@ fn encode_json_list(values: &[String]) -> KernelResult<String> {
     })
 }
 
+/// One expert row as the catalog serves it. `a` is either an `ai_agent` row or
+/// one row of the page CTE (both expose the same catalog columns), `t` is the
+/// aggregated translation join below, and `p` is [`EXPERT_PROFILE_JOIN`].
+///
+/// The three manifest projections come from the generated `expert_slug` /
+/// `expert_emoji` / `expert_division_code` columns (migration `0019`), so a
+/// catalog read no longer detoasts `manifest_json` per row. The locale
+/// fallbacks stay the base display columns: translation, else the base column,
+/// else the empty string.
 #[cfg(feature = "postgres-sync")]
 const EXPERT_SELECT: &str = "a.agent_id, \
-    COALESCE((SELECT t.value FROM ai_expert_translation t \
-        WHERE t.tenant_id = a.tenant_id AND t.organization_id = a.organization_id \
-          AND t.expert_agent_id = a.agent_id AND t.locale = 'zh-CN' AND t.field_name = 'name'), \
-        a.display_name, '') AS name_zh, \
-    COALESCE((SELECT t.value FROM ai_expert_translation t \
-        WHERE t.tenant_id = a.tenant_id AND t.organization_id = a.organization_id \
-          AND t.expert_agent_id = a.agent_id AND t.locale = 'en-US' AND t.field_name = 'name'), \
-        a.display_name, '') AS name_en, \
-    COALESCE((SELECT t.value FROM ai_expert_translation t \
-        WHERE t.tenant_id = a.tenant_id AND t.organization_id = a.organization_id \
-          AND t.expert_agent_id = a.agent_id AND t.locale = 'zh-CN' AND t.field_name = 'description'), \
-        a.description, '') AS description_zh, \
-    COALESCE((SELECT t.value FROM ai_expert_translation t \
-        WHERE t.tenant_id = a.tenant_id AND t.organization_id = a.organization_id \
-          AND t.expert_agent_id = a.agent_id AND t.locale = 'en-US' AND t.field_name = 'description'), \
-        a.description, '') AS description_en, \
-    COALESCE(a.manifest_json #>> '{expert,slug}', '') AS slug, \
-    COALESCE(a.manifest_json #>> '{expert,emoji}', '') AS emoji, \
-    COALESCE(a.manifest_json #>> '{expert,division_code}', '') AS division_code, \
+    COALESCE(t.name_zh, a.display_name, '') AS name_zh, \
+    COALESCE(t.name_en, a.display_name, '') AS name_en, \
+    COALESCE(t.description_zh, a.description, '') AS description_zh, \
+    COALESCE(t.description_en, a.description, '') AS description_en, \
+    COALESCE(a.expert_slug, '') AS slug, \
+    COALESCE(a.expert_emoji, '') AS emoji, \
+    COALESCE(a.expert_division_code, '') AS division_code, \
     a.tags_json::text AS tags_json, \
     COALESCE(a.allowed_role_codes::text, '[]') AS allowed_role_codes_json, \
     COALESCE(p.usage_count, 0) AS usage_count, \
     p.badge_code AS badge_code, \
     COALESCE(p.sort_order, 0) AS sort_order, \
     to_char(p.published_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS published_at";
+
+/// The four localized display values of one expert, aggregated in one probe of
+/// `ai_expert_translation`.
+///
+/// It replaces the four correlated scalar subqueries that ran once per catalog
+/// row. `idx_ai_expert_translation_by_expert` (migration `0019`) keeps the
+/// aggregate index-only, so a 20-row page pays 20 probes instead of 1,324.
+#[cfg(feature = "postgres-sync")]
+const EXPERT_PAGE_TRANSLATIONS: &str = "LEFT JOIN LATERAL ( \
+        SELECT max(t.value) FILTER (WHERE t.locale = 'zh-CN' AND t.field_name = 'name') AS name_zh, \
+               max(t.value) FILTER (WHERE t.locale = 'en-US' AND t.field_name = 'name') AS name_en, \
+               max(t.value) FILTER (WHERE t.locale = 'zh-CN' AND t.field_name = 'description') AS description_zh, \
+               max(t.value) FILTER (WHERE t.locale = 'en-US' AND t.field_name = 'description') AS description_en \
+        FROM ai_expert_translation t \
+        WHERE t.tenant_id = a.tenant_id AND t.organization_id = a.organization_id \
+          AND t.expert_agent_id = a.agent_id \
+    ) t ON TRUE";
+
+/// The whole-catalog translation aggregate: one grouped pass over the tenant's
+/// translation rows, joined to the catalog by agent id.
+///
+/// The internal fill path (teams, collections, personas and the division
+/// recomputation) reads every catalog row, so grouping once and joining beats
+/// probing the translation table per row even when the probe is index-only.
+#[cfg(feature = "postgres-sync")]
+const EXPERT_FILL_TRANSLATIONS: &str = "LEFT JOIN ( \
+        SELECT t.tenant_id, t.organization_id, t.expert_agent_id, \
+               max(t.value) FILTER (WHERE t.locale = 'zh-CN' AND t.field_name = 'name') AS name_zh, \
+               max(t.value) FILTER (WHERE t.locale = 'en-US' AND t.field_name = 'name') AS name_en, \
+               max(t.value) FILTER (WHERE t.locale = 'zh-CN' AND t.field_name = 'description') AS description_zh, \
+               max(t.value) FILTER (WHERE t.locale = 'en-US' AND t.field_name = 'description') AS description_en \
+        FROM ai_expert_translation t \
+        WHERE t.tenant_id = $1 AND t.organization_id = $2 \
+        GROUP BY t.tenant_id, t.organization_id, t.expert_agent_id \
+    ) t ON t.tenant_id = a.tenant_id AND t.organization_id = a.organization_id \
+       AND t.expert_agent_id = a.agent_id";
 
 /// The expert profile is optional: a LEFT JOIN keeps experts without an
 /// editorial profile row serving with neutral defaults.
@@ -1526,18 +1747,69 @@ const EXPERT_PROFILE_JOIN: &str = "LEFT JOIN ai_expert_profile p \
     ON p.tenant_id = a.tenant_id AND p.organization_id = a.organization_id \
    AND p.expert_agent_id = a.agent_id AND p.deleted_at IS NULL";
 
-/// The ordered catalog read.
+/// One catalog page, selected and sliced by SQL.
 ///
-/// The `WHERE` predicates are exactly the predicate of the partial index
+/// `$1`/`$2` are the tenant scope, `$3`/`$4` the `LIMIT`/`OFFSET`, `$5` the
+/// bare division code and `$6` the viewer's role codes: `NULL` turns a filter
+/// off. The `page` CTE applies the same predicates as the partial index
 /// `idx_ai_agent_expert_catalog_order` (migration `0017`), so PostgreSQL proves
-/// the implication, scans only the expert rows instead of the tenant's whole
-/// agent population, and already receives them in catalog order. Dropping a
+/// the implication, scans only the expert rows in catalog order, and stops at
+/// the page boundary before any translation or profile row is read. Dropping a
 /// predicate here silently turns every page back into a full agent scan, which
 /// is what `catalog_sql_matches_the_partial_index_predicates` guards.
+///
+/// `count(*) OVER ()` is evaluated before `LIMIT`, so the same statement also
+/// carries the exact number of rows the filters match. A page past the end has
+/// no row to carry it; [`PostgresExpertCatalogStore::expert_page`] then reads
+/// [`EXPERT_PAGE_COUNT_SQL`].
 #[cfg(feature = "postgres-sync")]
-static EXPERT_LIST_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+static EXPERT_PAGE_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     format!(
-        "SELECT {EXPERT_SELECT} FROM ai_agent a {EXPERT_PROFILE_JOIN} \
+        "WITH page AS ( \
+             SELECT a.agent_id, a.tenant_id, a.organization_id, a.display_name, a.description, \
+                    a.expert_slug, a.expert_emoji, a.expert_division_code, \
+                    a.tags_json, a.allowed_role_codes, \
+                    count(*) OVER () AS total_items \
+             FROM ai_agent a \
+             WHERE a.tenant_id = $1 AND a.organization_id = $2 \
+               AND a.deleted_at IS NULL AND a.status = 1 \
+               AND a.manifest_json->>'domain' = 'experts' \
+               AND a.manifest_json->>'manifest_type' = 'agent' \
+               AND ($5::text IS NULL \
+                    OR a.expert_division_code IN ($5, 'expert-' || $5)) \
+               AND ($6::text[] IS NULL \
+                    OR jsonb_array_length(a.allowed_role_codes) = 0 \
+                    OR a.allowed_role_codes ?| $6::text[]) \
+             ORDER BY a.display_name ASC, a.agent_id ASC \
+             LIMIT $3 OFFSET $4 \
+         ) \
+         SELECT {EXPERT_SELECT}, a.total_items FROM page a \
+         {EXPERT_PAGE_TRANSLATIONS} {EXPERT_PROFILE_JOIN}"
+    )
+});
+
+/// Exact catalog total for a page past the end, where [`EXPERT_PAGE_SQL`] has
+/// no row to carry `count(*) OVER ()`.
+#[cfg(feature = "postgres-sync")]
+const EXPERT_PAGE_COUNT_SQL: &str = "SELECT count(*) AS total_items FROM ai_agent a \
+     WHERE a.tenant_id = $1 AND a.organization_id = $2 \
+       AND a.deleted_at IS NULL AND a.status = 1 \
+       AND a.manifest_json->>'domain' = 'experts' \
+       AND a.manifest_json->>'manifest_type' = 'agent' \
+       AND ($3::text IS NULL OR a.expert_division_code IN ($3, 'expert-' || $3)) \
+       AND ($4::text[] IS NULL \
+            OR jsonb_array_length(a.allowed_role_codes) = 0 \
+            OR a.allowed_role_codes ?| $4::text[])";
+
+/// The whole-catalog internal fill read.
+///
+/// Teams, collections, personas and the role-restricted division counts need
+/// every visible expert, not a page, so this statement stays unpaginated and
+/// joins the grouped translation aggregate once instead of probing per row.
+#[cfg(feature = "postgres-sync")]
+static EXPERT_FILL_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    format!(
+        "SELECT {EXPERT_SELECT} FROM ai_agent a {EXPERT_FILL_TRANSLATIONS} {EXPERT_PROFILE_JOIN} \
          WHERE a.tenant_id = $1 AND a.organization_id = $2 \
            AND a.deleted_at IS NULL AND a.status = 1 \
            AND a.manifest_json->>'domain' = 'experts' \
@@ -1546,17 +1818,20 @@ static EXPERT_LIST_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|
     )
 });
 
-/// The detail read by catalog slug. Its lookup predicate is the expression of
-/// `idx_ai_agent_expert_slug` (migration `0017`), so a detail request resolves
-/// one index entry instead of scanning the tenant's agents.
+/// The detail read by catalog slug.
+///
+/// The generated `expert_slug` column (migration `0019`) is the lookup key, and
+/// `idx_ai_agent_expert_slug_gen` serves it as one index entry, so a detail
+/// request no longer evaluates the manifest expression for every agent. The
+/// single translation row set is aggregated in one probe as well.
 #[cfg(feature = "postgres-sync")]
 static EXPERT_DETAIL_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
     format!(
-        "SELECT {EXPERT_SELECT} FROM ai_agent a {EXPERT_PROFILE_JOIN} \
+        "SELECT {EXPERT_SELECT} FROM ai_agent a {EXPERT_PAGE_TRANSLATIONS} {EXPERT_PROFILE_JOIN} \
          WHERE a.tenant_id = $1 AND a.organization_id = $2 \
            AND a.deleted_at IS NULL AND a.status = 1 \
            AND a.manifest_json->>'domain' = 'experts' \
-           AND a.manifest_json #>> '{{expert,slug}}' = $3 \
+           AND a.expert_slug = $3 \
          LIMIT 1"
     )
 });
@@ -1591,6 +1866,55 @@ const EXPERT_DIVISIONS_SQL: &str = "SELECT c.category_code, \
       AND c.status = 1 AND c.category_code LIKE 'expert-%' \
     ORDER BY c.sort_order ASC, c.category_code ASC";
 
+/// Every published expert of one tenant scope, in catalog order.
+///
+/// One statement feeds both the keyword search and the snapshot fill, so the
+/// two paths can never serve a different row set.
+#[cfg(feature = "postgres-sync")]
+fn load_scope_experts(
+    pool: &BlockingPostgresPool,
+    tenant_id: u64,
+    organization_id: u64,
+) -> KernelResult<Vec<ExpertRecord>> {
+    let rows = crate::pg_query!(
+        pool,
+        sqlx::AssertSqlSafe(EXPERT_FILL_SQL.as_str()),
+        tenant_id as i64,
+        organization_id as i64
+    )?;
+    rows.iter().map(row_to_expert).collect()
+}
+
+/// The division taxonomy of one tenant scope with its expert counts.
+#[cfg(feature = "postgres-sync")]
+fn load_scope_divisions(
+    pool: &BlockingPostgresPool,
+    tenant_id: u64,
+    organization_id: u64,
+) -> KernelResult<Vec<ExpertDivisionRecord>> {
+    let rows = crate::pg_query!(
+        pool,
+        sqlx::AssertSqlSafe(EXPERT_DIVISIONS_SQL),
+        tenant_id as i64,
+        organization_id as i64
+    )?;
+    rows.iter()
+        .map(|row| {
+            let category: String = row.try_get("category_code").map_err(row_error)?;
+            Ok(ExpertDivisionRecord {
+                code: category
+                    .strip_prefix("expert-")
+                    .map(str::to_owned)
+                    .unwrap_or(category),
+                name: row.try_get("name_zh").map_err(row_error)?,
+                name_en: row.try_get("name_en").map_err(row_error)?,
+                sort_order: row.try_get("sort_order").map_err(row_error)?,
+                expert_count: row.try_get::<i64, _>("expert_count").map_err(row_error)? as u64,
+            })
+        })
+        .collect()
+}
+
 #[cfg(feature = "postgres-sync")]
 const COLLECTION_SELECT: &str = "id, uuid, tenant_id, organization_id, collection_code, kind, \
     name, name_en, description, description_en, cover_key, artwork_url, visibility, \
@@ -1619,6 +1943,10 @@ const TEAM_MEMBER_SELECT: &str = "m.team_id, m.expert_agent_id, m.position, \
 pub struct PostgresExpertCatalogStore {
     pool: BlockingPostgresPool,
     id_generator: crate::id::AgentBusinessIdGenerator,
+    /// Proactively refreshed whole-catalog snapshot. Absent when the process did
+    /// not install a refresher (task workers and tests), which keeps every read
+    /// on the statement path.
+    cache: Option<ExpertCatalogCache>,
 }
 
 #[cfg(feature = "postgres-sync")]
@@ -1627,8 +1955,218 @@ impl PostgresExpertCatalogStore {
         Ok(Self {
             pool,
             id_generator: crate::id::AgentBusinessIdGenerator::new_default()?,
+            cache: None,
         })
     }
+
+    /// Install the process-wide catalog snapshot this store serves from.
+    ///
+    /// A published snapshot only answers reads of the scope it was filled for;
+    /// every other scope, and every process without a refresher, keeps reading
+    /// the page statement.
+    pub fn with_catalog_cache(mut self, cache: ExpertCatalogCache) -> Self {
+        self.cache = Some(cache);
+        self
+    }
+
+    /// The published snapshot, when this process holds one for `tenant_id` /
+    /// `organization_id`.
+    fn snapshot(&self, tenant_id: u64, organization_id: u64) -> Option<Arc<ExpertCatalogSnapshot>> {
+        let snapshot = self.cache.as_ref()?.load()?;
+        snapshot
+            .covers(tenant_id, organization_id)
+            .then_some(snapshot)
+    }
+
+    /// Ask the refresher to rebuild the snapshot after a catalog write.
+    ///
+    /// The refresher debounces the rebuild, so a bulk import that writes
+    /// thousands of rows costs one refill.
+    fn mark_catalog_dirty(&self) {
+        if let Some(cache) = &self.cache {
+            cache.mark_dirty();
+        }
+    }
+}
+
+/// Metric label of the process-wide expert catalog cache.
+#[cfg(feature = "postgres-sync")]
+pub const EXPERT_CATALOG_CACHE_LABEL: &str = "agents.expert_catalog";
+
+/// Prefix of the refresh cadence variable, `SDKWORK_AGENTS_EXPERT`, so
+/// [`CatalogRefreshConfig::from_env`] reads
+/// `SDKWORK_AGENTS_EXPERT_CATALOG_REFRESH_SECONDS`.
+#[cfg(feature = "postgres-sync")]
+pub const EXPERT_CATALOG_REFRESH_ENV_PREFIX: &str = "SDKWORK_AGENTS_EXPERT";
+
+/// Refresh cadence when the environment says nothing: one refill per minute.
+#[cfg(feature = "postgres-sync")]
+pub const EXPERT_CATALOG_REFRESH_DEFAULT_SECONDS: u64 = 60;
+
+/// Tenant the expert catalog is seeded and served for.
+#[cfg(feature = "postgres-sync")]
+pub const EXPERT_CATALOG_DEFAULT_TENANT_ID: u64 = 100_001;
+
+/// Organization lane the expert catalog is seeded and served for.
+#[cfg(feature = "postgres-sync")]
+pub const EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID: u64 = 0;
+
+/// Optional override of the tenant the snapshot is filled for.
+#[cfg(feature = "postgres-sync")]
+pub const ENV_EXPERT_CATALOG_TENANT_ID: &str = "SDKWORK_AGENTS_EXPERT_CATALOG_TENANT_ID";
+
+/// Optional override of the organization lane the snapshot is filled for.
+#[cfg(feature = "postgres-sync")]
+pub const ENV_EXPERT_CATALOG_ORGANIZATION_ID: &str =
+    "SDKWORK_AGENTS_EXPERT_CATALOG_ORGANIZATION_ID";
+
+/// The process-wide expert catalog snapshot.
+#[cfg(feature = "postgres-sync")]
+pub type ExpertCatalogCache = Arc<CatalogCache<ExpertCatalogSnapshot>>;
+
+/// Refresher that keeps [`ExpertCatalogCache`] warm.
+#[cfg(feature = "postgres-sync")]
+pub type ExpertCatalogRefresher =
+    CatalogRefresher<ExpertCatalogSnapshot, PostgresExpertCatalogLoader>;
+
+/// Builds [`ExpertCatalogSnapshot`] from the canonical catalog statements.
+///
+/// The whole published catalog of one scope is read in one grouped-translation
+/// fill statement plus one division statement — the two reads the paginated
+/// path used to run per page — so a refill costs milliseconds.
+#[cfg(feature = "postgres-sync")]
+pub struct PostgresExpertCatalogLoader {
+    pool: BlockingPostgresPool,
+    tenant_id: u64,
+    organization_id: u64,
+    generation: std::sync::atomic::AtomicU64,
+}
+
+#[cfg(feature = "postgres-sync")]
+impl PostgresExpertCatalogLoader {
+    /// Fill the snapshot for one explicit catalog scope.
+    pub fn new(pool: BlockingPostgresPool, tenant_id: u64, organization_id: u64) -> Self {
+        Self {
+            pool,
+            tenant_id,
+            organization_id,
+            generation: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    /// Fill the snapshot for the scope the deployment seeds and serves.
+    ///
+    /// `SDKWORK_AGENTS_EXPERT_CATALOG_TENANT_ID` and
+    /// `SDKWORK_AGENTS_EXPERT_CATALOG_ORGANIZATION_ID` override the seeded
+    /// platform scope; a request outside that scope keeps reading the page
+    /// statement, so an override can never change what a tenant sees.
+    pub fn from_env(pool: BlockingPostgresPool) -> Self {
+        let tenant_id = env_u64(ENV_EXPERT_CATALOG_TENANT_ID, EXPERT_CATALOG_DEFAULT_TENANT_ID);
+        let organization_id = env_u64(
+            ENV_EXPERT_CATALOG_ORGANIZATION_ID,
+            EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID,
+        );
+        Self::new(pool, tenant_id, organization_id)
+    }
+}
+
+#[cfg(feature = "postgres-sync")]
+#[async_trait::async_trait]
+impl CatalogLoader for PostgresExpertCatalogLoader {
+    type Item = ExpertCatalogSnapshot;
+
+    /// The canonical schema keeps no catalog generation row, so every tick
+    /// refills; a refill is one small indexed read and stays independent of the
+    /// publication order of the two statements.
+    async fn probe(&self) -> Result<Option<u64>, String> {
+        Ok(None)
+    }
+
+    async fn fill(&self) -> Result<(u64, Self::Item), String> {
+        let rows = load_scope_experts(&self.pool, self.tenant_id, self.organization_id)
+            .map_err(|error| error.to_string())?;
+        let divisions = load_scope_divisions(&self.pool, self.tenant_id, self.organization_id)
+            .map_err(|error| error.to_string())?;
+        let generation = self
+            .generation
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
+        Ok((
+            generation,
+            ExpertCatalogSnapshot::new(
+                self.tenant_id,
+                self.organization_id,
+                rows,
+                divisions,
+                generation,
+            ),
+        ))
+    }
+}
+
+/// Build one cache + refresher pair for `pool`.
+///
+/// The caller starts the refresher once a Tokio runtime is available
+/// (`CatalogRefresher::start` warms the snapshot and then runs the timer); the
+/// store keeps serving the statement until the first fill publishes.
+#[cfg(feature = "postgres-sync")]
+pub fn build_expert_catalog_cache(
+    pool: &BlockingPostgresPool,
+) -> (ExpertCatalogCache, Arc<ExpertCatalogRefresher>) {
+    let cache = Arc::new(CatalogCache::new(EXPERT_CATALOG_CACHE_LABEL));
+    let loader = Arc::new(PostgresExpertCatalogLoader::from_env(pool.clone()));
+    let refresher = Arc::new(CatalogRefresher::new(
+        cache.clone(),
+        loader,
+        expert_catalog_refresh_config(),
+    ));
+    (cache, refresher)
+}
+
+/// Refresh cadence for the expert catalog cache.
+#[cfg(feature = "postgres-sync")]
+pub fn expert_catalog_refresh_config() -> CatalogRefreshConfig {
+    CatalogRefreshConfig::from_env(
+        EXPERT_CATALOG_REFRESH_ENV_PREFIX,
+        EXPERT_CATALOG_REFRESH_DEFAULT_SECONDS,
+    )
+}
+
+/// The catalogue cache the process installed, if any.
+#[cfg(feature = "postgres-sync")]
+pub fn expert_catalog_cache() -> Option<&'static ExpertCatalogCache> {
+    PROCESS_EXPERT_CATALOG_CACHE.get()
+}
+
+/// Publish `cache` as the process-wide catalogue cache.
+#[cfg(feature = "postgres-sync")]
+pub fn install_expert_catalog_cache(cache: ExpertCatalogCache) {
+    let _ = PROCESS_EXPERT_CATALOG_CACHE.set(cache);
+}
+
+/// Mark the process-wide catalogue cache stale after a catalog write.
+///
+/// The write paths that do not own the cache ([`ExpertCatalogStore`]
+/// implementations outside this module) reach it through this process-wide
+/// handle; without an installed cache this is a no-op.
+#[cfg(feature = "postgres-sync")]
+pub fn mark_expert_catalog_dirty() {
+    if let Some(cache) = expert_catalog_cache() {
+        cache.mark_dirty();
+    }
+}
+
+#[cfg(feature = "postgres-sync")]
+static PROCESS_EXPERT_CATALOG_CACHE: std::sync::OnceLock<ExpertCatalogCache> =
+    std::sync::OnceLock::new();
+
+/// One optional numeric environment value, falling back to `default`.
+#[cfg(feature = "postgres-sync")]
+fn env_u64(key: &str, default: u64) -> u64 {
+    std::env::var(key)
+        .ok()
+        .and_then(|raw| raw.trim().parse::<u64>().ok())
+        .unwrap_or(default)
 }
 
 #[cfg(feature = "postgres-sync")]
@@ -1774,37 +2312,66 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         tenant_id: u64,
         organization_id: u64,
     ) -> KernelResult<Vec<ExpertDivisionRecord>> {
-        let rows = crate::pg_query!(
-            self.pool,
-            sqlx::AssertSqlSafe(EXPERT_DIVISIONS_SQL),
-            tenant_id as i64,
-            organization_id as i64
-        )?;
-        rows.iter()
-            .map(|row| {
-                let category: String = row.try_get("category_code").map_err(row_error)?;
-                Ok(ExpertDivisionRecord {
-                    code: category
-                        .strip_prefix("expert-")
-                        .map(str::to_owned)
-                        .unwrap_or(category),
-                    name: row.try_get("name_zh").map_err(row_error)?,
-                    name_en: row.try_get("name_en").map_err(row_error)?,
-                    sort_order: row.try_get("sort_order").map_err(row_error)?,
-                    expert_count: row.try_get::<i64, _>("expert_count").map_err(row_error)? as u64,
-                })
-            })
-            .collect()
+        load_scope_divisions(&self.pool, tenant_id, organization_id)
     }
 
     fn experts(&self, tenant_id: u64, organization_id: u64) -> KernelResult<Vec<ExpertRecord>> {
+        load_scope_experts(&self.pool, tenant_id, organization_id)
+    }
+
+    fn expert_page(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        filter: &ExpertPageFilter,
+        page: i64,
+        page_size: i64,
+    ) -> KernelResult<ExpertPageRecord> {
+        // A published snapshot of this scope holds every row the page statement
+        // would read, so the page is one filtered slice instead of a statement.
+        // The slice reproduces the same `LIMIT`/`OFFSET` window and the same
+        // exact total; any other scope keeps the statement path below.
+        if let Some(snapshot) = self.snapshot(tenant_id, organization_id) {
+            return Ok(snapshot.expert_page(filter, page, page_size));
+        }
+        let page_size = page_size.max(1);
+        let offset = (page.max(1) - 1).saturating_mul(page_size);
         let rows = crate::pg_query!(
             self.pool,
-            sqlx::AssertSqlSafe(EXPERT_LIST_SQL.as_str()),
+            sqlx::AssertSqlSafe(EXPERT_PAGE_SQL.as_str()),
             tenant_id as i64,
-            organization_id as i64
+            organization_id as i64,
+            page_size,
+            offset,
+            filter.division_code.as_deref(),
+            filter.viewer_role_codes.clone(),
         )?;
-        rows.iter().map(row_to_expert).collect()
+        let total_items = match rows.first() {
+            Some(row) => row.try_get::<i64, _>("total_items").map_err(row_error)? as u64,
+            None => {
+                let row = crate::pg_query!(
+                    self.pool,
+                    sqlx::AssertSqlSafe(EXPERT_PAGE_COUNT_SQL),
+                    tenant_id as i64,
+                    organization_id as i64,
+                    filter.division_code.as_deref(),
+                    filter.viewer_role_codes.clone(),
+                )?
+                .into_iter()
+                .next();
+                row.map(|row| row.try_get::<i64, _>("total_items"))
+                    .transpose()
+                    .map_err(row_error)?
+                    .unwrap_or(0) as u64
+            }
+        };
+        Ok(ExpertPageRecord {
+            items: rows
+                .iter()
+                .map(row_to_expert)
+                .collect::<KernelResult<_>>()?,
+            total_items,
+        })
     }
 
     fn expert(
@@ -1999,6 +2566,9 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             roles_json,
             team_id
         )?;
+        if affected > 0 {
+            self.mark_catalog_dirty();
+        }
         Ok(affected > 0)
     }
 
@@ -2102,6 +2672,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
                 team_id
             )));
         }
+        self.mark_catalog_dirty();
         Ok(())
     }
 
@@ -2126,7 +2697,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         let roles_json = encode_json_list(&team.allowed_role_codes)?;
         let pool = self.pool.clone();
         let pg = pool.pool().clone();
-        pool.run_kernel(async move {
+        let replaced = pool.run_kernel(async move {
             let mut transaction = pg.begin().await?;
             let affected = sqlx::query(
                 "UPDATE ai_expert_team SET \
@@ -2196,7 +2767,11 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             .await?;
             transaction.commit().await?;
             Ok(true)
-        })
+        });
+        if matches!(&replaced, Ok(true)) {
+            self.mark_catalog_dirty();
+        }
+        replaced
     }
 
     fn delete_team(
@@ -2216,6 +2791,9 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             organization_id as i64,
             team_id
         )?;
+        if affected > 0 {
+            self.mark_catalog_dirty();
+        }
         Ok(affected > 0)
     }
 
@@ -2511,6 +3089,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             return Err(KernelError::conflict("featured shelf version mismatch")
                 .with_detail("sdkwork.version_mismatch", "true"));
         }
+        self.mark_catalog_dirty();
         self.collection(tenant_id, organization_id, &command.shelf_code)?
             .map(|collection| featured_shelf_record(&collection))
             .ok_or_else(|| KernelError::not_found("featured shelf not found after write"))
@@ -2533,6 +3112,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             organization_id as i64,
             shelf_code
         )?;
+        self.mark_catalog_dirty();
         Ok(())
     }
 }
@@ -2813,6 +3393,59 @@ mod tests {
     }
 
     #[test]
+    fn in_memory_store_pages_and_counts_the_same_filtered_rows() {
+        let store = InMemoryExpertCatalogStore::new().with_experts(vec![
+            expert("product-manager", "product"),
+            expert("engineering-api", "engineering"),
+            ExpertRecord {
+                allowed_role_codes: vec!["org_finance".to_owned()],
+                ..expert("finance-auditor", "finance")
+            },
+        ]);
+
+        let first = store
+            .expert_page(1, 0, &ExpertPageFilter::default(), 1, 2)
+            .unwrap();
+        assert_eq!(first.total_items, 3);
+        assert_eq!(first.items.len(), 2);
+        let second = store
+            .expert_page(1, 0, &ExpertPageFilter::default(), 2, 2)
+            .unwrap();
+        assert_eq!(second.total_items, 3);
+        assert_eq!(second.items.len(), 1);
+        assert_eq!(second.items[0].slug, "finance-auditor");
+
+        // The division filter narrows the page before the total is counted.
+        let engineering = ExpertPageFilter {
+            division_code: Some("engineering".to_owned()),
+            viewer_role_codes: None,
+        };
+        let page = store.expert_page(1, 0, &engineering, 1, 10).unwrap();
+        assert_eq!(page.total_items, 1);
+        assert_eq!(page.items[0].slug, "engineering-api");
+
+        // A restricted viewer with no matching role sees only open rows; the
+        // page drops the finance-only expert everywhere, including the total.
+        let restricted = ExpertPageFilter {
+            division_code: None,
+            viewer_role_codes: Some(Vec::new()),
+        };
+        let page = store.expert_page(1, 0, &restricted, 1, 10).unwrap();
+        assert_eq!(page.total_items, 2);
+        assert!(page
+            .items
+            .iter()
+            .all(|expert| expert.allowed_role_codes.is_empty()));
+
+        let matching_role = ExpertPageFilter {
+            division_code: None,
+            viewer_role_codes: Some(vec!["org_finance".to_owned()]),
+        };
+        let page = store.expert_page(1, 0, &matching_role, 1, 10).unwrap();
+        assert_eq!(page.total_items, 3);
+    }
+
+    #[test]
     fn localizes_collections_and_member_labels() {
         let collection = collection("collection-ecommerce");
         assert_eq!(
@@ -3058,31 +3691,72 @@ mod tests {
     }
 
     /// The catalog reads only stay index-backed while their predicates match the
-    /// partial indexes from migration `0017`. Dropping `deleted_at IS NULL`,
-    /// `status = 1` or the JSONB domain/manifest_type flags silently turns every
-    /// expert page back into a full `ai_agent` scan, so the statements are pinned
-    /// here the same way the page SQL of other catalogs is pinned.
+    /// partial indexes from migration `0017` and `0019`. Dropping
+    /// `deleted_at IS NULL`, `status = 1` or the JSONB domain/manifest_type
+    /// flags silently turns every expert page back into a full `ai_agent` scan,
+    /// so the statements are pinned here the same way the page SQL of other
+    /// catalogs is pinned.
     #[cfg(feature = "postgres-sync")]
     #[test]
     fn catalog_sql_matches_the_partial_index_predicates() {
-        let list_sql = EXPERT_LIST_SQL.as_str();
-        assert!(list_sql.contains("AND a.deleted_at IS NULL AND a.status = 1"));
-        assert!(list_sql.contains("a.manifest_json->>'domain' = 'experts'"));
-        assert!(list_sql.contains("a.manifest_json->>'manifest_type' = 'agent'"));
-        assert!(list_sql.contains("ORDER BY a.display_name ASC, a.agent_id ASC"));
-        assert!(list_sql.contains(EXPERT_PROFILE_JOIN));
+        // Page read: deferred LIMIT/OFFSET over the ordered partial index, so
+        // only the page rows reach the translation and profile joins.
+        let page_sql = EXPERT_PAGE_SQL.as_str();
+        assert!(page_sql.contains("AND a.deleted_at IS NULL AND a.status = 1"));
+        assert!(page_sql.contains("a.manifest_json->>'domain' = 'experts'"));
+        assert!(page_sql.contains("a.manifest_json->>'manifest_type' = 'agent'"));
+        assert!(page_sql.contains("ORDER BY a.display_name ASC, a.agent_id ASC"));
+        assert!(page_sql.contains("LIMIT $3 OFFSET $4"));
+        assert!(page_sql.contains("count(*) OVER () AS total_items"));
+        assert!(page_sql.contains(EXPERT_PAGE_TRANSLATIONS));
+        assert!(page_sql.contains(EXPERT_PROFILE_JOIN));
+        // Division and viewer roles are applied before the page boundary, so
+        // the page and its exact total describe the same row set.
+        assert!(page_sql.contains("AND ($5::text IS NULL"));
+        assert!(page_sql.contains("a.allowed_role_codes ?| $6::text[]"));
+
+        // Internal fill read: still unpaginated, but one grouped translation
+        // aggregate instead of four correlated subqueries per row.
+        let fill_sql = EXPERT_FILL_SQL.as_str();
+        assert!(fill_sql.contains("AND a.deleted_at IS NULL AND a.status = 1"));
+        assert!(fill_sql.contains("a.manifest_json->>'domain' = 'experts'"));
+        assert!(fill_sql.contains("a.manifest_json->>'manifest_type' = 'agent'"));
+        assert!(fill_sql.contains("ORDER BY a.display_name ASC, a.agent_id ASC"));
+        assert!(fill_sql.contains("GROUP BY t.tenant_id, t.organization_id, t.expert_agent_id"));
+        assert!(fill_sql.contains(EXPERT_PROFILE_JOIN));
+        assert!(!fill_sql.contains("(SELECT t.value"));
 
         let detail_sql = EXPERT_DETAIL_SQL.as_str();
         assert!(detail_sql.contains("AND a.deleted_at IS NULL AND a.status = 1"));
         assert!(detail_sql.contains("a.manifest_json->>'domain' = 'experts'"));
-        assert!(detail_sql.contains("a.manifest_json #>> '{expert,slug}' = $3"));
+        assert!(detail_sql.contains("AND a.expert_slug = $3"));
+        assert!(!detail_sql.contains("manifest_json #>> '{expert,slug}' = $3"));
         assert!(detail_sql.contains("LIMIT 1"));
+        assert!(detail_sql.contains(EXPERT_PAGE_TRANSLATIONS));
 
         // The division counts aggregate once; a correlated `count(*)` per
         // division is what made the taxonomy read scale with the agent table.
         assert!(EXPERT_DIVISIONS_SQL.contains("GROUP BY a.category_code"));
         assert!(EXPERT_DIVISIONS_SQL.contains("a.manifest_json->>'domain' = 'experts'"));
         assert!(!EXPERT_DIVISIONS_SQL.contains("(SELECT count(*)"));
+    }
+
+    /// The catalog projection reads the generated manifest columns and keeps
+    /// the locale fallbacks: a missing translation serves the base display
+    /// column, never NULL.
+    #[cfg(feature = "postgres-sync")]
+    #[test]
+    fn catalog_projection_uses_generated_columns_and_keeps_fallbacks() {
+        assert!(EXPERT_SELECT.contains("COALESCE(a.expert_slug, '') AS slug"));
+        assert!(EXPERT_SELECT.contains("COALESCE(a.expert_emoji, '') AS emoji"));
+        assert!(EXPERT_SELECT.contains("COALESCE(a.expert_division_code, '') AS division_code"));
+        assert!(EXPERT_SELECT.contains("COALESCE(t.name_zh, a.display_name, '') AS name_zh"));
+        assert!(EXPERT_SELECT.contains("COALESCE(t.name_en, a.display_name, '') AS name_en"));
+        assert!(EXPERT_SELECT
+            .contains("COALESCE(t.description_zh, a.description, '') AS description_zh"));
+        assert!(EXPERT_SELECT
+            .contains("COALESCE(t.description_en, a.description, '') AS description_en"));
+        assert!(!EXPERT_SELECT.contains("manifest_json"));
     }
 
     /// Fresh installs get their schema from the consolidated baseline, not from
@@ -3116,6 +3790,33 @@ mod tests {
         let slug_def = &BASELINE[slug_index..(slug_index + 260).min(BASELINE.len())];
         assert!(slug_def.contains("(manifest_json #>> '{expert,slug}')"));
         assert!(slug_def.contains("manifest_json->>'domain' = 'experts'"));
+
+        // Page/detail read: generated slug column, declared on the table and
+        // on its own partial index.
+        assert!(BASELINE.contains("expert_slug VARCHAR(128)"));
+        assert!(BASELINE.contains(
+            "GENERATED ALWAYS AS (NULLIF(BTRIM(manifest_json #>> '{expert,slug}'), '')) STORED"
+        ));
+        assert!(BASELINE.contains("expert_emoji VARCHAR(32)"));
+        assert!(BASELINE.contains("expert_division_code VARCHAR(128)"));
+        let generated_index = BASELINE
+            .find("CREATE INDEX IF NOT EXISTS idx_ai_agent_expert_slug_gen")
+            .expect("baseline declares the generated expert slug index");
+        let generated_def = &BASELINE[generated_index..(generated_index + 320).min(BASELINE.len())];
+        assert!(generated_def.contains("ON ai_agent (tenant_id, organization_id, expert_slug)"));
+        assert!(generated_def.contains("manifest_json->>'domain' = 'experts'"));
+        assert!(generated_def.contains("status = 1"));
+        assert!(generated_def.contains("deleted_at IS NULL"));
+
+        // Page/detail translation aggregate: one index-only probe per expert.
+        let translation_index = BASELINE
+            .find("CREATE INDEX IF NOT EXISTS idx_ai_expert_translation_by_expert")
+            .expect("baseline declares the per-expert translation index");
+        let translation_def =
+            &BASELINE[translation_index..(translation_index + 260).min(BASELINE.len())];
+        assert!(translation_def
+            .contains("ON ai_expert_translation (tenant_id, organization_id, expert_agent_id)"));
+        assert!(translation_def.contains("INCLUDE (locale, field_name, value)"));
     }
 
     /// A division with no experts must still be listed with `expertCount: 0`,
@@ -3127,5 +3828,510 @@ mod tests {
         assert!(EXPERT_DIVISIONS_SQL.contains("LEFT JOIN ("));
         assert!(EXPERT_DIVISIONS_SQL.contains("COALESCE(counts.expert_count, 0) AS expert_count"));
         assert!(EXPERT_DIVISIONS_SQL.contains("GROUP BY a.category_code"));
+    }
+
+    /// Local verification harness: exercises the three catalog statements
+    /// against a throwaway PostgreSQL schema through the real baseline plus
+    /// migration `0019`. It is skipped unless `SDKWORK_AGENTS_POSTGRES_URL`
+    /// points at a reachable database, like the crate's other live tests.
+    #[cfg(feature = "postgres-sync")]
+    #[tokio::test]
+    async fn live_expert_catalog_statements_page_fill_and_detail() {
+        const BASELINE: &str =
+            include_str!("../../../database/ddl/baseline/postgres/0001_agents_baseline.sql");
+        const MIGRATION: &str = include_str!(
+            "../../../database/migrations/postgres/0019_expert_catalog_read_model.up.sql"
+        );
+        use sqlx::postgres::PgPoolOptions;
+        use sqlx::Row;
+
+        let Ok(url) = std::env::var("SDKWORK_AGENTS_POSTGRES_URL") else {
+            return;
+        };
+        if url.trim().is_empty() {
+            return;
+        }
+        let admin = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .expect("connect the catalog check database");
+        let schema = format!(
+            "agents_expert_catalog_check_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        );
+        let create_schema = format!("CREATE SCHEMA \"{schema}\"");
+        sqlx::query(sqlx::AssertSqlSafe(create_schema))
+            .execute(&admin)
+            .await
+            .expect("create the catalog check schema");
+        let pool = PgPoolOptions::new()
+            .max_connections(1)
+            .connect(&url)
+            .await
+            .expect("connect the catalog check schema");
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "SET search_path TO \"{schema}\""
+        )))
+        .execute(&pool)
+        .await
+        .expect("set the catalog check search path");
+        sqlx::raw_sql(BASELINE)
+            .execute(&pool)
+            .await
+            .expect("apply the Agents baseline");
+        sqlx::raw_sql(MIGRATION)
+            .execute(&pool)
+            .await
+            .expect("apply the expert catalog read-model migration");
+
+        async fn insert(
+            pool: &sqlx::PgPool,
+            id: i64,
+            slug: &str,
+            display_name: &str,
+            division: &str,
+            roles: serde_json::Value,
+        ) {
+            let manifest = serde_json::json!({
+                "domain": "experts",
+                "manifest_type": "agent",
+                "expert": {
+                    "slug": slug,
+                    "emoji": "🧩",
+                    "division_code": division,
+                },
+            });
+            sqlx::query(
+                "INSERT INTO ai_agent (
+                     id, uuid, tenant_id, organization_id, owner_user_id, agent_id, code,
+                     display_name, description, manifest_json, implementation_type,
+                     status, visibility, tags_json, allowed_role_codes,
+                     created_at, updated_at, version
+                 ) VALUES ($1, $2, 100001, 0, 100, $3, $4, $5, $6, $7::jsonb,
+                           'sdkwork-native', 1, 1, '[]'::jsonb, $8::jsonb,
+                           CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)",
+            )
+            .bind(id)
+            .bind(format!("agent-{id}"))
+            .bind(format!("agent.expert.{slug}"))
+            .bind(slug)
+            .bind(display_name)
+            .bind(format!("{display_name} description"))
+            .bind(manifest)
+            .bind(roles)
+            .execute(pool)
+            .await
+            .expect("insert catalog agent");
+        }
+
+        insert(
+            &pool,
+            1,
+            "alpha",
+            "A Expert",
+            "design",
+            serde_json::json!([]),
+        )
+        .await;
+        insert(
+            &pool,
+            2,
+            "beta",
+            "B Expert",
+            "engineering",
+            serde_json::json!(["org_finance"]),
+        )
+        .await;
+        // One row spells its division with the `expert-` prefix, which the
+        // page filter must normalize like `row_to_expert` does for the API.
+        insert(
+            &pool,
+            3,
+            "gamma",
+            "C Expert",
+            "expert-design",
+            serde_json::json!([]),
+        )
+        .await;
+        sqlx::query(
+            "INSERT INTO ai_expert_translation (
+                 id, uuid, tenant_id, organization_id, expert_agent_id,
+                 locale, field_name, value, version, created_at, updated_at
+             ) VALUES
+                 (1, 'tr-1', 100001, 0, 'agent.expert.alpha', 'zh-CN', 'name', '甲专家', 1,
+                  CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                 (2, 'tr-2', 100001, 0, 'agent.expert.alpha', 'en-US', 'name', 'Alpha Expert', 1,
+                  CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                 (3, 'tr-3', 100001, 0, 'agent.expert.alpha', 'zh-CN', 'description', '甲描述', 1,
+                  CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        )
+        .execute(&pool)
+        .await
+        .expect("insert catalog translations");
+        sqlx::query(
+            "INSERT INTO ai_expert_profile (
+                 id, uuid, tenant_id, organization_id, expert_agent_id,
+                 usage_count, badge_code, sort_order, published_at,
+                 created_at, updated_at
+             ) VALUES (1, 'profile-1', 100001, 0, 'agent.expert.alpha',
+                       12800, 'leader', 10, '2026-11-20T00:00:00Z',
+                       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+        )
+        .execute(&pool)
+        .await
+        .expect("insert catalog profile");
+
+        let page = sqlx::query(EXPERT_PAGE_SQL.as_str())
+            .bind(100001_i64)
+            .bind(0_i64)
+            .bind(2_i64)
+            .bind(0_i64)
+            .bind(None::<String>)
+            .bind(None::<Vec<String>>)
+            .fetch_all(&pool)
+            .await
+            .expect("select the first catalog page");
+        assert_eq!(page.len(), 2);
+        assert_eq!(page[0].try_get::<i64, _>("total_items").unwrap(), 3);
+        assert_eq!(
+            page[0].try_get::<String, _>("agent_id").unwrap(),
+            "agent.expert.alpha"
+        );
+        assert_eq!(page[0].try_get::<String, _>("name_zh").unwrap(), "甲专家");
+        assert_eq!(
+            page[0].try_get::<String, _>("name_en").unwrap(),
+            "Alpha Expert"
+        );
+        assert_eq!(
+            page[0].try_get::<String, _>("description_zh").unwrap(),
+            "甲描述"
+        );
+        assert_eq!(
+            page[0].try_get::<String, _>("description_en").unwrap(),
+            "A Expert description"
+        );
+        assert_eq!(page[0].try_get::<String, _>("slug").unwrap(), "alpha");
+        assert_eq!(
+            page[0].try_get::<String, _>("division_code").unwrap(),
+            "design"
+        );
+        assert_eq!(page[0].try_get::<i32, _>("usage_count").unwrap(), 12800);
+        assert_eq!(
+            page[0].try_get::<String, _>("badge_code").unwrap(),
+            "leader"
+        );
+
+        // Division filter (bare and `expert-` spellings) is applied in SQL, and
+        // the role list keeps only open rows when the viewer holds no grant.
+        let design = sqlx::query(EXPERT_PAGE_SQL.as_str())
+            .bind(100001_i64)
+            .bind(0_i64)
+            .bind(10_i64)
+            .bind(0_i64)
+            .bind(Some("design".to_owned()))
+            .bind(None::<Vec<String>>)
+            .fetch_all(&pool)
+            .await
+            .expect("select the design page");
+        assert_eq!(design.len(), 2);
+        assert_eq!(design[0].try_get::<i64, _>("total_items").unwrap(), 2);
+        let restricted = sqlx::query(EXPERT_PAGE_SQL.as_str())
+            .bind(100001_i64)
+            .bind(0_i64)
+            .bind(10_i64)
+            .bind(0_i64)
+            .bind(None::<String>)
+            .bind(Some(Vec::<String>::new()))
+            .fetch_all(&pool)
+            .await
+            .expect("select the role-restricted page");
+        assert_eq!(restricted.len(), 2);
+        assert_eq!(restricted[0].try_get::<i64, _>("total_items").unwrap(), 2);
+        let finance = sqlx::query(EXPERT_PAGE_SQL.as_str())
+            .bind(100001_i64)
+            .bind(0_i64)
+            .bind(10_i64)
+            .bind(0_i64)
+            .bind(None::<String>)
+            .bind(Some(vec!["org_finance".to_owned()]))
+            .fetch_all(&pool)
+            .await
+            .expect("select the finance page");
+        assert_eq!(finance.len(), 3);
+
+        // A page past the end has no row for the window count; the count
+        // statement still reports the exact total.
+        let past_end = sqlx::query(EXPERT_PAGE_SQL.as_str())
+            .bind(100001_i64)
+            .bind(0_i64)
+            .bind(10_i64)
+            .bind(100_i64)
+            .bind(None::<String>)
+            .bind(None::<Vec<String>>)
+            .fetch_all(&pool)
+            .await
+            .expect("select a page past the end");
+        assert!(past_end.is_empty());
+        let total: i64 = sqlx::query_scalar(EXPERT_PAGE_COUNT_SQL)
+            .bind(100001_i64)
+            .bind(0_i64)
+            .bind(None::<String>)
+            .bind(None::<Vec<String>>)
+            .fetch_one(&pool)
+            .await
+            .expect("count a page past the end");
+        assert_eq!(total, 3);
+
+        let fill = sqlx::query(EXPERT_FILL_SQL.as_str())
+            .bind(100001_i64)
+            .bind(0_i64)
+            .fetch_all(&pool)
+            .await
+            .expect("fill the whole catalog");
+        assert_eq!(fill.len(), 3);
+        assert_eq!(fill[0].try_get::<String, _>("name_zh").unwrap(), "甲专家");
+        assert_eq!(fill[0].try_get::<String, _>("slug").unwrap(), "alpha");
+
+        let detail = sqlx::query(EXPERT_DETAIL_SQL.as_str())
+            .bind(100001_i64)
+            .bind(0_i64)
+            .bind("alpha")
+            .fetch_optional(&pool)
+            .await
+            .expect("read the detail by generated slug")
+            .expect("the generated slug resolves the expert");
+        assert_eq!(
+            detail.try_get::<String, _>("agent_id").unwrap(),
+            "agent.expert.alpha"
+        );
+        assert_eq!(detail.try_get::<String, _>("name_zh").unwrap(), "甲专家");
+        let missing = sqlx::query(EXPERT_DETAIL_SQL.as_str())
+            .bind(100001_i64)
+            .bind(0_i64)
+            .bind("missing")
+            .fetch_optional(&pool)
+            .await
+            .expect("read a missing detail");
+        assert!(missing.is_none());
+
+        pool.close().await;
+        let drop_schema = format!("DROP SCHEMA \"{schema}\" CASCADE");
+        sqlx::query(sqlx::AssertSqlSafe(drop_schema))
+            .execute(&admin)
+            .await
+            .expect("drop the catalog check schema");
+        admin.close().await;
+    }
+
+    /// A pool whose connection is never opened: every statement it drives fails
+    /// while connecting, so a read that returns rows from it cannot have run.
+    #[cfg(feature = "postgres-sync")]
+    fn unreachable_pool() -> crate::postgres_sync_pool::BlockingPostgresPool {
+        let config = sdkwork_database_config::DatabaseConfig {
+            engine: sdkwork_database_config::DatabaseEngine::Postgres,
+            url: "postgres://sdkwork:sdkwork@127.0.0.1:1/sdkwork_agents_catalog_snapshot".to_owned(),
+            ..sdkwork_database_config::DatabaseConfig::default()
+        };
+        let pg_pool = sqlx::postgres::PgPoolOptions::new()
+            .acquire_timeout(std::time::Duration::from_millis(500))
+            .connect_lazy(&config.url)
+            .expect("lazy postgres pool builds");
+        crate::postgres_sync_pool::BlockingPostgresPool::from_database_pool(
+            sdkwork_database_sqlx::DatabasePool::Postgres(
+                pg_pool,
+                sdkwork_database_sqlx::PoolContext { config },
+            ),
+            std::sync::Arc::new(
+                tokio::runtime::Runtime::new().expect("private runtime builds"),
+            ),
+        )
+        .expect("blocking pool wraps a postgres database pool")
+    }
+
+    #[cfg(feature = "postgres-sync")]
+    fn snapshot_rows() -> Vec<ExpertRecord> {
+        let mut alpha = expert("alpha", "academic");
+        alpha.name = "甲专家".to_owned();
+        let mut beta = expert("beta", "academic");
+        beta.name = "乙专家".to_owned();
+        beta.allowed_role_codes = vec!["org_admin".to_owned()];
+        let mut gamma = expert("gamma", "design");
+        gamma.name = "丙专家".to_owned();
+        vec![alpha, beta, gamma]
+    }
+
+    #[cfg(feature = "postgres-sync")]
+    fn snapshot_cache() -> ExpertCatalogCache {
+        let cache = std::sync::Arc::new(CatalogCache::new("test.expert_catalog"));
+        cache.publish(
+            7,
+            ExpertCatalogSnapshot::new(
+                100_001,
+                0,
+                snapshot_rows(),
+                vec![ExpertDivisionRecord {
+                    code: "academic".to_owned(),
+                    name: "学术".to_owned(),
+                    name_en: "Academic".to_owned(),
+                    sort_order: 10,
+                    expert_count: 2,
+                }],
+                7,
+            ),
+        );
+        cache
+    }
+
+    /// An unfiltered page is one slice of the published snapshot: the statement
+    /// would fail against this pool, so the rows prove it never ran.
+    #[cfg(feature = "postgres-sync")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_unfiltered_page_is_served_from_the_published_snapshot() {
+        let store = PostgresExpertCatalogStore::from_pool(unreachable_pool())
+            .expect("store builds")
+            .with_catalog_cache(snapshot_cache());
+        let page = store
+            .expert_page(100_001, 0, &ExpertPageFilter::default(), 1, 2)
+            .expect("the snapshot answers the page");
+        assert_eq!(page.total_items, 3);
+        assert_eq!(
+            page.items.iter().map(|row| row.slug.as_str()).collect::<Vec<_>>(),
+            ["alpha", "beta"]
+        );
+        let last = store
+            .expert_page(100_001, 0, &ExpertPageFilter::default(), 2, 2)
+            .expect("the snapshot answers the last page");
+        assert_eq!(last.total_items, 3);
+        assert_eq!(
+            last.items.iter().map(|row| row.slug.as_str()).collect::<Vec<_>>(),
+            ["gamma"]
+        );
+        // A page past the end keeps the exact total instead of a count read.
+        let past_end = store
+            .expert_page(100_001, 0, &ExpertPageFilter::default(), 9, 2)
+            .expect("the snapshot answers a page past the end");
+        assert_eq!(past_end.total_items, 3);
+        assert!(past_end.items.is_empty());
+    }
+
+    /// The division and viewer-role filters keep the page statement's meaning
+    /// over the snapshot: the page and its total come from the same row set.
+    #[cfg(feature = "postgres-sync")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_filtered_page_keeps_the_statement_predicates_over_the_snapshot() {
+        let store = PostgresExpertCatalogStore::from_pool(unreachable_pool())
+            .expect("store builds")
+            .with_catalog_cache(snapshot_cache());
+        let by_division = store
+            .expert_page(
+                100_001,
+                0,
+                &ExpertPageFilter {
+                    division_code: Some("academic".to_owned()),
+                    viewer_role_codes: None,
+                },
+                1,
+                20,
+            )
+            .expect("the snapshot answers a division page");
+        assert_eq!(by_division.total_items, 2);
+
+        let restricted = store
+            .expert_page(
+                100_001,
+                0,
+                &ExpertPageFilter {
+                    division_code: None,
+                    viewer_role_codes: Some(vec!["org_finance".to_owned()]),
+                },
+                1,
+                20,
+            )
+            .expect("the snapshot answers a role-restricted page");
+        // Every row without a role list stays visible; `beta` requires
+        // `org_admin`, exactly as `allowed_role_codes ?| $6` decides.
+        assert_eq!(
+            restricted
+                .items
+                .iter()
+                .map(|row| row.slug.as_str())
+                .collect::<Vec<_>>(),
+            ["alpha", "gamma"]
+        );
+        assert_eq!(restricted.total_items, 2);
+    }
+
+    /// A keyword search keeps reading the aggregated fill statement, which is
+    /// the path the snapshot does not replace; with no reachable database it
+    /// must fail instead of answering from the snapshot.
+    #[cfg(feature = "postgres-sync")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_keyword_search_keeps_reading_the_catalog_statement() {
+        let store = PostgresExpertCatalogStore::from_pool(unreachable_pool())
+            .expect("store builds")
+            .with_catalog_cache(snapshot_cache());
+        assert!(store.experts(100_001, 0).is_err());
+    }
+
+    /// Without a published snapshot the page falls back to the statement.
+    #[cfg(feature = "postgres-sync")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_empty_cache_falls_back_to_the_page_statement() {
+        let store = PostgresExpertCatalogStore::from_pool(unreachable_pool())
+            .expect("store builds")
+            .with_catalog_cache(std::sync::Arc::new(CatalogCache::new(
+                "test.expert_catalog.empty",
+            )));
+        assert!(store
+            .expert_page(100_001, 0, &ExpertPageFilter::default(), 1, 20)
+            .is_err());
+    }
+
+    /// A snapshot of another tenant scope never answers this tenant's page.
+    #[cfg(feature = "postgres-sync")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_snapshot_of_another_scope_falls_back_to_the_page_statement() {
+        let store = PostgresExpertCatalogStore::from_pool(unreachable_pool())
+            .expect("store builds")
+            .with_catalog_cache(snapshot_cache());
+        assert!(store
+            .expert_page(200_002, 0, &ExpertPageFilter::default(), 1, 20)
+            .is_err());
+    }
+
+    /// The snapshot indexes its rows by slug for detail reads.
+    #[cfg(feature = "postgres-sync")]
+    #[test]
+    fn the_snapshot_indexes_rows_by_slug() {
+        let snapshot = ExpertCatalogSnapshot::new(
+            100_001,
+            0,
+            snapshot_rows(),
+            Vec::new(),
+            3,
+        );
+        assert_eq!(snapshot.expert("beta").map(|row| row.name.as_str()), Some("乙专家"));
+        assert!(snapshot.expert("missing").is_none());
+        assert!(snapshot.covers(100_001, 0));
+        assert!(!snapshot.covers(100_001, 1));
+    }
+
+    /// The refresh cadence variable is the documented one and defaults to a
+    /// minute; `0` disables the refresher.
+    #[cfg(feature = "postgres-sync")]
+    #[test]
+    fn refresh_cadence_reads_the_documented_variable() {
+        assert_eq!(
+            format!("{EXPERT_CATALOG_REFRESH_ENV_PREFIX}_CATALOG_REFRESH_SECONDS"),
+            "SDKWORK_AGENTS_EXPERT_CATALOG_REFRESH_SECONDS"
+        );
+        assert_eq!(60, EXPERT_CATALOG_REFRESH_DEFAULT_SECONDS);
+        assert!(!CatalogRefreshConfig::new(0).enabled());
+        assert!(CatalogRefreshConfig::new(EXPERT_CATALOG_REFRESH_DEFAULT_SECONDS).enabled());
     }
 }

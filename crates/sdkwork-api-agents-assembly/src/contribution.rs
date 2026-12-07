@@ -64,9 +64,13 @@ pub fn backend_api_route_manifest() -> sdkwork_web_core::HttpRouteManifest {
 }
 
 async fn build_agent_http_state() -> anyhow::Result<AgentHttpState> {
-    tokio::task::spawn_blocking(sdkwork_agents_kernel_bridge::build_agent_http_state)
+    let state = tokio::task::spawn_blocking(sdkwork_agents_kernel_bridge::build_agent_http_state)
         .await
-        .map_err(|error| anyhow::anyhow!("agents state bootstrap worker failed: {error}"))?
+        .map_err(|error| anyhow::anyhow!("agents state bootstrap worker failed: {error}"))??;
+    // Warm the expert-catalog snapshot before the contribution is served and
+    // keep it fresh on its own timer.
+    state.start_expert_catalog_refresher().await;
+    Ok(state)
 }
 
 fn contribution_from_state(state: AgentHttpState) -> anyhow::Result<ApiAssemblyContribution> {

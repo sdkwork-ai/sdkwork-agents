@@ -41,6 +41,9 @@ pub async fn build_agents_served_router(config: Arc<ServerConfig>) -> Result<Rou
 
     let agent_http_state =
         build_agent_http_state().context("agents managed store HTTP state bootstrap")?;
+    // Warm the expert-catalog snapshot before the listener accepts, then keep
+    // it fresh on its own timer.
+    agent_http_state.start_expert_catalog_refresher().await;
     let _reconciliation_worker = agent_http_state.spawn_turn_reconciliation_worker();
     let business_router = build_served_combined_router(agent_http_state).await;
 

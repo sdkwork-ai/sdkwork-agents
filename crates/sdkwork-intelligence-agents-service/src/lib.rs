@@ -121,12 +121,22 @@ pub use context_grounding::{
 };
 pub use drive_asset_saver::{DriveAssetRef, DriveAssetSaver, DriveSaveContext, DriveSaveError};
 #[cfg(feature = "postgres-sync")]
-pub use expert_catalog::PostgresExpertCatalogStore;
+pub use expert_catalog::{
+    build_expert_catalog_cache, expert_catalog_cache, expert_catalog_refresh_config,
+    install_expert_catalog_cache, mark_expert_catalog_dirty, PostgresExpertCatalogLoader,
+    PostgresExpertCatalogStore, ENV_EXPERT_CATALOG_ORGANIZATION_ID, ENV_EXPERT_CATALOG_TENANT_ID,
+    EXPERT_CATALOG_CACHE_LABEL, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID,
+    EXPERT_CATALOG_DEFAULT_TENANT_ID, EXPERT_CATALOG_REFRESH_DEFAULT_SECONDS,
+    EXPERT_CATALOG_REFRESH_ENV_PREFIX,
+};
+#[cfg(feature = "postgres-sync")]
+pub use expert_catalog::{ExpertCatalogCache, ExpertCatalogRefresher};
 pub use expert_catalog::{
     featured_shelf_record, validate_featured_shelf_command, ExpertCatalogStore,
-    ExpertDivisionRecord, ExpertFeaturedShelfCommand, ExpertFeaturedShelfMemberCommand,
-    ExpertFeaturedShelfRecord, ExpertPersonaRecord, ExpertRecord, ExpertTeamMemberRow,
-    ExpertTeamRow, InMemoryExpertCatalogStore, EXPERT_FEATURED_KINDS, EXPERT_FEATURED_VISIBILITIES,
+    ExpertCatalogSnapshot, ExpertDivisionRecord, ExpertFeaturedShelfCommand,
+    ExpertFeaturedShelfMemberCommand, ExpertFeaturedShelfRecord, ExpertPageFilter, ExpertPageRecord,
+    ExpertPersonaRecord, ExpertRecord, ExpertTeamMemberRow, ExpertTeamRow, InMemoryExpertCatalogStore,
+    EXPERT_FEATURED_KINDS, EXPERT_FEATURED_VISIBILITIES,
 };
 pub use generations_tool_port::{
     image_parameters, music_parameters, speech_parameters, video_parameters, HttpGenerationsPort,

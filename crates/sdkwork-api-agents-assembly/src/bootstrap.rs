@@ -66,6 +66,9 @@ pub async fn assemble_api_router_with_pool(pool: DatabasePool) -> Result<ApiAsse
         .await
         .map_err(|error| format!("agents state bootstrap worker failed: {error}"))?
         .map_err(|error| format!("{error:#}"))?;
+    // Warm the expert-catalog snapshot before the listener accepts, then keep
+    // it fresh on its own timer.
+    state.start_expert_catalog_refresher().await;
     drop(state.spawn_turn_reconciliation_worker());
     // Process-lifetime monitor on its own two-connection pool: detached by
     // design, fails loud without taking the replicas down mid-incident.
