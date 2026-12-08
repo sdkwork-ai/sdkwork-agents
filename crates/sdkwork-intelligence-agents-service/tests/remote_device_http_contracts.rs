@@ -129,20 +129,17 @@ fn assert_dsh_error(body: &Value, code: &str, retryable: bool) {
         .as_str()
         .unwrap_or_default()
         .is_empty());
-    assert_eq!(retryable, body["error"]["retryable"].as_bool().unwrap_or(true));
+    assert_eq!(
+        retryable,
+        body["error"]["retryable"].as_bool().unwrap_or(true)
+    );
 }
 
 #[tokio::test]
 async fn a_verified_session_registers_a_device_and_gets_its_own_token_pair() {
     let app = app_with_context(test_state(), verified_session_context("user-1"));
 
-    let (status, body) = register(
-        &app,
-        "device.host.1",
-        "host",
-        "u7Zq3l0jXb1kKk9wYy2m8Q",
-    )
-    .await;
+    let (status, body) = register(&app, "device.host.1", "host", "u7Zq3l0jXb1kKk9wYy2m8Q").await;
     assert_eq!(StatusCode::OK, status);
     let access_token = body["accessToken"]
         .as_str()
@@ -164,13 +161,7 @@ async fn a_verified_session_registers_a_device_and_gets_its_own_token_pair() {
 async fn a_registration_without_dual_tokens_is_unauthorized() {
     let app = app_with_context(test_state(), anonymous_context());
 
-    let (status, body) = register(
-        &app,
-        "device.host.1",
-        "host",
-        "u7Zq3l0jXb1kKk9wYy2m8Q",
-    )
-    .await;
+    let (status, body) = register(&app, "device.host.1", "host", "u7Zq3l0jXb1kKk9wYy2m8Q").await;
     assert_eq!(StatusCode::UNAUTHORIZED, status);
     assert_dsh_error(&body, "AUTH_INVALID", false);
 
@@ -187,15 +178,24 @@ async fn a_registration_without_dual_tokens_is_unauthorized() {
 }
 
 #[tokio::test]
+async fn a_session_that_cannot_scope_a_device_is_unauthorized() {
+    // The bootstrap sentinel user id is not a person, so the session cannot own
+    // a device even though the token pair itself verified.
+    let mut context = verified_session_context("0");
+    if let Some(principal) = context.principal.as_mut() {
+        principal.tenancy.tenant_id = String::new();
+    }
+    let app = app_with_context(test_state(), context);
+
+    let (status, body) = register(&app, "device.host.1", "host", "u7Zq3l0jXb1kKk9wYy2m8Q").await;
+    assert_eq!(StatusCode::UNAUTHORIZED, status);
+    assert_dsh_error(&body, "AUTH_INVALID", false);
+}
+
+#[tokio::test]
 async fn refreshing_rotates_the_device_pair_and_retires_the_old_token() {
     let app = app_with_context(test_state(), verified_session_context("user-1"));
-    let (_, registered) = register(
-        &app,
-        "device.host.1",
-        "host",
-        "u7Zq3l0jXb1kKk9wYy2m8Q",
-    )
-    .await;
+    let (_, registered) = register(&app, "device.host.1", "host", "u7Zq3l0jXb1kKk9wYy2m8Q").await;
     let refresh_token = registered["refreshToken"]
         .as_str()
         .expect("refreshToken")
@@ -251,7 +251,13 @@ async fn listing_reports_only_the_callers_host_devices_without_identity_keys() {
     let other = app_with_context(state, verified_session_context("user-2"));
 
     register(&owner, "device.host.1", "host", "ownerKeyAAAAAAAAAAAAAA").await;
-    register(&owner, "device.client.1", "client", "ownerKeyBBBBBBBBBBBBBB").await;
+    register(
+        &owner,
+        "device.client.1",
+        "client",
+        "ownerKeyBBBBBBBBBBBBBB",
+    )
+    .await;
     register(&other, "device.host.2", "host", "otherKeyAAAAAAAAAAAAAA").await;
 
     let (status, body) = send(&owner, "GET", "/api/v1/devices", None).await;
@@ -267,7 +273,10 @@ async fn listing_reports_only_the_callers_host_devices_without_identity_keys() {
     );
     let item = &items[0];
     assert_eq!("host", item["role"].as_str().unwrap_or_default());
-    assert_eq!("tenant:100001", item["membershipId"].as_str().unwrap_or_default());
+    assert_eq!(
+        "tenant:100001",
+        item["membershipId"].as_str().unwrap_or_default()
+    );
     assert!(item.get("identityKey").is_none());
     assert!(body["nextCursor"].is_null());
 }
@@ -283,13 +292,8 @@ async fn deleting_enforces_device_ownership() {
 
     // A device that belongs to somebody else reads as absent, so the endpoint
     // cannot be used to probe foreign device ids.
-    let (foreign_status, foreign_body) = send(
-        &owner,
-        "DELETE",
-        "/api/v1/devices/device.host.2",
-        None,
-    )
-    .await;
+    let (foreign_status, foreign_body) =
+        send(&owner, "DELETE", "/api/v1/devices/device.host.2", None).await;
     assert_eq!(StatusCode::NOT_FOUND, foreign_status);
     assert_dsh_error(&foreign_body, "DEVICE_NOT_FOUND", false);
 
@@ -360,7 +364,11 @@ async fn an_invalid_descriptor_is_a_bad_request() {
         &app,
         "POST",
         "/api/v1/devices/register",
-        Some(register_body("device.host.1", "peer", "u7Zq3l0jXb1kKk9wYy2m8Q")),
+        Some(register_body(
+            "device.host.1",
+            "peer",
+            "u7Zq3l0jXb1kKk9wYy2m8Q",
+        )),
     )
     .await;
     assert_eq!(StatusCode::BAD_REQUEST, role_status);
@@ -372,13 +380,7 @@ async fn re_registering_a_device_with_another_identity_key_fails_closed() {
     let app = app_with_context(test_state(), verified_session_context("user-1"));
     register(&app, "device.host.1", "host", "u7Zq3l0jXb1kKk9wYy2m8Q").await;
 
-    let (status, body) = register(
-        &app,
-        "device.host.1",
-        "host",
-        "anotherKeyAAAAAAAAAAAA",
-    )
-    .await;
+    let (status, body) = register(&app, "device.host.1", "host", "anotherKeyAAAAAAAAAAAA").await;
     assert_eq!(StatusCode::CONFLICT, status);
     assert_dsh_error(&body, "PEER_IDENTITY_MISMATCH", false);
 }
@@ -390,13 +392,8 @@ async fn a_device_cannot_be_moved_to_another_person_by_re_registering_it() {
     let intruder = app_with_context(state, verified_session_context("user-2"));
     register(&owner, "device.host.1", "host", "u7Zq3l0jXb1kKk9wYy2m8Q").await;
 
-    let (status, body) = register(
-        &intruder,
-        "device.host.1",
-        "host",
-        "u7Zq3l0jXb1kKk9wYy2m8Q",
-    )
-    .await;
+    let (status, body) =
+        register(&intruder, "device.host.1", "host", "u7Zq3l0jXb1kKk9wYy2m8Q").await;
     assert_eq!(StatusCode::CONFLICT, status);
     assert_dsh_error(&body, "PEER_IDENTITY_MISMATCH", false);
 }

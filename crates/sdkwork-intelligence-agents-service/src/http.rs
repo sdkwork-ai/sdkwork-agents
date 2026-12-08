@@ -132,11 +132,11 @@ use sdkwork_agent_kernel::{
     KernelResult, PolicyDecision, PolicyProvider, PolicyRequest, PolicySubject, ProviderHealth,
     SecretAccessRequest, SecretCreateRequest, SecretProvider, SecretRotateRequest, SecretType,
 };
-use sdkwork_agents_runtime_facade::AgentEngineCatalog;
 use sdkwork_agents_remote_transport::{
     issue_device_for_session, DeviceDescriptor, DevicePrincipal, DeviceRegistry, RegistryLimits,
     RemoteTransportError, SessionPrincipal,
 };
+use sdkwork_agents_runtime_facade::AgentEngineCatalog;
 use sdkwork_code_kernel::CodeTaskIntent;
 use sdkwork_utils_rust::SdkWorkResultCode;
 use serde::{Deserialize, Serialize};
@@ -1867,10 +1867,7 @@ impl AgentHttpState {
     ///
     /// A deployment that must agree across replicas supplies a registry backed
     /// by shared storage; the default registry is process-local.
-    pub fn with_remote_device_registry(
-        mut self,
-        registry: Arc<Mutex<DeviceRegistry>>,
-    ) -> Self {
+    pub fn with_remote_device_registry(mut self, registry: Arc<Mutex<DeviceRegistry>>) -> Self {
         self.remote_devices = registry;
         self
     }
@@ -3081,12 +3078,9 @@ fn remote_transport_error_response(error: RemoteTransportError) -> Response {
             message,
             false,
         ),
-        RemoteTransportError::RateLimited => dsh_error_response(
-            StatusCode::TOO_MANY_REQUESTS,
-            "RATE_LIMITED",
-            message,
-            true,
-        ),
+        RemoteTransportError::RateLimited => {
+            dsh_error_response(StatusCode::TOO_MANY_REQUESTS, "RATE_LIMITED", message, true)
+        }
     }
 }
 
@@ -3098,10 +3092,7 @@ fn remote_transport_error_response(error: RemoteTransportError) -> Response {
 /// the same DSH envelope the plugin expects rather than the framework's
 /// RFC 9457 problem document.
 fn remote_session_principal(
-    principal: Result<
-        sdkwork_web_core::RequireDualToken,
-        sdkwork_web_core::WebFrameworkRejection,
-    >,
+    principal: Result<sdkwork_web_core::RequireDualToken, sdkwork_web_core::WebFrameworkRejection>,
 ) -> Result<(SessionPrincipal, DevicePrincipal), Response> {
     let Ok(sdkwork_web_core::RequireDualToken(context)) = principal else {
         return Err(remote_auth_invalid());
@@ -3115,9 +3106,11 @@ fn remote_session_principal(
         user_id: principal.user_id().to_owned(),
         session_id: principal.subject.session_id.clone(),
     };
-    session
-        .validate()
-        .map_err(remote_transport_error_response)?;
+    // A verified session that carries no tenant or no person cannot scope a
+    // device; it is an unusable credential, not a malformed request.
+    if session.validate().is_err() {
+        return Err(remote_auth_invalid());
+    }
     let device_principal = DevicePrincipal {
         tenant_id: session.tenant_id.clone(),
         organization_id: session.organization_id.clone(),
@@ -3137,10 +3130,7 @@ fn remote_devices(state: &AgentHttpState) -> std::sync::MutexGuard<'_, DeviceReg
 /// `POST /api/v1/devices/register` — registers (or renews) the caller's device.
 async fn remote_register_device(
     State(state): State<AgentHttpState>,
-    principal: Result<
-        sdkwork_web_core::RequireDualToken,
-        sdkwork_web_core::WebFrameworkRejection,
-    >,
+    principal: Result<sdkwork_web_core::RequireDualToken, sdkwork_web_core::WebFrameworkRejection>,
     body: Result<Json<RemoteRegisterDeviceRequest>, JsonRejection>,
 ) -> Response {
     let (session, _) = match remote_session_principal(principal) {
@@ -3184,10 +3174,7 @@ async fn remote_refresh_device_token(
 /// connect to from this list, and a Client device is not a connectable Host.
 async fn remote_list_devices(
     State(state): State<AgentHttpState>,
-    principal: Result<
-        sdkwork_web_core::RequireDualToken,
-        sdkwork_web_core::WebFrameworkRejection,
-    >,
+    principal: Result<sdkwork_web_core::RequireDualToken, sdkwork_web_core::WebFrameworkRejection>,
 ) -> Response {
     let (_, caller) = match remote_session_principal(principal) {
         Ok(caller) => caller,
@@ -3220,10 +3207,7 @@ async fn remote_list_devices(
 /// `DELETE /api/v1/devices/{deviceId}` — revokes a device the caller owns.
 async fn remote_delete_device(
     State(state): State<AgentHttpState>,
-    principal: Result<
-        sdkwork_web_core::RequireDualToken,
-        sdkwork_web_core::WebFrameworkRejection,
-    >,
+    principal: Result<sdkwork_web_core::RequireDualToken, sdkwork_web_core::WebFrameworkRejection>,
     device_id: Result<Path<String>, PathRejection>,
 ) -> Response {
     let (_, caller) = match remote_session_principal(principal) {
