@@ -48,41 +48,64 @@ mod route_manifest_contracts {
     }
 
     #[test]
-    fn combined_manifest_carries_the_remote_transport_device_authority() {
+    fn app_and_combined_manifests_carry_the_remote_transport_device_authority() {
         use sdkwork_web_contract::RouteAuth;
 
-        let manifest = combined_route_manifest();
-        for (method, path, operation_id, auth) in [
-            (
-                "POST",
-                "/api/v1/devices/register",
-                "agents.devices.register",
-                RouteAuth::DualToken,
-            ),
-            (
-                "POST",
-                "/api/v1/auth/refresh",
-                "agents.devices.refresh",
-                RouteAuth::Public,
-            ),
-            (
-                "GET",
-                "/api/v1/devices",
-                "agents.devices.list",
-                RouteAuth::DualToken,
-            ),
-            (
-                "DELETE",
-                "/api/v1/devices/device-1",
-                "agents.devices.delete",
-                RouteAuth::DualToken,
-            ),
+        for manifest in [app_route_manifest(), combined_route_manifest()] {
+            for (method, path, operation_id, auth) in [
+                (
+                    "POST",
+                    "/app/v3/api/ai/devices/register",
+                    "agents.devices.register",
+                    RouteAuth::DualToken,
+                ),
+                (
+                    "POST",
+                    "/app/v3/api/ai/devices/refresh",
+                    "agents.devices.refresh",
+                    RouteAuth::Public,
+                ),
+                (
+                    "GET",
+                    "/app/v3/api/ai/devices",
+                    "agents.devices.list",
+                    RouteAuth::DualToken,
+                ),
+                (
+                    "DELETE",
+                    "/app/v3/api/ai/devices/device-1",
+                    "agents.devices.delete",
+                    RouteAuth::DualToken,
+                ),
+            ] {
+                let matched = manifest
+                    .match_route(method, path)
+                    .unwrap_or_else(|| panic!("manifest must carry {method} {path}"));
+                assert_eq!(operation_id, matched.operation_id);
+                assert_eq!(auth, matched.auth);
+            }
+        }
+    }
+
+    #[test]
+    fn remote_transport_device_routes_are_app_api_surface_routes() {
+        use sdkwork_web_core::{classify_api_surface, WebApiSurface, WebRequestContextProfile};
+
+        // The Web Framework refuses an unclassified API surface before any
+        // handler runs, so the published paths must classify as app-api. This
+        // pins the prefix choice the endpoints' reachability depends on.
+        let profile = WebRequestContextProfile::default();
+        for path in [
+            "/app/v3/api/ai/devices/register",
+            "/app/v3/api/ai/devices/refresh",
+            "/app/v3/api/ai/devices",
+            "/app/v3/api/ai/devices/device-1",
         ] {
-            let matched = manifest
-                .match_route(method, path)
-                .unwrap_or_else(|| panic!("combined manifest must carry {method} {path}"));
-            assert_eq!(operation_id, matched.operation_id);
-            assert_eq!(auth, matched.auth);
+            assert_eq!(
+                WebApiSurface::AppApi,
+                classify_api_surface(path, &profile),
+                "{path} must be served by the app-api surface"
+            );
         }
     }
 

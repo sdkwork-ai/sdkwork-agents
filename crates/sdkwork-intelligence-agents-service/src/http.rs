@@ -2980,7 +2980,7 @@ fn facade_policy_subject(
 // `SdkWorkApiResponse` envelope. The authority never receives a tenant or user
 // from the request: the principal comes from the verified session alone.
 
-/// Body of `POST /api/v1/devices/register`.
+/// Body of `POST /app/v3/api/ai/devices/register`.
 #[derive(Deserialize)]
 struct RemoteRegisterDeviceRequest {
     /// Descriptor format version; only version 1 exists today.
@@ -2989,7 +2989,7 @@ struct RemoteRegisterDeviceRequest {
     device: DeviceDescriptor,
 }
 
-/// Body of `POST /api/v1/auth/refresh`.
+/// Body of `POST /app/v3/api/ai/devices/refresh`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RemoteRefreshDeviceRequest {
@@ -2997,7 +2997,7 @@ struct RemoteRefreshDeviceRequest {
     refresh_token: String,
 }
 
-/// One device as `GET /api/v1/devices` reports it.
+/// One device as `GET /app/v3/api/ai/devices` reports it.
 ///
 /// The identity key is deliberately absent: listing devices must not publish
 /// the end-to-end handshake key of every device on the account.
@@ -3127,7 +3127,7 @@ fn remote_devices(state: &AgentHttpState) -> std::sync::MutexGuard<'_, DeviceReg
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// `POST /api/v1/devices/register` — registers (or renews) the caller's device.
+/// `POST /app/v3/api/ai/devices/register` — registers (or renews) the caller's device.
 async fn remote_register_device(
     State(state): State<AgentHttpState>,
     principal: Result<sdkwork_web_core::RequireDualToken, sdkwork_web_core::WebFrameworkRejection>,
@@ -3150,7 +3150,7 @@ async fn remote_register_device(
     }
 }
 
-/// `POST /api/v1/auth/refresh` — rotates a device refresh token.
+/// `POST /app/v3/api/ai/devices/refresh` — rotates a device refresh token.
 ///
 /// No IAM session is involved: the refresh token is the proof, it is
 /// single-use, and it is bound to the device id in the body.
@@ -3168,7 +3168,7 @@ async fn remote_refresh_device_token(
     }
 }
 
-/// `GET /api/v1/devices` — the account's Host devices.
+/// `GET /app/v3/api/ai/devices` — the account's Host devices.
 ///
 /// Only Host devices are reported: the DSH Client resolves the Host it may
 /// connect to from this list, and a Client device is not a connectable Host.
@@ -3204,7 +3204,7 @@ async fn remote_list_devices(
     .into_response()
 }
 
-/// `DELETE /api/v1/devices/{deviceId}` — revokes a device the caller owns.
+/// `DELETE /app/v3/api/ai/devices/{deviceId}` — revokes a device the caller owns.
 async fn remote_delete_device(
     State(state): State<AgentHttpState>,
     principal: Result<sdkwork_web_core::RequireDualToken, sdkwork_web_core::WebFrameworkRejection>,
@@ -3241,15 +3241,23 @@ async fn remote_delete_device(
 /// Raw app-api route tree without gateway or web-framework middleware.
 pub fn build_app_routes() -> Router<AgentHttpState> {
     Router::new()
-        // Remote-transport device authority (ds-harness-remote). These root
-        // paths carry the plugin's DSH envelope, not the app-api envelope.
+        // Remote-transport device authority (ds-harness-remote). These app-api
+        // paths carry the plugin's DSH envelope, not the app-api envelope; the
+        // app-api surface is what gives them the framework's dual-token
+        // credential profile.
         .route(
-            "/api/v1/devices/register",
+            "/app/v3/api/ai/devices/register",
             post(remote_register_device),
         )
-        .route("/api/v1/auth/refresh", post(remote_refresh_device_token))
-        .route("/api/v1/devices", get(remote_list_devices))
-        .route("/api/v1/devices/{deviceId}", delete(remote_delete_device))
+        .route(
+            "/app/v3/api/ai/devices/refresh",
+            post(remote_refresh_device_token),
+        )
+        .route("/app/v3/api/ai/devices", get(remote_list_devices))
+        .route(
+            "/app/v3/api/ai/devices/{deviceId}",
+            delete(remote_delete_device),
+        )
         .route(
             "/app/v3/api/ai/workspaces",
             get(app_list_workspaces).post(app_create_workspace),

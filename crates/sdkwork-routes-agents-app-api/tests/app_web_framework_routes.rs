@@ -1,4 +1,4 @@
-use axum::body::Body;
+use axum::body::{to_bytes, Body};
 use axum::http::{header, Request, StatusCode};
 use sdkwork_agents_contract::env_test_lock;
 use sdkwork_iam_web_adapter::IamWebRequestContextResolver;
@@ -221,4 +221,151 @@ fn app_router_web_framework_enforces_exact_production_cors_origins() {
     std::env::remove_var("SDKWORK_ENVIRONMENT");
     std::env::remove_var("SDKWORK_AGENTS_ENVIRONMENT");
     std::env::remove_var("SDKWORK_CORS_ALLOWED_ORIGINS");
+}
+
+/// End-to-end proof that the remote-transport device authority is reachable on
+/// the app-api surface: the pipeline resolves the dual-token profile, the
+/// handler answers with the DSH token pair, and the credential-free refresh
+/// route needs no IAM session. Before the routes moved under `/app/v3/api` the
+/// pipeline refused the unclassified surface before any handler ran.
+#[test]
+fn remote_device_authority_is_reachable_through_the_app_api_pipeline() {
+    let _guard = env_test_lock();
+    std::env::set_var("SDKWORK_ENV", "dev");
+    std::env::set_var("SDKWORK_IAM_ALLOW_DEV_AUTH_FALLBACK", "true");
+    std::env::set_var("SDKWORK_AGENTS_ENVIRONMENT", "development");
+    std::env::remove_var("SDKWORK_ENVIRONMENT");
+
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let app = test_app();
+
+        // Without the dual-token pair the protected route fails closed at the
+        // pipeline boundary (before the handler).
+        let anonymous = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/app/v3/api/ai/devices/register")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({ "v": 1, "device": device_descriptor() }).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+
+        let registered = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/app/v3/api/ai/devices/register")
+                    .header("Authorization", agents_auth_token_bearer("30001"))
+                    .header("Access-Token", agents_access_token("30001"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({ "v": 1, "device": device_descriptor() }).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(registered.status(), StatusCode::OK);
+        let tokens = json_body(registered).await;
+        assert!(tokens["accessToken"]
+            .as_str()
+            .is_some_and(|value| !value.is_empty()));
+        assert!(tokens["refreshToken"]
+            .as_str()
+            .is_some_and(|value| !value.is_empty()));
+
+        let listed = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/app/v3/api/ai/devices")
+                    .header("Authorization", agents_auth_token_bearer("30001"))
+                    .header("Access-Token", agents_access_token("30001"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(listed.status(), StatusCode::OK);
+        let listed = json_body(listed).await;
+        let items = listed["items"].as_array().expect("device list items");
+        assert_eq!(1, items.len());
+        assert_eq!(
+            "device.host.pipeline",
+            items[0]["deviceId"].as_str().unwrap_or_default()
+        );
+        assert!(items[0].get("identityKey").is_none());
+        assert!(listed["nextCursor"].is_null());
+
+        // Refresh carries the single-use refresh token in the body and needs no
+        // IAM session at all.
+        let refreshed = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/app/v3/api/ai/devices/refresh")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({
+                            "deviceId": "device.host.pipeline",
+                            "refreshToken": tokens["refreshToken"],
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(refreshed.status(), StatusCode::OK);
+        let rotated = json_body(refreshed).await;
+        assert_ne!(tokens["refreshToken"], rotated["refreshToken"]);
+        assert_ne!(tokens["accessToken"], rotated["accessToken"]);
+
+        let revoked = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("DELETE")
+                    .uri("/app/v3/api/ai/devices/device.host.pipeline")
+                    .header("Authorization", agents_auth_token_bearer("30001"))
+                    .header("Access-Token", agents_access_token("30001"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(revoked.status(), StatusCode::OK);
+        assert_eq!("revoked", json_body(revoked).await["status"]);
+    });
+
+    std::env::remove_var("SDKWORK_ENV");
+    std::env::remove_var("SDKWORK_IAM_ALLOW_DEV_AUTH_FALLBACK");
+    std::env::remove_var("SDKWORK_AGENTS_ENVIRONMENT");
+}
+
+fn device_descriptor() -> serde_json::Value {
+    json!({
+        "deviceId": "device.host.pipeline",
+        "identityKey": "u7Zq3l0jXb1kKk9wYy2m8Q",
+        "role": "host",
+        "name": "Pipeline workstation",
+        "platform": "windows",
+    })
+}
+
+async fn json_body(response: axum::response::Response) -> serde_json::Value {
+    let bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("response body should be readable");
+    serde_json::from_slice(&bytes).expect("response body should be JSON")
 }

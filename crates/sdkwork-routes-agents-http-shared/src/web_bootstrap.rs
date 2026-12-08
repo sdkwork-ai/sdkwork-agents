@@ -158,7 +158,9 @@ fn agents_service_security_policy(environment: &WebEnvironment) -> SecurityPolic
 }
 
 pub fn app_route_manifest() -> HttpRouteManifest {
-    HttpRouteManifest::new(APP_ROUTES)
+    let mut routes = APP_ROUTES.to_vec();
+    routes.extend_from_slice(REMOTE_ROUTES);
+    HttpRouteManifest::from_owned_routes(routes)
 }
 
 pub fn backend_route_manifest() -> HttpRouteManifest {
@@ -169,40 +171,44 @@ pub fn open_route_manifest() -> HttpRouteManifest {
     HttpRouteManifest::new(OPEN_ROUTES)
 }
 
-/// Agent-owned routes that keep their published root paths instead of moving
-/// under an OpenAPI-derived surface prefix.
+/// Agent-owned routes served by the remote-transport device authority.
 ///
 /// `ds-harness-remote` registers a DSH device through the embedding
 /// application's verified IAM dual-token session and then rotates the device
-/// pair without IAM. Those are the plugin's own wire paths, so the manifest
-/// declares them here rather than in an authored OpenAPI document: the app-api
-/// spec is the `/app/v3/api` surface authority, and placing a root path in it
-/// would describe a mount that surface does not serve.
+/// pair without IAM. The routes live on the app-api surface on purpose: any
+/// other prefix classifies as an unclassified surface, which the Web Framework
+/// refuses before the handler runs, so the app-api dual-token profile is what
+/// makes them reachable.
+///
+/// They are declared here rather than in the authored app-api OpenAPI document
+/// because that document is the generated contract for the managed-store
+/// operations; these handlers answer with the plugin's DSH envelope instead of
+/// the SDKWork `SdkWorkApiResponse` envelope.
 ///
 /// Credential-free refresh is deliberate: the refresh token in the typed body
 /// is the complete proof, exactly like the SDKWork `refresh-token` profile.
 pub const REMOTE_ROUTES: &[sdkwork_web_contract::HttpRoute] = &[
     sdkwork_web_contract::HttpRoute::dual_token(
         sdkwork_web_contract::HttpMethod::Post,
-        "/api/v1/devices/register",
+        "/app/v3/api/ai/devices/register",
         "remote-transport",
         "agents.devices.register",
     ),
     sdkwork_web_contract::HttpRoute::public(
         sdkwork_web_contract::HttpMethod::Post,
-        "/api/v1/auth/refresh",
+        "/app/v3/api/ai/devices/refresh",
         "remote-transport",
         "agents.devices.refresh",
     ),
     sdkwork_web_contract::HttpRoute::dual_token(
         sdkwork_web_contract::HttpMethod::Get,
-        "/api/v1/devices",
+        "/app/v3/api/ai/devices",
         "remote-transport",
         "agents.devices.list",
     ),
     sdkwork_web_contract::HttpRoute::dual_token(
         sdkwork_web_contract::HttpMethod::Delete,
-        "/api/v1/devices/{deviceId}",
+        "/app/v3/api/ai/devices/{deviceId}",
         "remote-transport",
         "agents.devices.delete",
     ),

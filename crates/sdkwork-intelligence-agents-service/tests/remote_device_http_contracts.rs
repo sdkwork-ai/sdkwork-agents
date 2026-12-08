@@ -20,6 +20,18 @@ use sdkwork_web_core::{WebAuthMode, WebRequestContext, WebRequestPrincipal};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
+/// The device authority lives on the app-api surface: the Web Framework
+/// resolves the dual-token profile (and the credential-free refresh profile)
+/// from that surface, and any other prefix classifies as an unclassified
+/// surface the pipeline refuses before the handler runs.
+const REGISTER_PATH: &str = "/app/v3/api/ai/devices/register";
+const REFRESH_PATH: &str = "/app/v3/api/ai/devices/refresh";
+const LIST_PATH: &str = "/app/v3/api/ai/devices";
+
+fn delete_path(device_id: &str) -> String {
+    format!("/app/v3/api/ai/devices/{device_id}")
+}
+
 fn test_state() -> AgentHttpState {
     AgentHttpState::new(
         InMemoryAgentRepository::new(),
@@ -117,7 +129,7 @@ async fn register(
     send(
         app,
         "POST",
-        "/api/v1/devices/register",
+        REGISTER_PATH,
         Some(register_body(device_id, role, identity_key)),
     )
     .await
@@ -169,7 +181,7 @@ async fn a_registration_without_dual_tokens_is_unauthorized() {
     let (refresh_status, refresh_body) = send(
         &app,
         "POST",
-        "/api/v1/auth/refresh",
+        REFRESH_PATH,
         Some(json!({"deviceId": "device.host.1", "refreshToken": "unknown"})),
     )
     .await;
@@ -204,7 +216,7 @@ async fn refreshing_rotates_the_device_pair_and_retires_the_old_token() {
     let (status, rotated) = send(
         &app,
         "POST",
-        "/api/v1/auth/refresh",
+        REFRESH_PATH,
         Some(json!({"deviceId": "device.host.1", "refreshToken": refresh_token})),
     )
     .await;
@@ -222,7 +234,7 @@ async fn refreshing_rotates_the_device_pair_and_retires_the_old_token() {
     let (replay_status, replay_body) = send(
         &app,
         "POST",
-        "/api/v1/auth/refresh",
+        REFRESH_PATH,
         Some(json!({"deviceId": "device.host.1", "refreshToken": refresh_token})),
     )
     .await;
@@ -233,7 +245,7 @@ async fn refreshing_rotates_the_device_pair_and_retires_the_old_token() {
     let (access_status, access_body) = send(
         &app,
         "POST",
-        "/api/v1/auth/refresh",
+        REFRESH_PATH,
         Some(json!({
             "deviceId": "device.host.1",
             "refreshToken": rotated["accessToken"],
@@ -260,7 +272,7 @@ async fn listing_reports_only_the_callers_host_devices_without_identity_keys() {
     .await;
     register(&other, "device.host.2", "host", "otherKeyAAAAAAAAAAAAAA").await;
 
-    let (status, body) = send(&owner, "GET", "/api/v1/devices", None).await;
+    let (status, body) = send(&owner, "GET", LIST_PATH, None).await;
     assert_eq!(StatusCode::OK, status);
     let items = body["items"].as_array().expect("items must be an array");
     assert_eq!(
@@ -293,24 +305,24 @@ async fn deleting_enforces_device_ownership() {
     // A device that belongs to somebody else reads as absent, so the endpoint
     // cannot be used to probe foreign device ids.
     let (foreign_status, foreign_body) =
-        send(&owner, "DELETE", "/api/v1/devices/device.host.2", None).await;
+        send(&owner, "DELETE", &delete_path("device.host.2"), None).await;
     assert_eq!(StatusCode::NOT_FOUND, foreign_status);
     assert_dsh_error(&foreign_body, "DEVICE_NOT_FOUND", false);
 
-    let (status, body) = send(&owner, "DELETE", "/api/v1/devices/device.host.1", None).await;
+    let (status, body) = send(&owner, "DELETE", &delete_path("device.host.1"), None).await;
     assert_eq!(StatusCode::OK, status);
     assert_eq!("revoked", body["status"].as_str().unwrap_or_default());
 
     // A revoked device is no longer listed, and deleting it again reports the
     // revocation instead of pretending it never existed.
-    let (_, listed) = send(&owner, "GET", "/api/v1/devices", None).await;
+    let (_, listed) = send(&owner, "GET", LIST_PATH, None).await;
     assert!(listed["items"]
         .as_array()
         .expect("items")
         .iter()
         .all(|item| item["deviceId"] != "device.host.1"));
     let (repeated_status, repeated_body) =
-        send(&owner, "DELETE", "/api/v1/devices/device.host.1", None).await;
+        send(&owner, "DELETE", &delete_path("device.host.1"), None).await;
     assert_eq!(StatusCode::FORBIDDEN, repeated_status);
     assert_dsh_error(&repeated_body, "DEVICE_REVOKED", false);
 }
@@ -323,7 +335,7 @@ async fn an_invalid_descriptor_is_a_bad_request() {
     let (status, body) = send(
         &app,
         "POST",
-        "/api/v1/devices/register",
+        REGISTER_PATH,
         Some(json!({
             "v": 1,
             "device": {
@@ -343,7 +355,7 @@ async fn an_invalid_descriptor_is_a_bad_request() {
     let (version_status, version_body) = send(
         &app,
         "POST",
-        "/api/v1/devices/register",
+        REGISTER_PATH,
         Some(json!({
             "v": 2,
             "device": {
@@ -363,7 +375,7 @@ async fn an_invalid_descriptor_is_a_bad_request() {
     let (role_status, role_body) = send(
         &app,
         "POST",
-        "/api/v1/devices/register",
+        REGISTER_PATH,
         Some(register_body(
             "device.host.1",
             "peer",
