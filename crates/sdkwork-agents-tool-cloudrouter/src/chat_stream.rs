@@ -1,8 +1,11 @@
 //! Live LLM gateway streaming for the four supported wire protocols.
 //!
-//! Uses the blocking reqwest client so turn workers can incrementally parse
-//! upstream SSE without nesting Tokio runtimes inside \`spawn_blocking\`
-//! workers. Every protocol's SSE frames are normalized into
+//! The request is dispatched through the generated Cloud Router Rust SDK
+//! (`SdkworkAiClient::request_bytes_stream`): the SDK owns the base URL, the
+//! credential headers and the response budget, while the incremental chunk
+//! reader is bridged onto the blocking turn worker so SSE frames are parsed as
+//! they arrive instead of after the whole completion. Every protocol's SSE
+//! frames are normalized into
 //! [`CloudRouterStreamDelta`] (visible answer / reasoning / tool-call
 //! fragments), so callers stay protocol-agnostic:
 //!
@@ -11,14 +14,11 @@
 //! - `google_content`: `candidates[0].content.parts[].text` (alt=sse frames)
 //! - `openai_responses`: `response.output_text.delta` events
 
-use std::io::Read;
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use cloudrouter_open_sdk::models::OpenAiChatCompletionRequest;
 use cloudrouter_open_sdk::SdkworkError;
-use reqwest::blocking::Client;
-use reqwest::header::{HeaderMap, HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_TYPE};
+use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION};
 use serde_json::Value;
 
 use crate::credentials::HopCredentials;
@@ -39,16 +39,24 @@ const STREAM_REQUEST_TIMEOUT: Duration = Duration::from_secs(1800);
 /// worker past this bound even when every frame arrives before the idle
 /// timeout of the upstream gateway.
 const MAX_STREAM_BODY_BYTES: usize = 64 * 1024 * 1024;
-/// TCP connect bound for the gateway request.
-const STREAM_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Upper bound on the number of tool calls one round may reconstruct.
 ///
 /// Aligned with the transport's `parallel_tool_calls: false`: a well-behaved
 /// upstream streams one call per round, so this is far above any legitimate
 /// count while keeping an upstream-supplied `index` from sizing an allocation.
 const MAX_STREAMED_TOOL_CALLS: usize = 64;
-/// Maximum bytes retained from an upstream error response body.
-const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
+/// Idle ceiling between SDK stream chunks.
+///
+/// The SDK's own total-request timeout bounds a stalled stream eventually, but
+/// a turn worker holds a provider slot while it waits; this guard turns a
+/// silently stalled stream into a transport failure long before that.
+const STREAM_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+/// Chunks buffered between the SDK stream thread and the blocking turn worker.
+const SDK_STREAM_CHANNEL_DEPTH: usize = 8;
+/// Status used for failures raised *inside* the SDK stream bridge (thread,
+/// channel or idle guard). The upstream never answered, so this is a bad-gateway
+/// class transport failure, not an upstream status of its own.
+const SDK_STREAM_TRANSPORT_FAILURE_STATUS: u16 = 502;
 
 /// One tool call reconstructed from the streamed `tool_calls` deltas.
 ///
@@ -703,76 +711,235 @@ fn consume_sse_buffer(
     *finish_reason = accumulator.finish_reason;
 }
 
-fn streaming_client() -> &'static Client {
-    static CLIENT: OnceLock<Client> = OnceLock::new();
-    CLIENT.get_or_init(|| {
-        Client::builder()
-            .connect_timeout(STREAM_CONNECT_TIMEOUT)
-            .timeout(STREAM_REQUEST_TIMEOUT)
-            .pool_max_idle_per_host(8)
-            .build()
-            .expect("cloud router streaming http client")
-    })
-}
-
-fn open_gateway_response(
+/// Opens one streamed Cloud Router open-api response through the generated
+/// Rust SDK.
+///
+/// The transport is the SDK's `request_bytes_stream`: the SDK owns the base-URL
+/// join, the credential headers, the total-request timeout and the bounded
+/// error-body read, while `next_chunk` delivers the SSE body incrementally, so
+/// the caller keeps the same first-token latency the previous hand-rolled
+/// blocking client provided. (The SDK's `stream` helper is deliberately not
+/// used here: it buffers the whole response before yielding events, which would
+/// turn every turn into a wait-for-completion.)
+fn open_gateway_stream(
     base_url: &str,
     endpoint: &str,
     auth_token: &str,
     access_token: Option<&str>,
     body: &Value,
-    accept: &'static str,
-) -> Result<reqwest::blocking::Response, SdkworkError> {
-    let mut headers = HeaderMap::new();
-    apply_dual_token_headers(&mut headers, auth_token, access_token)?;
-    headers.insert(ACCEPT, HeaderValue::from_static(accept));
-    headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+) -> Result<SdkStreamBody, SdkworkError> {
+    let mut config = cloudrouter_open_sdk::SdkworkConfig::new(base_url);
+    config.timeout_ms = u64::try_from(STREAM_REQUEST_TIMEOUT.as_millis()).unwrap_or(u64::MAX);
+    config.max_response_body_bytes = MAX_STREAM_BODY_BYTES;
 
-    let url = format!("{}{}", base_url.trim_end_matches('/'), endpoint);
-    let client = streaming_client();
-    let response = client.post(url).headers(headers).json(body).send()?;
-    let status = response.status();
-    if !status.is_success() {
-        // The error body must be drained before returning so callers see the
-        // gateway's structured error payload instead of a truncated stream.
-        // It is read with a byte ceiling: an unbounded `text()` on a hostile or
-        // misbehaving upstream error page is a memory exhaustion vector on the
-        // request path, and only the first few kilobytes ever describe the cause.
-        let body = read_error_body_bounded(response);
-        return Err(SdkworkError::HttpStatus {
-            status: status.as_u16(),
-            body,
-        });
-    }
-    Ok(response)
+    let endpoint = endpoint.to_string();
+    let body = body.clone();
+    let auth_token = auth_token.trim().to_string();
+    let access_token = access_token.map(str::to_string);
+    let (sender, receiver) = std::sync::mpsc::sync_channel(SDK_STREAM_CHANNEL_DEPTH);
+    std::thread::Builder::new()
+        .name("cloudrouter-sdk-stream".to_string())
+        .spawn(move || {
+            let runtime = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
+                Ok(runtime) => runtime,
+                Err(error) => {
+                    let _ = sender.send(Err(format!(
+                        "cloud router SDK stream runtime failed: {error}"
+                    )));
+                    return;
+                }
+            };
+            runtime.block_on(async move {
+                let client = match cloudrouter_open_sdk::SdkworkAiClient::new(config) {
+                    Ok(client) => client,
+                    Err(error) => {
+                        let _ = sender.send(Err(error.to_string()));
+                        return;
+                    }
+                };
+                // Same order as the RIG provider: the access token first, so
+                // the `Authorization` bearer set afterwards is never dropped by
+                // the SDK's header hygiene.
+                if let Some(access_token) = access_token.as_deref() {
+                    client.set_access_token(access_token);
+                }
+                if !auth_token.is_empty() {
+                    client.set_auth_token(&auth_token);
+                }
+                client.set_header("Accept", "text/event-stream");
+
+                let mut stream = match client
+                    .http_client()
+                    .request_bytes_stream(
+                        reqwest::Method::POST,
+                        &endpoint,
+                        Some(&body),
+                        None,
+                        None,
+                        Some("application/json"),
+                        false,
+                        false,
+                    )
+                    .await
+                {
+                    Ok(stream) => stream,
+                    Err(error) => {
+                        let _ = sender.send(Err(error.to_string()));
+                        return;
+                    }
+                };
+                loop {
+                    match stream.next_chunk().await {
+                        Ok(Some(chunk)) => {
+                            if sender.send(Ok(chunk)).is_err() {
+                                return;
+                            }
+                        }
+                        Ok(None) => return,
+                        Err(error) => {
+                            let _ = sender.send(Err(error.to_string()));
+                            return;
+                        }
+                    }
+                }
+            });
+        })
+        .map_err(|error| SdkworkError::HttpStatus {
+            status: SDK_STREAM_TRANSPORT_FAILURE_STATUS,
+            body: format!("cloud router SDK stream thread failed: {error}"),
+        })?;
+
+    Ok(SdkStreamBody {
+        receiver,
+        pending: Vec::new(),
+        offset: 0,
+        finished: false,
+    })
 }
 
-/// Reads an unsuccessful response body, capped at
-/// [`MAX_ERROR_BODY_BYTES`](MAX_ERROR_BODY_BYTES).
-fn read_error_body_bounded(response: reqwest::blocking::Response) -> String {
-    use std::io::Read;
+/// Body of one open-api stream, delivered through the SDK as it arrives.
+struct SdkStreamBody {
+    receiver: std::sync::mpsc::Receiver<Result<Vec<u8>, String>>,
+    pending: Vec<u8>,
+    offset: usize,
+    finished: bool,
+}
 
-    let mut buffer = Vec::new();
-    let mut reader = response;
-    let mut chunk = [0_u8; 8 * 1024];
-    loop {
-        match reader.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(read) => {
-                let remaining = MAX_ERROR_BODY_BYTES.saturating_sub(buffer.len());
-                if remaining == 0 {
-                    break;
+impl SdkStreamBody {
+    /// Reads the next bytes, blocking the turn worker until the SDK delivers a
+    /// chunk, the stream ends, or the idle guard trips.
+    fn read(&mut self, buf: &mut [u8]) -> Result<usize, SdkworkError> {
+        while self.offset >= self.pending.len() {
+            if self.finished {
+                return Ok(0);
+            }
+            match self.receiver.recv_timeout(STREAM_IDLE_TIMEOUT) {
+                Ok(Ok(chunk)) => {
+                    self.pending = chunk;
+                    self.offset = 0;
                 }
-                let take = read.min(remaining);
-                buffer.extend_from_slice(&chunk[..take]);
-                if take < read {
-                    break;
+                Ok(Err(message)) => {
+                    self.finished = true;
+                    return Err(SdkworkError::HttpStatus {
+                        status: SDK_STREAM_TRANSPORT_FAILURE_STATUS,
+                        body: message,
+                    });
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                    self.finished = true;
+                    return Err(SdkworkError::HttpStatus {
+                        status: SDK_STREAM_TRANSPORT_FAILURE_STATUS,
+                        body: format!(
+                            "cloud router stream stalled: no chunk within {} seconds",
+                            STREAM_IDLE_TIMEOUT.as_secs()
+                        ),
+                    });
+                }
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                    self.finished = true;
+                    return Ok(0);
                 }
             }
-            Err(_) => break,
         }
+        let available = &self.pending[self.offset..];
+        let written = available.len().min(buf.len());
+        if written == 0 {
+            return Ok(0);
+        }
+        buf[..written].copy_from_slice(&available[..written]);
+        self.offset += written;
+        Ok(written)
     }
-    String::from_utf8_lossy(&buffer).into_owned()
+}
+
+/// Executes one non-streaming open-api request through the generated Rust SDK
+/// and returns its raw JSON body.
+///
+/// The async SDK call runs on a dedicated thread with its own runtime, mirroring
+/// the streaming bridge, so the synchronous turn worker never nests runtimes.
+fn open_gateway_completion(
+    base_url: &str,
+    endpoint: &str,
+    auth_token: &str,
+    access_token: Option<&str>,
+    body: &Value,
+) -> Result<Vec<u8>, SdkworkError> {
+    let mut config = cloudrouter_open_sdk::SdkworkConfig::new(base_url);
+    config.timeout_ms = u64::try_from(STREAM_REQUEST_TIMEOUT.as_millis()).unwrap_or(u64::MAX);
+    // One ceiling for both body shapes: the SDK also enforces it on a non-2xx
+    // diagnostic read, so a hostile error page can never outgrow a stream.
+    config.max_response_body_bytes = MAX_STREAM_BODY_BYTES;
+
+    let endpoint = endpoint.to_string();
+    let body = body.clone();
+    let auth_token = auth_token.trim().to_string();
+    let access_token = access_token.map(str::to_string);
+    let handle = std::thread::Builder::new()
+        .name("cloudrouter-sdk-completion".to_string())
+        .spawn(move || -> Result<Vec<u8>, SdkworkError> {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|error| SdkworkError::HttpStatus {
+                    status: SDK_STREAM_TRANSPORT_FAILURE_STATUS,
+                    body: format!("cloud router SDK completion runtime failed: {error}"),
+                })?;
+            runtime.block_on(async move {
+                let client = cloudrouter_open_sdk::SdkworkAiClient::new(config)?;
+                if let Some(access_token) = access_token.as_deref() {
+                    client.set_access_token(access_token);
+                }
+                if !auth_token.is_empty() {
+                    client.set_auth_token(&auth_token);
+                }
+                client
+                    .http_client()
+                    .request_bytes(
+                        reqwest::Method::POST,
+                        &endpoint,
+                        Some(&body),
+                        None,
+                        None,
+                        Some("application/json"),
+                        false,
+                        false,
+                    )
+                    .await
+            })
+        })
+        .map_err(|error| SdkworkError::HttpStatus {
+            status: SDK_STREAM_TRANSPORT_FAILURE_STATUS,
+            body: format!("cloud router SDK completion thread failed: {error}"),
+        })?;
+    handle
+        .join()
+        .map_err(|_| SdkworkError::HttpStatus {
+            status: SDK_STREAM_TRANSPORT_FAILURE_STATUS,
+            body: "cloud router SDK completion thread panicked".to_string(),
+        })?
 }
 
 /// Streams one completion from the Cloud Router gateway over the requested
@@ -879,15 +1046,13 @@ fn stream_gateway_body(
     on_delta: &mut dyn FnMut(CloudRouterStreamDelta),
 ) -> Result<CloudRouterChatStreamResult, SdkworkError> {
     let endpoint = protocol.streaming_endpoint(model_key);
-    let mut response = open_gateway_response(
+    let mut response = open_gateway_stream(
         base_url,
         &endpoint,
         auth_token,
         access_token,
         &body,
-        "text/event-stream",
     )?;
-    let status = response.status();
 
     let mut buffer = String::new();
     let mut accumulator = StreamAccumulator::new(on_delta);
@@ -896,19 +1061,14 @@ fn stream_gateway_body(
 
     let mut received_bytes: usize = 0;
     loop {
-        let read = response
-            .read(&mut chunk_buf)
-            .map_err(|error| SdkworkError::HttpStatus {
-                status: status.as_u16(),
-                body: format!("failed to read cloud router stream body: {error}"),
-            })?;
+        let read = response.read(&mut chunk_buf)?;
         if read == 0 {
             break;
         }
         received_bytes = received_bytes.saturating_add(read);
         if received_bytes > MAX_STREAM_BODY_BYTES {
             return Err(SdkworkError::HttpStatus {
-                status: status.as_u16(),
+                status: SDK_STREAM_TRANSPORT_FAILURE_STATUS,
                 body: format!(
                     "cloud router stream exceeded the maximum body size of {MAX_STREAM_BODY_BYTES} bytes"
                 ),
@@ -922,7 +1082,7 @@ fn stream_gateway_body(
         accumulator.flush_remaining(protocol, parser.as_mut(), &buffer);
     }
 
-    finish_accumulated_stream(accumulator, status.as_u16())
+    finish_accumulated_stream(accumulator, 200)
 }
 
 /// Accumulates one already-buffered SSE body into a chat stream result.
@@ -1185,23 +1345,17 @@ pub fn create_llm_completion_blocking(
     request.stream = Some(false);
     let body = build_protocol_request_body(protocol, &request, false);
     let endpoint = protocol.endpoint(&request.model);
-    let response = open_gateway_response(
-        base_url,
-        &endpoint,
-        auth_token,
-        access_token,
-        &body,
-        "application/json",
-    )?;
-    let status = response.status();
-    let payload: Value = response.json().map_err(|error| SdkworkError::HttpStatus {
-        status: status.as_u16(),
-        body: format!("failed to decode cloud router completion body: {error}"),
+    let bytes = open_gateway_completion(base_url, &endpoint, auth_token, access_token, &body)?;
+    let payload: Value = serde_json::from_slice(&bytes).map_err(|error| {
+        SdkworkError::HttpStatus {
+            status: SDK_STREAM_TRANSPORT_FAILURE_STATUS,
+            body: format!("failed to decode cloud router completion body: {error}"),
+        }
     })?;
     let result = normalize_completion_payload(protocol, &payload);
     if result.content.trim().is_empty() {
         return Err(SdkworkError::HttpStatus {
-            status: status.as_u16(),
+            status: SDK_STREAM_TRANSPORT_FAILURE_STATUS,
             body: "cloud router returned no assistant content".to_string(),
         });
     }
@@ -1211,7 +1365,12 @@ pub fn create_llm_completion_blocking(
 #[cfg(test)]
 mod tests {
     use super::*;
+    // The production module no longer reads a response with `Read` or sets
+    // `Content-Type` itself (the SDK owns both), but the mock gateway below
+    // parses the wire request, so the tests still need them directly.
+    use reqwest::header::CONTENT_TYPE;
     use serde_json::json;
+    use std::io::Read;
 
     /// Reads one complete HTTP request from the mock socket: headers plus the
     /// full `Content-Length` body. hyper 1.x (reqwest 0.13) sends the request

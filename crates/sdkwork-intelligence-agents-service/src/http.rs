@@ -15774,9 +15774,14 @@ pub(crate) fn extract_bearer_auth_token(headers: &HeaderMap) -> Option<String> {
         .to_str()
         .ok()?
         .trim();
-    let token = value
-        .strip_prefix("Bearer ")
-        .or_else(|| value.strip_prefix("bearer "))?;
+    // The auth scheme is case-insensitive (RFC 9110 §11.1), and deployments
+    // behind a gateway/proxy have shown up sending `BEARER`. Matching only the
+    // two lowercase forms silently dropped the caller's identity, which turned a
+    // user-scoped turn into a caller-less one (deployment-key billing).
+    let (scheme, token) = value.split_once(char::is_whitespace)?;
+    if !scheme.eq_ignore_ascii_case("bearer") {
+        return None;
+    }
     let token = token.trim();
     (!token.is_empty()).then(|| token.to_string())
 }
@@ -15825,6 +15830,33 @@ mod tests {
     use axum::http::{Request, StatusCode};
     use axum::Extension;
     use tower::ServiceExt;
+
+    /// The auth scheme is case-insensitive (RFC 9110 §11.1). Dropping a
+    /// `BEARER` credential turned a user-scoped turn into a caller-less one,
+    /// which ran it under the deployment key instead of the logged-in user.
+    #[test]
+    fn bearer_scheme_is_case_insensitive_and_never_yields_an_empty_token() {
+        let mut headers = HeaderMap::new();
+        for (value, expected) in [
+            ("Bearer tok", Some("tok")),
+            ("bearer tok", Some("tok")),
+            ("BEARER tok", Some("tok")),
+            ("Bearer   tok  ", Some("tok")),
+            ("Bearer ", None),
+            ("Bearer    ", None),
+            ("Basic tok", None),
+            ("tok", None),
+            ("", None),
+        ] {
+            headers.insert(axum::http::header::AUTHORIZATION, value.parse().unwrap());
+            assert_eq!(
+                extract_bearer_auth_token(&headers).as_deref(),
+                expected,
+                "Authorization: {value:?}"
+            );
+        }
+        assert_eq!(extract_bearer_auth_token(&HeaderMap::new()), None);
+    }
 
     /// Serializes model configuration tests: applying a configuration now
     /// materializes into the real CLI-native config files (codex config.toml,

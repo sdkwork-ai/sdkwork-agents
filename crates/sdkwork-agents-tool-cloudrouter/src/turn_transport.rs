@@ -29,7 +29,9 @@
 use std::sync::Arc;
 
 use cloudrouter_open_sdk::SdkworkError;
-use sdkwork_utils_rust::service_base_url::{mode_of_deployment_profile, ServiceMode};
+use sdkwork_utils_rust::service_base_url::{
+    mode_of_deployment_profile, registry_http_target, RegistryHttpTarget, ServiceMode,
+};
 
 use crate::chat_stream::{
     stream_chat_completion_with_tools_blocking, stream_llm_completion_blocking,
@@ -205,10 +207,18 @@ impl CloudRouterTurnTransport {
             return Err(CloudRouterTransportError::EmbeddedSurfaceNotWired);
         }
 
-        crate::client::resolve_cloudrouter_base_url()
+        let configured = crate::client::resolve_cloudrouter_base_url()
             .into_required()
-            .map(|base_url| Self::Http { base_url })
-            .map_err(|error| CloudRouterTransportError::NoBaseUrl(error.to_string()))
+            .map_err(|error| CloudRouterTransportError::NoBaseUrl(error.to_string()))?;
+        // 4. Dial the split deployment. A healthy instance selected by the
+        //    process-wide HTTP service registry wins over the configured
+        //    topology value (`DISCOVERY_SPEC.md` §12.1): the configured value is
+        //    the authored public URL, which bypasses per-instance load
+        //    balancing and cannot follow a moved instance. It remains the
+        //    documented fallback when discovery is disabled, has no healthy
+        //    target, or the process is still warming its first snapshot.
+        let base_url = choose_http_base_url(configured, registry_http_target("cloudrouter"));
+        Ok(Self::Http { base_url })
     }
 
     /// Streams one chat completion over the selected transport.
@@ -248,6 +258,21 @@ fn explicit_override() -> Option<String> {
         .ok()
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty())
+}
+
+/// Picks the HTTP origin for the split arm.
+///
+/// A healthy registry instance wins over the configured topology value
+/// (`DISCOVERY_SPEC.md` §12.1): the configured value is the authored public URL,
+/// which names one origin and can neither follow a moved instance nor balance
+/// across replicas. When discovery is disabled, has no healthy target, or the
+/// process has not loaded its first snapshot yet, the configured value is used
+/// unchanged so the deployment keeps working. Split out as a pure function so
+/// both branches are assertable without installing a process-wide registry.
+fn choose_http_base_url(configured: String, registry_target: Option<RegistryHttpTarget>) -> String {
+    registry_target
+        .map(|target| target.base_url)
+        .unwrap_or(configured)
 }
 
 fn stream_over_http(
@@ -656,6 +681,38 @@ mod tests {
             }
             _ => panic!("expected the explicit override to select the HTTP arm"),
         }
+    }
+
+    fn registry_target(base_url: &str) -> RegistryHttpTarget {
+        RegistryHttpTarget {
+            service: "cloudrouter".to_string(),
+            instance_id: "standalone.production.i1:2ac403e73ad5:8080".to_string(),
+            base_url: base_url.to_string(),
+        }
+    }
+
+    /// A healthy registry instance must win over the authored topology URL: the
+    /// authored value names a single origin, so it can neither follow a moved
+    /// instance nor balance across replicas.
+    #[test]
+    fn split_transport_prefers_a_registry_target() {
+        assert_eq!(
+            choose_http_base_url(
+                "https://router.sdkwork.com".to_string(),
+                Some(registry_target("http://172.21.48.7:8080")),
+            ),
+            "http://172.21.48.7:8080"
+        );
+    }
+
+    /// Discovery is optional: without a healthy target the configured value is
+    /// used unchanged, so a deployment that has not migrated keeps working.
+    #[test]
+    fn split_transport_falls_back_to_the_configured_url() {
+        assert_eq!(
+            choose_http_base_url("https://router.sdkwork.com".to_string(), None),
+            "https://router.sdkwork.com"
+        );
     }
 
     #[test]
