@@ -77,9 +77,34 @@ pub const HOST_ROUTE_UNAVAILABLE_DETAIL_KEY: &str = "host_route_unavailable";
 /// retrying can fix. Collapsing them into one 50301 is what made the original
 /// incident undiagnosable from the client-visible error alone.
 pub const RUNTIME_MODE_TRANSPORT_ERROR: &str = "managed-agent-transport-error";
+/// Runtime mode when the upstream refused the turn we composed (an
+/// OpenAI-compatible provider answering `400/422`).
+///
+/// Distinct from [`RUNTIME_MODE_INFERENCE_ERROR`] because retrying the
+/// identical request can never succeed: it must reach the caller as a
+/// client-visible rejection, not as "service unavailable". Reporting it as 503
+/// is what taught clients to retry a permanent failure and drove the
+/// invocation plane into throttling.
+pub const RUNTIME_MODE_REQUEST_REJECTED: &str = "managed-agent-request-rejected";
+/// Runtime mode when the upstream throttled the turn (`429`).
+///
+/// Distinct from both the outage and the rejection classes: the caller should
+/// retry later, so the boundary answers 429 instead of a 503 that reads as an
+/// incident.
+pub const RUNTIME_MODE_RATE_LIMITED: &str = "managed-agent-rate-limited";
 
 pub fn is_inference_error(runtime_mode: &str) -> bool {
     runtime_mode == RUNTIME_MODE_INFERENCE_ERROR
+}
+
+/// Whether the turn failed because the upstream rejected the request itself.
+pub fn is_request_rejected_error(runtime_mode: &str) -> bool {
+    runtime_mode == RUNTIME_MODE_REQUEST_REJECTED
+}
+
+/// Whether the turn failed because the upstream throttled it.
+pub fn is_rate_limited_error(runtime_mode: &str) -> bool {
+    runtime_mode == RUNTIME_MODE_RATE_LIMITED
 }
 
 /// Whether the turn failed because the sandbox execution route could not be

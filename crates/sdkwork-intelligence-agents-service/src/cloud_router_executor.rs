@@ -38,6 +38,162 @@ const MAX_CLOUDROUTER_STREAM_CHUNKS: usize = 8_192;
 /// with the facade engine path (`MAX_AGENT_ENGINE_STREAM_OUTPUT_BYTES`).
 const MAX_CLOUDROUTER_STREAM_OUTPUT_BYTES: usize = 4_194_304;
 
+/// Maximum provider-visible function-name length accepted by the OpenAI chat
+/// completions wire.
+const TOOL_WIRE_NAME_MAX_LEN: usize = 64;
+
+/// Per-turn mapping between the agent toolkit's names and the names actually
+/// placed on the provider wire.
+///
+/// The toolkit names tools the way an operator reads them
+/// (`mcp__generations__image.create`), and the model-visible name deliberately
+/// equals the dispatch id so an echoed call round-trips. OpenAI-compatible
+/// upstreams do not accept that vocabulary: DeepSeek rejects any
+/// `tools[].function.name` that does not match `^[a-zA-Z0-9_-]+$` with
+/// `400 invalid_request_error`, which failed every turn carrying such a tool.
+///
+/// The mapping normalizes each name to the provider alphabet, keeps it within
+/// the accepted length, disambiguates collisions, and remembers the reverse
+/// direction so a returned `tool_calls[].function.name` resolves back to the
+/// real toolkit entry. It is built once per turn so every completion round of
+/// the loop and the echoed assistant `tool_calls` reuse the same aliases.
+#[derive(Debug, Default)]
+struct ToolWireNames {
+    wire_by_original: std::collections::BTreeMap<String, String>,
+    original_by_wire: std::collections::BTreeMap<String, String>,
+}
+
+impl ToolWireNames {
+    fn from_tools(tools: &[TurnToolDescriptor]) -> Self {
+        let mut mapping = Self::default();
+        for descriptor in tools {
+            // `name` is the model-visible function name; fall back to the
+            // dispatch id for descriptors assembled without one. The same helper
+            // keys the lookup in `build_openai_tools_json`, so an unnamed
+            // descriptor cannot slip through as an empty wire name.
+            let original = toolkit_tool_name(descriptor).to_string();
+            if mapping.wire_by_original.contains_key(&original) {
+                continue;
+            }
+            let mut wire = provider_safe_tool_name(&original);
+            // Two distinct toolkit names can normalize to one provider name
+            // (`a.b` and `a_b`). Keep them distinct with a deterministic suffix;
+            // a silent collision would dispatch the wrong tool.
+            if mapping.original_by_wire.contains_key(&wire) {
+                let mut suffix = 2_u32;
+                loop {
+                    let candidate = append_suffix(&provider_safe_tool_name(&original), suffix);
+                    if !mapping.original_by_wire.contains_key(&candidate) {
+                        wire = candidate;
+                        break;
+                    }
+                    suffix += 1;
+                }
+            }
+            mapping.original_by_wire.insert(wire.clone(), original.clone());
+            mapping.wire_by_original.insert(original, wire);
+        }
+        mapping
+    }
+
+    /// The provider-visible name for a toolkit name (unchanged when unmapped).
+    fn wire_name<'a>(&'a self, original: &'a str) -> &'a str {
+        self.wire_by_original
+            .get(original)
+            .map(String::as_str)
+            .unwrap_or(original)
+    }
+
+    /// The toolkit name behind a provider-visible name (unchanged when unaliased).
+    fn original_name<'a>(&'a self, wire: &'a str) -> &'a str {
+        self.original_by_wire
+            .get(wire)
+            .map(String::as_str)
+            .unwrap_or(wire)
+    }
+}
+
+/// Normalizes one toolkit name into the OpenAI function-name alphabet.
+fn provider_safe_tool_name(name: &str) -> String {
+    let mut sanitized = String::with_capacity(name.len());
+    for character in name.chars() {
+        if character.is_ascii_alphanumeric() || character == '_' || character == '-' {
+            sanitized.push(character);
+        } else {
+            sanitized.push('_');
+        }
+    }
+    if sanitized.is_empty() {
+        return "tool".to_string();
+    }
+    truncate_tool_name(&sanitized, name)
+}
+
+/// The toolkit name a descriptor is published under on the wire.
+fn toolkit_tool_name(descriptor: &TurnToolDescriptor) -> &str {
+    let trimmed = descriptor.name.trim();
+    if trimmed.is_empty() {
+        descriptor.tool_id.trim()
+    } else {
+        trimmed
+    }
+}
+
+/// Shortens an over-long provider name while keeping it deterministic and
+/// distinct: the surviving prefix is trimmed to leave room for a hash of the
+/// original toolkit name.
+fn truncate_tool_name(sanitized: &str, original: &str) -> String {
+    if sanitized.len() <= TOOL_WIRE_NAME_MAX_LEN {
+        return sanitized.to_string();
+    }
+    // 9 characters are reserved for `_` + the 8-hex-digit FNV-1a digest.
+    let keep = TOOL_WIRE_NAME_MAX_LEN - 9;
+    let prefix = &sanitized[..keep];
+    format!("{prefix}_{:08x}", fnv1a_32(original.as_bytes()))
+}
+
+fn append_suffix(base: &str, suffix: u32) -> String {
+    let tail = format!("_{suffix}");
+    let keep = TOOL_WIRE_NAME_MAX_LEN.saturating_sub(tail.len());
+    let truncated = if base.len() > keep {
+        &base[..keep]
+    } else {
+        base
+    };
+    format!("{truncated}{tail}")
+}
+
+fn fnv1a_32(bytes: &[u8]) -> u32 {
+    let mut hash: u32 = 0x811c_9dc5;
+    for byte in bytes {
+        hash ^= u32::from(*byte);
+        hash = hash.wrapping_mul(0x0100_0193);
+    }
+    hash
+}
+
+/// Drops the supplier's `(request_id: …)` parenthetical from an upstream error
+/// sentence.
+///
+/// The id names a request on the platform's upstream supplier account. It is
+/// useful in the operator log and has no business in a message rendered to the
+/// end user, where it is at best noise and at worst an internal identifier leak.
+fn without_provider_request_id(text: &str) -> String {
+    const MARKER: &str = "(request_id";
+    let mut output = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(index) = rest.find(MARKER) {
+        let (head, tail) = rest.split_at(index);
+        output.push_str(head);
+        match tail.find(')') {
+            Some(end) => rest = &tail[end + 1..],
+            None => return output,
+        }
+    }
+    output.push_str(rest);
+    output.trim_end().to_string()
+}
+
 /// Runtime mode label recorded on turns executed through the cloudrouter gateway.
 pub const RUNTIME_MODE_CLOUDROUTER: &str = "cloudrouter-account-pool";
 
@@ -223,9 +379,13 @@ where
 /// which is the one string that survives all the way to the client-visible
 /// problem `detail`.
 fn turn_failure_message(error: &KernelError) -> String {
+    // The turn output's `content` is persisted and rendered to the caller, so it
+    // must carry the sanitized sentence, never the raw upstream body (supplier
+    // request ids, account-pool gate wording, internal base URLs).
+    let safe_message = error.safe_message();
     match error.detail_value(TRANSPORT_FAILURE_DETAIL_KEY) {
-        Some(label) => format!("cloud router turn failed: {error} [{label}]"),
-        None => format!("cloud router turn failed: {error}"),
+        Some(label) => format!("cloud router turn failed: {safe_message} [{label}]"),
+        None => format!("cloud router turn failed: {safe_message}"),
     }
 }
 
@@ -302,6 +462,19 @@ fn turn_failure_runtime_mode(error: &KernelError) -> &'static str {
     {
         return crate::turn_runtime::RUNTIME_MODE_FUNDING_ERROR;
     }
+    // Throttling and provider rejection are *not* outages. Losing the class here
+    // is what turned "the provider refused this request" into a 503 that clients
+    // retried forever; both classes now keep their own mode so the HTTP boundary
+    // can answer 429 / 400 instead.
+    match error.kind() {
+        sdkwork_agent_kernel::KernelErrorKind::RateLimited => {
+            return crate::turn_runtime::RUNTIME_MODE_RATE_LIMITED;
+        }
+        sdkwork_agent_kernel::KernelErrorKind::ValidationError => {
+            return crate::turn_runtime::RUNTIME_MODE_REQUEST_REJECTED;
+        }
+        _ => {}
+    }
     crate::turn_runtime::RUNTIME_MODE_INFERENCE_ERROR
 }
 
@@ -355,12 +528,16 @@ fn run_cloud_router_turn(
     let mut replay_bytes: usize = 0;
     let mut model_id: Option<String> = None;
     let mut finish_reason: Option<String> = None;
+    // Resolved once: every completion round of this turn must offer the same
+    // provider-visible names, or a mid-loop alias change would make the model's
+    // echoed `tool_calls` unresolvable.
+    let wire_names = ToolWireNames::from_tools(&input.effective_tools);
 
     for _round in 0..MAX_TOOL_ROUNDS {
         let mut request = build_chat_completion_request(input, true);
         request.messages = std::mem::take(&mut messages);
         let tools_json = if tool_loop_enabled {
-            build_openai_tools_json(&input.effective_tools)
+            build_openai_tools_json(&input.effective_tools, &wire_names)
         } else {
             Vec::new()
         };
@@ -473,18 +650,29 @@ fn run_cloud_router_turn(
             ..Default::default()
         });
         for streamed_call in &streamed.tool_calls {
+            // The provider echoes the normalized name it was given; resolve it
+            // back to the toolkit entry before dispatch.
+            let resolved_name = wire_names.original_name(streamed_call.name.trim());
             let descriptor = input.effective_tools.iter().find(|descriptor| {
-                descriptor.name == streamed_call.name || descriptor.tool_id == streamed_call.name
+                descriptor.name == resolved_name
+                    || descriptor.tool_id == resolved_name
+                    // Providers that pass tool names through untouched still
+                    // arrive here with the toolkit name itself.
+                    || descriptor.name == streamed_call.name
+                    || descriptor.tool_id == streamed_call.name
             });
             let (status, result_content) = match descriptor {
                 None => {
                     let message = format!(
                         "unknown tool `{}` in this agent's toolkit",
-                        streamed_call.name
+                        resolved_name
                     );
                     tool_events.push(TurnToolEvent {
                         tool_call_id: streamed_call.id.clone(),
-                        tool_id: streamed_call.name.clone(),
+                        // Record the resolved toolkit name so a single session
+                        // never mixes wire aliases and toolkit ids in the same
+                        // audit/analytics column.
+                        tool_id: resolved_name.to_string(),
                         kind: TurnToolEventKind::ToolUse,
                         status: "failed".to_string(),
                         arguments_json: Some(cap_tool_content(&streamed_call.arguments)),
@@ -506,7 +694,7 @@ fn run_cloud_router_turn(
             let capped = cap_tool_content(&result_content);
             let tool_id = descriptor
                 .map(|descriptor| descriptor.tool_id.clone())
-                .unwrap_or_else(|| streamed_call.name.clone());
+                .unwrap_or_else(|| resolved_name.to_string());
             tool_events.push(TurnToolEvent {
                 tool_call_id: streamed_call.id.clone(),
                 tool_id: tool_id.clone(),
@@ -720,14 +908,22 @@ fn emit_tool_call_result(
 
 /// Maps the effective tool set onto the OpenAI `tools` array (JSON Schema
 /// documents passed through verbatim for full fidelity).
-fn build_openai_tools_json(tools: &[TurnToolDescriptor]) -> Vec<serde_json::Value> {
+///
+/// Only the function name is rewritten: OpenAI-compatible upstreams reject any
+/// name outside `^[a-zA-Z0-9_-]+$`, and the toolkit vocabulary is dotted. The
+/// alias comes from the per-turn [`ToolWireNames`] mapping so a returned call
+/// resolves back to its toolkit entry.
+fn build_openai_tools_json(
+    tools: &[TurnToolDescriptor],
+    wire_names: &ToolWireNames,
+) -> Vec<serde_json::Value> {
     tools
         .iter()
         .map(|descriptor| {
             serde_json::json!({
                 "type": "function",
                 "function": {
-                    "name": descriptor.name,
+                    "name": wire_names.wire_name(toolkit_tool_name(descriptor)),
                     "description": descriptor.description,
                     "parameters": descriptor.input_schema,
                 }
@@ -876,6 +1072,37 @@ fn cloud_router_error(error: cloudrouter_open_sdk::SdkworkError) -> KernelError 
             .with_retryable(false)
             .with_safe_for_user(true);
         }
+        // A throttled upstream is a *retry later* answer, not a service outage.
+        // Reporting it as 503 changed its meaning and invited the client to
+        // retry immediately, which made the throttling worse.
+        if *status == 429 {
+            return KernelError::rate_limited(format!(
+                "cloud router throttled this turn: {error}; 请求过于频繁，请稍后重试"
+            ))
+            .with_safe_message(
+                "模型服务请求过于频繁，已触发限流；请稍后重试（rate limited by the model service, retry later）",
+            )
+            .with_retryable(true)
+            .with_safe_for_user(true);
+        }
+        // The upstream refused the request we composed (`400/422`): retrying the
+        // identical request can never succeed, so it must not be reported as an
+        // unavailable service. 503 taught clients to retry a permanent failure,
+        // and the retries are what drove the invocation plane into throttling.
+        if matches!(*status, 400 | 422) {
+            let detail = format!("cloud router rejected the turn request: {error}");
+            return KernelError::validation(detail.clone())
+                // The supplier's own request id belongs to the platform's
+                // upstream account, not to this caller; strip it from the text
+                // the end user sees while the operator log keeps the original.
+                .with_safe_message(format!(
+                    "模型服务拒绝了本次请求（http status {status}）；请调整后重试\
+                     （the model provider rejected the composed request）"
+                ))
+                .with_detail("provider_error", without_provider_request_id(&detail))
+                .with_retryable(false)
+                .with_safe_for_user(true);
+        }
     }
     let hint = match &error {
         SdkworkError::HttpStatus { status, body } if *status == 404 && body.contains("model_not_found") => {
@@ -901,10 +1128,33 @@ fn cloud_router_error(error: cloudrouter_open_sdk::SdkworkError) -> KernelError 
         }
         _ => "",
     };
-    KernelError::provider_error(
-        "cloudrouter_chat_completion_failed",
-        format!("cloud router chat completion failed: {error}{hint}"),
-    )
+    // The raw sentence (vendor body, supplier request id, account-pool gate
+    // wording) stays in `message` for the operator log; the caller only ever
+    // sees a fixed, class-specific sentence that says whether retrying helps.
+    let failure = format!("cloud router chat completion failed: {error}{hint}");
+    let safe_message = match &error {
+        SdkworkError::HttpStatus { status, .. } if matches!(*status, 401 | 403) => {
+            "模型服务拒绝了平台调用凭据；这是部署配置问题，请联系平台运维\
+             （the model service rejected the platform credentials: a deployment configuration issue）"
+                .to_string()
+        }
+        SdkworkError::HttpStatus { status, .. } if *status == 404 => {
+            "所选模型在账号池中无可用路由；请联系平台运维检查模型映射配置\
+             （no routable upstream account for the requested model）"
+                .to_string()
+        }
+        SdkworkError::HttpStatus { status, .. } if *status >= 500 => {
+            format!("模型服务暂时不可用（http status {status}）；请稍后重试")
+        }
+        SdkworkError::HttpStatus { status, .. } => {
+            format!("模型调用失败（http status {status}）；请稍后重试")
+        }
+        _ => "模型调用失败；请稍后重试".to_string(),
+    };
+    KernelError::provider_error("cloudrouter_chat_completion_failed", failure)
+        .with_safe_message(safe_message)
+        .with_retryable(true)
+        .with_safe_for_user(true)
 }
 
 fn estimate_tokens(text: &str) -> u64 {
@@ -1294,6 +1544,97 @@ mod tests {
         }
     }
 
+    /// The toolkit vocabulary (`mcp__generations__image.create`) is rejected by
+    /// OpenAI-compatible upstreams, which accept only `[A-Za-z0-9_-]`. The wire
+    /// name must be normalized and the returned call must resolve back.
+    #[test]
+    fn tool_wire_names_normalize_dotted_ids_and_round_trip() {
+        let tool = sample_tool();
+        let mapping = ToolWireNames::from_tools(std::slice::from_ref(&tool));
+        let wire = mapping.wire_name(&tool.name);
+
+        assert!(
+            wire.chars()
+                .all(|character| character.is_ascii_alphanumeric()
+                    || character == '_'
+                    || character == '-'),
+            "wire name must stay inside the provider alphabet: {wire}"
+        );
+        assert!(wire.len() <= TOOL_WIRE_NAME_MAX_LEN);
+        assert_eq!("mcp__generations__image_create", wire);
+        assert_eq!(tool.name, mapping.original_name(wire));
+
+        // The serialized tool definition carries the normalized name, never the
+        // dotted toolkit name.
+        let tools_json = build_openai_tools_json(std::slice::from_ref(&tool), &mapping);
+        let name = tools_json[0]["function"]["name"].as_str().unwrap_or_default();
+        assert_eq!("mcp__generations__image_create", name);
+    }
+
+    /// Two toolkit names that normalize to the same wire name must stay distinct;
+    /// a silent collision would dispatch the wrong tool.
+    #[test]
+    fn colliding_normalized_tool_names_stay_distinct() {
+        let mut dotted = sample_tool();
+        dotted.tool_id = "sdkwork.fs.read".to_string();
+        dotted.name = "sdkwork.fs.read".to_string();
+        let mut underscore = sample_tool();
+        underscore.tool_id = "sdkwork_fs_read".to_string();
+        underscore.name = "sdkwork_fs_read".to_string();
+
+        let mapping = ToolWireNames::from_tools(&[dotted.clone(), underscore.clone()]);
+        let first = mapping.wire_name(&dotted.name);
+        let second = mapping.wire_name(&underscore.name);
+
+        assert_ne!(first, second, "aliases must be unique per toolkit tool");
+        assert_eq!(dotted.name, mapping.original_name(first));
+        assert_eq!(underscore.name, mapping.original_name(second));
+    }
+
+    /// An over-long toolkit name is shortened deterministically and still inside
+    /// the accepted length and alphabet.
+    #[test]
+    fn overlong_tool_names_are_shortened_deterministically() {
+        let mut tool = sample_tool();
+        let long = format!("mcp__sdkwork-cloudrouter__{}", "a".repeat(80));
+        tool.tool_id = long.clone();
+        tool.name = long.clone();
+
+        let mapping = ToolWireNames::from_tools(std::slice::from_ref(&tool));
+        let wire = mapping.wire_name(&tool.name);
+        assert!(wire.len() <= TOOL_WIRE_NAME_MAX_LEN, "{wire} is too long");
+        assert!(wire.chars().all(|character| character.is_ascii_alphanumeric()
+            || character == '_'
+            || character == '-'));
+        assert_eq!(long, mapping.original_name(wire));
+        // Stable across builds: the same input maps to the same alias.
+        let again = ToolWireNames::from_tools(std::slice::from_ref(&tool));
+        assert_eq!(wire, again.wire_name(&tool.name));
+    }
+
+    /// A provider rejection of the composed request is a client-visible 400, not
+    /// a 503: 503 teaches clients to retry a failure that cannot succeed.
+    #[test]
+    fn provider_bad_request_maps_to_a_non_retryable_client_error() {
+        use cloudrouter_open_sdk::SdkworkError;
+
+        let rejected = cloud_router_error(SdkworkError::HttpStatus {
+            status: 400,
+            body: r#"{"error":{"message":"Invalid 'tools[0].function.name': string does not match pattern. (request_id: 18035142-8bf1-4c19-a7b9-168bdb249cce)","type":"invalid_request_error","code":"invalid_request_error"}}"#.to_string(),
+        });
+        assert_eq!(sdkwork_agent_kernel::KernelErrorKind::ValidationError, rejected.kind());
+        assert!(!rejected.retryable());
+        // The supplier's internal request id never reaches the caller.
+        assert!(!rejected.safe_message().contains("request_id"));
+        // Retry-later answers stay retryable and distinct from outage answers.
+        let throttled = cloud_router_error(SdkworkError::HttpStatus {
+            status: 429,
+            body: r#"{"error":{"message":"gateway invocation rate limit exceeded","type":"rate_limit_error","code":"rate_limit_exceeded"}}"#.to_string(),
+        });
+        assert_eq!(sdkwork_agent_kernel::KernelErrorKind::RateLimited, throttled.kind());
+        assert!(throttled.retryable());
+    }
+
     /// The function-calling loop is a property of **two** inputs: the turn must
     /// carry tools *and* the wire must be `chat_completions`. Pinning only one
     /// of them would let a regression reintroduce "tools silently vanish on
@@ -1442,9 +1783,13 @@ mod tests {
 
         let plain = KernelError::provider_error("turn_inference_failed", "upstream said no");
         let message = turn_failure_message(&plain);
+        // The caller-visible sentence is built from the *sanitized* message: the
+        // raw upstream body (supplier request id, account-pool gate wording) is
+        // logged by the executor and must not travel into the persisted turn
+        // output that the client renders.
         assert_eq!(
             message,
-            "cloud router turn failed: provider_error: upstream said no"
+            "cloud router turn failed: upstream said no"
         );
         assert!(
             !message.contains('['),

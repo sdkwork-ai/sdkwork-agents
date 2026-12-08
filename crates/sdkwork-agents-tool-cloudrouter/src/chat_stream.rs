@@ -41,6 +41,14 @@ const STREAM_REQUEST_TIMEOUT: Duration = Duration::from_secs(1800);
 const MAX_STREAM_BODY_BYTES: usize = 64 * 1024 * 1024;
 /// TCP connect bound for the gateway request.
 const STREAM_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Upper bound on the number of tool calls one round may reconstruct.
+///
+/// Aligned with the transport's `parallel_tool_calls: false`: a well-behaved
+/// upstream streams one call per round, so this is far above any legitimate
+/// count while keeping an upstream-supplied `index` from sizing an allocation.
+const MAX_STREAMED_TOOL_CALLS: usize = 64;
+/// Maximum bytes retained from an upstream error response body.
+const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
 
 /// One tool call reconstructed from the streamed `tool_calls` deltas.
 ///
@@ -69,6 +77,19 @@ fn merge_streamed_tool_calls(merged: &mut Vec<StreamedToolCall>, fragment: &str)
         let Some(index) = item.get("index").and_then(Value::as_u64) else {
             continue;
         };
+        // `index` is supplied by the upstream. `while merged.len() <= index`
+        // let a single malformed frame (`index: 1000000000`) allocate tens of
+        // gigabytes before the first tool call ever executed. The transport pins
+        // `parallel_tool_calls: false`, so one round carries one call; anything
+        // beyond a small ceiling is a protocol violation, not a real call set.
+        if index as usize >= MAX_STREAMED_TOOL_CALLS {
+            tracing::warn!(
+                index,
+                limit = MAX_STREAMED_TOOL_CALLS,
+                "ignoring streamed tool call with an out-of-range index"
+            );
+            continue;
+        }
         while merged.len() <= index as usize {
             merged.push(StreamedToolCall::default());
         }
@@ -714,14 +735,44 @@ fn open_gateway_response(
     if !status.is_success() {
         // The error body must be drained before returning so callers see the
         // gateway's structured error payload instead of a truncated stream.
-        let error_response = response;
-        let body = error_response.text().unwrap_or_default();
+        // It is read with a byte ceiling: an unbounded `text()` on a hostile or
+        // misbehaving upstream error page is a memory exhaustion vector on the
+        // request path, and only the first few kilobytes ever describe the cause.
+        let body = read_error_body_bounded(response);
         return Err(SdkworkError::HttpStatus {
             status: status.as_u16(),
             body,
         });
     }
     Ok(response)
+}
+
+/// Reads an unsuccessful response body, capped at
+/// [`MAX_ERROR_BODY_BYTES`](MAX_ERROR_BODY_BYTES).
+fn read_error_body_bounded(response: reqwest::blocking::Response) -> String {
+    use std::io::Read;
+
+    let mut buffer = Vec::new();
+    let mut reader = response;
+    let mut chunk = [0_u8; 8 * 1024];
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(read) => {
+                let remaining = MAX_ERROR_BODY_BYTES.saturating_sub(buffer.len());
+                if remaining == 0 {
+                    break;
+                }
+                let take = read.min(remaining);
+                buffer.extend_from_slice(&chunk[..take]);
+                if take < read {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    String::from_utf8_lossy(&buffer).into_owned()
 }
 
 /// Streams one completion from the Cloud Router gateway over the requested

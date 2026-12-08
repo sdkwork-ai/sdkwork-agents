@@ -69,8 +69,9 @@ use crate::toolkit::{resolve_effective_toolkit, TurnToolkitConfig};
 use crate::turn_runtime::{
     complete_with_timeout, complete_with_timeout_and_sink, is_capacity_error, is_funding_error,
     is_host_unavailable_error, is_inference_error, is_sandbox_unavailable_error,
-    is_transport_error, turn_model_request_id, ContractTurnExecutor, TurnCancellationInput,
-    TurnExecutionInput, TurnExecutionStreamSink, TurnExecutor, TURN_EXECUTION_TIMEOUT,
+    is_rate_limited_error, is_request_rejected_error, is_transport_error, turn_model_request_id,
+    ContractTurnExecutor, TurnCancellationInput, TurnExecutionInput, TurnExecutionStreamSink,
+    TurnExecutor, TURN_EXECUTION_TIMEOUT,
 };
 use crate::validation::{
     default_json_array_if_blank, default_json_object_if_blank, default_plain_text_if_blank,
@@ -9483,12 +9484,16 @@ where
             || is_transport_error(completion.runtime_mode)
             || is_sandbox_unavailable_error(completion.runtime_mode)
             || is_host_unavailable_error(completion.runtime_mode)
+            || is_request_rejected_error(completion.runtime_mode)
+            || is_rate_limited_error(completion.runtime_mode)
         {
             let capacity_exhausted = is_capacity_error(completion.runtime_mode);
             let funding_shortfall = is_funding_error(completion.runtime_mode);
             let transport_unavailable = is_transport_error(completion.runtime_mode);
             let sandbox_unavailable = is_sandbox_unavailable_error(completion.runtime_mode);
             let host_unavailable = is_host_unavailable_error(completion.runtime_mode);
+            let request_rejected = is_request_rejected_error(completion.runtime_mode);
+            let rate_limited = is_rate_limited_error(completion.runtime_mode);
             let (error_code, error_detail) = if capacity_exhausted {
                 (
                     "turn_provider_capacity_exhausted",
@@ -9498,6 +9503,21 @@ where
                 (
                     "turn_insufficient_balance",
                     "account balance cannot fund the turn",
+                )
+            } else if rate_limited {
+                // Retry later: the upstream throttled this turn. Its own code
+                // keeps a 429 distinguishable from an outage in the audit trail
+                // as well as on the wire.
+                (
+                    "turn_provider_rate_limited",
+                    "the model provider throttled the turn",
+                )
+            } else if request_rejected {
+                // Permanent for this request shape: the provider refused what
+                // we composed. Retrying it identically can never succeed.
+                (
+                    "turn_request_rejected",
+                    "the model provider rejected the composed turn request",
                 )
             } else if transport_unavailable {
                 (
@@ -9587,6 +9607,19 @@ where
                     .with_safe_for_user(false))
             } else if capacity_exhausted {
                 Err(KernelError::resource_exhausted(completion.content))
+            } else if rate_limited {
+                // 429 with a retryable marker: the caller should back off, not
+                // treat this as an outage.
+                Err(KernelError::rate_limited(completion.content)
+                    .with_retryable(true)
+                    .with_safe_for_user(true))
+            } else if request_rejected {
+                // 400 and *not* retryable: the composed request is invalid, so
+                // the client must stop re-sending it (that retry loop is what
+                // amplified the original incident into a throttle).
+                Err(KernelError::validation(completion.content)
+                    .with_retryable(false)
+                    .with_safe_for_user(true))
             } else if sandbox_unavailable {
                 // Same operator-actionable shape as the transport failure:
                 // retrying cannot fix a missing sandbox session port; the
