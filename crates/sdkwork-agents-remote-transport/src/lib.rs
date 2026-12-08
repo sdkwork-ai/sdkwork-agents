@@ -25,4 +25,4 @@ pub mod registry;
 
 pub use bridge::{issue_device_for_session, SessionPrincipal};
 pub use device::{DeviceDescriptor, DeviceRole, DeviceTokenPair, RemoteTransportError};
-pub use registry::{DeviceRegistry, RegistryLimits, SavedDevice};
+pub use registry::{DevicePrincipal, DeviceRegistry, RegistryLimits, SavedDevice};

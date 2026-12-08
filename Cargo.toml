@@ -128,6 +128,8 @@ sdkwork-routes-agents-http-shared = { path = "crates/sdkwork-routes-agents-http-
 sdkwork-routes-agents-open-api = { path = "crates/sdkwork-routes-agents-open-api" }
 sdkwork-routes-agents-app-api = { path = "crates/sdkwork-routes-agents-app-api" }
 sdkwork-routes-agents-backend-api = { path = "crates/sdkwork-routes-agents-backend-api" }
+# Remote-transport device authority (DSH Host/Client device credentials).
+sdkwork-agents-remote-transport = { path = "crates/sdkwork-agents-remote-transport" }
 sdkwork-agents-contract = { path = "crates/sdkwork-agents-contract" }
 sdkwork-agents-runtime-facade = { path = "crates/sdkwork-agents-runtime-facade" }
 sdkwork-agents-kernel-bridge = { path = "crates/sdkwork-agents-kernel-bridge" }

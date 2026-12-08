@@ -122,7 +122,7 @@ use axum::extract::{Extension, Path, Query, State};
 use axum::http::header::{HeaderName, CONTENT_TYPE};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 #[cfg(test)]
 use sdkwork_agent_kernel::ProviderManifest;
@@ -133,6 +133,10 @@ use sdkwork_agent_kernel::{
     SecretAccessRequest, SecretCreateRequest, SecretProvider, SecretRotateRequest, SecretType,
 };
 use sdkwork_agents_runtime_facade::AgentEngineCatalog;
+use sdkwork_agents_remote_transport::{
+    issue_device_for_session, DeviceDescriptor, DevicePrincipal, DeviceRegistry, RegistryLimits,
+    RemoteTransportError, SessionPrincipal,
+};
 use sdkwork_code_kernel::CodeTaskIntent;
 use sdkwork_utils_rust::SdkWorkResultCode;
 use serde::{Deserialize, Serialize};
@@ -1735,6 +1739,14 @@ pub struct AgentHttpState {
     /// local development, where the in-memory store is already authoritative.
     #[cfg(feature = "postgres-sync")]
     expert_catalog_refresher: Option<Arc<crate::expert_catalog::ExpertCatalogRefresher>>,
+    /// Remote-transport device authority (DSH Host/Client device credentials).
+    ///
+    /// Devices are registered, listed, refreshed and revoked here, bound to the
+    /// verified SDKWork IAM session that owns them. The authority keeps only
+    /// token digests, but it lives in this process: every replica has its own
+    /// view, so a device registered on one replica is unknown to the others
+    /// until a shared store replaces the in-memory registry.
+    remote_devices: Arc<Mutex<DeviceRegistry>>,
 }
 
 #[derive(Clone)]
@@ -1783,6 +1795,7 @@ impl AgentHttpState {
             expert_catalog_store: Arc::new(crate::expert_catalog::InMemoryExpertCatalogStore::new()),
             #[cfg(feature = "postgres-sync")]
             expert_catalog_refresher: None,
+            remote_devices: Arc::new(Mutex::new(DeviceRegistry::new(RegistryLimits::default()))),
         }
     }
 
@@ -1847,6 +1860,18 @@ impl AgentHttpState {
         store: Arc<dyn crate::agent_category::AgentCategoryStore>,
     ) -> Self {
         self.agent_category_store = store;
+        self
+    }
+
+    /// Installs the remote-transport device authority.
+    ///
+    /// A deployment that must agree across replicas supplies a registry backed
+    /// by shared storage; the default registry is process-local.
+    pub fn with_remote_device_registry(
+        mut self,
+        registry: Arc<Mutex<DeviceRegistry>>,
+    ) -> Self {
+        self.remote_devices = registry;
         self
     }
 
@@ -2943,9 +2968,304 @@ fn facade_policy_subject(
     )
 }
 
+// ---------------------------------------------------------------------------
+// Remote-transport device authority (DSH Host/Client device credentials)
+// ---------------------------------------------------------------------------
+//
+// A DSH tunnel authenticates with a device identity and its access/refresh
+// token pair, not with a user session. `ds-harness-remote` therefore registers
+// the device once through the embedding application's verified SDKWork IAM
+// dual-token session, and rotates the device pair afterwards without IAM.
+//
+// These are the plugin's root paths, not the `/app/v3/api` surface, so their
+// bodies use the plugin's DSH envelope — a bare token pair on success and
+// `{ "error": { code, message, retryable } }` on failure — never the SDKWork
+// `SdkWorkApiResponse` envelope. The authority never receives a tenant or user
+// from the request: the principal comes from the verified session alone.
+
+/// Body of `POST /api/v1/devices/register`.
+#[derive(Deserialize)]
+struct RemoteRegisterDeviceRequest {
+    /// Descriptor format version; only version 1 exists today.
+    #[serde(default)]
+    v: Option<u32>,
+    device: DeviceDescriptor,
+}
+
+/// Body of `POST /api/v1/auth/refresh`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoteRefreshDeviceRequest {
+    device_id: String,
+    refresh_token: String,
+}
+
+/// One device as `GET /api/v1/devices` reports it.
+///
+/// The identity key is deliberately absent: listing devices must not publish
+/// the end-to-end handshake key of every device on the account.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoteDeviceSummary {
+    device_id: String,
+    role: sdkwork_agents_remote_transport::DeviceRole,
+    name: String,
+    platform: String,
+    membership_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_seen_at: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoteDeviceListResponse {
+    items: Vec<RemoteDeviceSummary>,
+    next_cursor: Option<String>,
+}
+
+#[derive(Serialize)]
+struct RemoteDeviceRevokedResponse {
+    status: &'static str,
+}
+
+/// The DSH error envelope (`{ error: { code, message, retryable } }`).
+fn dsh_error_response(
+    status: StatusCode,
+    code: &'static str,
+    message: impl Into<String>,
+    retryable: bool,
+) -> Response {
+    (
+        status,
+        Json(json!({
+            "error": {
+                "code": code,
+                "message": message.into(),
+                "retryable": retryable,
+            }
+        })),
+    )
+        .into_response()
+}
+
+fn remote_invalid_message(message: impl Into<String>) -> Response {
+    dsh_error_response(StatusCode::BAD_REQUEST, "INVALID_MESSAGE", message, false)
+}
+
+fn remote_auth_invalid() -> Response {
+    dsh_error_response(
+        StatusCode::UNAUTHORIZED,
+        "AUTH_INVALID",
+        "a verified SDKWork IAM dual-token session is required",
+        false,
+    )
+}
+
+/// Maps an authority refusal onto the plugin's stable error contract.
+fn remote_transport_error_response(error: RemoteTransportError) -> Response {
+    let message = error.to_string();
+    match error {
+        RemoteTransportError::InvalidDescriptor(_) => remote_invalid_message(message),
+        RemoteTransportError::AccessTokenInvalid | RemoteTransportError::RefreshTokenInvalid => {
+            dsh_error_response(StatusCode::UNAUTHORIZED, "AUTH_INVALID", message, false)
+        }
+        RemoteTransportError::DeviceNotFound => {
+            dsh_error_response(StatusCode::NOT_FOUND, "DEVICE_NOT_FOUND", message, false)
+        }
+        RemoteTransportError::DeviceRevoked => {
+            dsh_error_response(StatusCode::FORBIDDEN, "DEVICE_REVOKED", message, false)
+        }
+        RemoteTransportError::IdentityMismatch => dsh_error_response(
+            StatusCode::CONFLICT,
+            "PEER_IDENTITY_MISMATCH",
+            message,
+            false,
+        ),
+        RemoteTransportError::RateLimited => dsh_error_response(
+            StatusCode::TOO_MANY_REQUESTS,
+            "RATE_LIMITED",
+            message,
+            true,
+        ),
+    }
+}
+
+/// Resolves the verified IAM session a device is registered for.
+///
+/// The web framework rejects the request before any handler runs when the
+/// pipeline cannot authenticate it; this fallback covers a handler mounted
+/// without the pipeline (tests and direct service composition) and answers with
+/// the same DSH envelope the plugin expects rather than the framework's
+/// RFC 9457 problem document.
+fn remote_session_principal(
+    principal: Result<
+        sdkwork_web_core::RequireDualToken,
+        sdkwork_web_core::WebFrameworkRejection,
+    >,
+) -> Result<(SessionPrincipal, DevicePrincipal), Response> {
+    let Ok(sdkwork_web_core::RequireDualToken(context)) = principal else {
+        return Err(remote_auth_invalid());
+    };
+    let Some(principal) = context.principal.as_ref() else {
+        return Err(remote_auth_invalid());
+    };
+    let session = SessionPrincipal {
+        tenant_id: principal.tenant_id().to_owned(),
+        organization_id: principal.organization_id().map(str::to_owned),
+        user_id: principal.user_id().to_owned(),
+        session_id: principal.subject.session_id.clone(),
+    };
+    session
+        .validate()
+        .map_err(remote_transport_error_response)?;
+    let device_principal = DevicePrincipal {
+        tenant_id: session.tenant_id.clone(),
+        organization_id: session.organization_id.clone(),
+        user_id: session.user_id.clone(),
+        session_id: session.session_id.clone(),
+    };
+    Ok((session, device_principal))
+}
+
+fn remote_devices(state: &AgentHttpState) -> std::sync::MutexGuard<'_, DeviceRegistry> {
+    state
+        .remote_devices
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// `POST /api/v1/devices/register` — registers (or renews) the caller's device.
+async fn remote_register_device(
+    State(state): State<AgentHttpState>,
+    principal: Result<
+        sdkwork_web_core::RequireDualToken,
+        sdkwork_web_core::WebFrameworkRejection,
+    >,
+    body: Result<Json<RemoteRegisterDeviceRequest>, JsonRejection>,
+) -> Response {
+    let (session, _) = match remote_session_principal(principal) {
+        Ok(session) => session,
+        Err(response) => return response,
+    };
+    let Ok(Json(body)) = body else {
+        return remote_invalid_message("the request body is not a valid device registration");
+    };
+    if body.v.unwrap_or(1) != 1 {
+        return remote_invalid_message("unsupported device registration version");
+    }
+    let mut registry = remote_devices(&state);
+    match issue_device_for_session(&mut registry, &session, body.device) {
+        Ok(tokens) => Json(tokens).into_response(),
+        Err(error) => remote_transport_error_response(error),
+    }
+}
+
+/// `POST /api/v1/auth/refresh` — rotates a device refresh token.
+///
+/// No IAM session is involved: the refresh token is the proof, it is
+/// single-use, and it is bound to the device id in the body.
+async fn remote_refresh_device_token(
+    State(state): State<AgentHttpState>,
+    body: Result<Json<RemoteRefreshDeviceRequest>, JsonRejection>,
+) -> Response {
+    let Ok(Json(body)) = body else {
+        return remote_invalid_message("the request body is not a valid token refresh");
+    };
+    let mut registry = remote_devices(&state);
+    match registry.rotate(&body.device_id, &body.refresh_token) {
+        Ok(tokens) => Json(tokens).into_response(),
+        Err(error) => remote_transport_error_response(error),
+    }
+}
+
+/// `GET /api/v1/devices` — the account's Host devices.
+///
+/// Only Host devices are reported: the DSH Client resolves the Host it may
+/// connect to from this list, and a Client device is not a connectable Host.
+async fn remote_list_devices(
+    State(state): State<AgentHttpState>,
+    principal: Result<
+        sdkwork_web_core::RequireDualToken,
+        sdkwork_web_core::WebFrameworkRejection,
+    >,
+) -> Response {
+    let (_, caller) = match remote_session_principal(principal) {
+        Ok(caller) => caller,
+        Err(response) => return response,
+    };
+    let registry = remote_devices(&state);
+    let items = registry
+        .list()
+        .into_iter()
+        .filter(|device| {
+            device.principal == caller
+                && device.descriptor.role == sdkwork_agents_remote_transport::DeviceRole::Host
+        })
+        .map(|device| RemoteDeviceSummary {
+            device_id: device.descriptor.device_id,
+            role: device.descriptor.role,
+            name: device.descriptor.name,
+            platform: device.descriptor.platform,
+            membership_id: device.principal.membership_id(),
+            last_seen_at: (device.last_seen_at > 0).then_some(device.last_seen_at),
+        })
+        .collect();
+    Json(RemoteDeviceListResponse {
+        items,
+        next_cursor: None,
+    })
+    .into_response()
+}
+
+/// `DELETE /api/v1/devices/{deviceId}` — revokes a device the caller owns.
+async fn remote_delete_device(
+    State(state): State<AgentHttpState>,
+    principal: Result<
+        sdkwork_web_core::RequireDualToken,
+        sdkwork_web_core::WebFrameworkRejection,
+    >,
+    device_id: Result<Path<String>, PathRejection>,
+) -> Response {
+    let (_, caller) = match remote_session_principal(principal) {
+        Ok(caller) => caller,
+        Err(response) => return response,
+    };
+    let Ok(Path(device_id)) = device_id else {
+        return remote_invalid_message("the request path does not name a device");
+    };
+    let mut registry = remote_devices(&state);
+    // A device registered to another principal is reported as absent so the
+    // endpoint cannot be used to probe for foreign device ids.
+    match registry.get(&device_id) {
+        Ok(device) if device.principal == caller => {}
+        Ok(_) => {
+            return dsh_error_response(
+                StatusCode::NOT_FOUND,
+                "DEVICE_NOT_FOUND",
+                "device not found",
+                false,
+            )
+        }
+        Err(error) => return remote_transport_error_response(error),
+    }
+    match registry.revoke(&device_id) {
+        Ok(()) => Json(RemoteDeviceRevokedResponse { status: "revoked" }).into_response(),
+        Err(error) => remote_transport_error_response(error),
+    }
+}
+
 /// Raw app-api route tree without gateway or web-framework middleware.
 pub fn build_app_routes() -> Router<AgentHttpState> {
     Router::new()
+        // Remote-transport device authority (ds-harness-remote). These root
+        // paths carry the plugin's DSH envelope, not the app-api envelope.
+        .route(
+            "/api/v1/devices/register",
+            post(remote_register_device),
+        )
+        .route("/api/v1/auth/refresh", post(remote_refresh_device_token))
+        .route("/api/v1/devices", get(remote_list_devices))
+        .route("/api/v1/devices/{deviceId}", delete(remote_delete_device))
         .route(
             "/app/v3/api/ai/workspaces",
             get(app_list_workspaces).post(app_create_workspace),

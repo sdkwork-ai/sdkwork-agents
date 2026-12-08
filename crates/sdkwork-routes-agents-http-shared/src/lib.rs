@@ -14,7 +14,7 @@ pub use generated::{APP_ROUTES, BACKEND_ROUTES, COMBINED_ROUTES, OPEN_ROUTES};
 pub use web_bootstrap::{
     agent_request_context_injector, app_route_manifest, backend_route_manifest,
     build_served_combined_router, combined_route_manifest, open_route_manifest,
-    wrap_router_with_web_framework, wrap_router_with_web_framework_from_env,
+    wrap_router_with_web_framework, wrap_router_with_web_framework_from_env, REMOTE_ROUTES,
 };
 
 pub use sdkwork_intelligence_agents_service::{AgentHttpState, AgentRequestContext};
@@ -45,6 +45,45 @@ mod route_manifest_contracts {
         assert!(combined_route_manifest()
             .match_route("GET", "/app/v3/api/ai/agents")
             .is_some());
+    }
+
+    #[test]
+    fn combined_manifest_carries_the_remote_transport_device_authority() {
+        use sdkwork_web_contract::RouteAuth;
+
+        let manifest = combined_route_manifest();
+        for (method, path, operation_id, auth) in [
+            (
+                "POST",
+                "/api/v1/devices/register",
+                "agents.devices.register",
+                RouteAuth::DualToken,
+            ),
+            (
+                "POST",
+                "/api/v1/auth/refresh",
+                "agents.devices.refresh",
+                RouteAuth::Public,
+            ),
+            (
+                "GET",
+                "/api/v1/devices",
+                "agents.devices.list",
+                RouteAuth::DualToken,
+            ),
+            (
+                "DELETE",
+                "/api/v1/devices/device-1",
+                "agents.devices.delete",
+                RouteAuth::DualToken,
+            ),
+        ] {
+            let matched = manifest
+                .match_route(method, path)
+                .unwrap_or_else(|| panic!("combined manifest must carry {method} {path}"));
+            assert_eq!(operation_id, matched.operation_id);
+            assert_eq!(auth, matched.auth);
+        }
     }
 
     #[test]

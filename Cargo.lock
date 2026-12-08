@@ -12329,6 +12329,7 @@ dependencies = [
  "sdkwork-agent-kernel",
  "sdkwork-agents-contract",
  "sdkwork-agents-database-host",
+ "sdkwork-agents-remote-transport",
  "sdkwork-agents-runtime-facade",
  "sdkwork-agents-tool-audio",
  "sdkwork-agents-tool-cloudrouter",

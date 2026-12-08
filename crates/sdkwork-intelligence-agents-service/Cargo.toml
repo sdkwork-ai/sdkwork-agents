@@ -8,7 +8,14 @@ description = "SDKWork intelligence agents domain service (managed agents, marke
 [features]
 default = ["http-axum", "postgres-sync"]
 postgres-sync = ["dep:sdkwork-database-config", "dep:sdkwork-database-sqlx", "dep:sqlx", "dep:tokio"]
-http-axum = ["dep:axum", "dep:tokio", "dep:tokio-stream", "dep:tower", "dep:sdkwork-web-core"]
+http-axum = [
+    "dep:axum",
+    "dep:tokio",
+    "dep:tokio-stream",
+    "dep:tower",
+    "dep:sdkwork-web-core",
+    "dep:sdkwork-agents-remote-transport",
+]
 # Unit and contract tests exercise the full engine catalog including Codex.
 # Codex carries an embedded client-local SQLite runtime store and stays out of
 # production server builds; this test-only feature enables its provider so the
@@ -60,6 +67,7 @@ tokio = { workspace = true, optional = true }
 tokio-stream = { workspace = true, optional = true }
 tower = { workspace = true, optional = true }
 sdkwork-web-core = { workspace = true, optional = true }
+sdkwork-agents-remote-transport = { workspace = true, optional = true }
 time.workspace = true
 futures-util = "0.3"
 chrono.workspace = true
