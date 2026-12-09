@@ -9,12 +9,11 @@ use sdkwork_agents_contract::{
 };
 use sdkwork_intelligence_agents_service::{
     AgentHttpState, AllowAllPolicyProvider, CloudRouterFirstTurnExecutor, ExternalMcpToolExecutor,
-    GenerationsToolExecutor, HttpGenerationsPort, IamGatedPolicyProvider, InMemoryAgentAuditSink,
+    GenerationsApiClient, GenerationsToolExecutor, IamGatedPolicyProvider, InMemoryAgentAuditSink,
     InMemoryAgentRepository, MediaToolExecutor, MediaToolInvocationService, MediaToolRegistry,
     PostgresAgentCategoryStore, PostgresAgentConfigurationStore, PostgresExpertCatalogStore,
-    RoutedTurnExecutor,
-    RuntimeFacadeTurnExecutor, SqlAgentAuditSink, SqlAgentRepository, SyncPostgresAdapter,
-    TurnToolDispatcher, TurnToolkitConfig,
+    RoutedTurnExecutor, RuntimeFacadeTurnExecutor, SqlAgentAuditSink, SqlAgentRepository,
+    SyncPostgresAdapter, TurnToolDispatcher, TurnToolkitConfig,
 };
 use std::sync::Arc;
 
@@ -37,13 +36,12 @@ impl TurnToolkitConfig for DefaultTurnToolkitConfig {
     }
 }
 
-/// Assembles the production turn-tool dispatcher: generations MCP (HTTP to
-/// the federated generations API) + the synchronous media family + external
-/// MCP (catalog not yet provisioned — fail closed).
+/// Assembles the production turn-tool dispatcher: generations MCP (through the
+/// composition-root transports for the generations app-api) + the synchronous
+/// media family + external MCP (catalog not yet provisioned — fail closed).
 fn build_turn_tool_dispatcher() -> TurnToolDispatcher {
-    let generations = GenerationsToolExecutor::new_http(std::sync::Arc::new(
-        HttpGenerationsPort::new(sdkwork_agents_tool_cloudrouter::cloudrouter_base_url()),
-    ));
+    let generations =
+        GenerationsToolExecutor::new_http(std::sync::Arc::new(GenerationsApiClient::new()));
     TurnToolDispatcher::new()
         .with_executor(Box::new(generations))
         .with_executor(Box::new(MediaToolExecutor::new(std::sync::Arc::new(
@@ -112,10 +110,11 @@ fn resolve_transport_mode(
 /// `SDKWORK_AGENTS_KNOWLEDGEBASE_MODE` selects the transport and defaults to
 /// `in_process`; the App API origin variable is read only behind the explicit
 /// `http` opt-in, where a missing or invalid origin fails bootstrap instead of
-/// silently disabling retrieval. The in-process resolver needs no configuration
-/// and fails closed with a typed provider error while the Knowledgebase app-api
-/// retrieval port is `pub(crate)` upstream; the missing sibling API is named in
-/// the warning so the block is discoverable from the operator log.
+/// silently disabling retrieval. The in-process resolver connects the
+/// Knowledgebase runtime from the shared database environment and retrieves
+/// through the App API retrieval port; when that environment is absent it
+/// degrades to no grounding (with a log line) instead of failing the Agents
+/// bootstrap.
 fn knowledgebase_grounding_resolver(
 ) -> Result<Option<Arc<dyn sdkwork_intelligence_agents_service::KnowledgeGroundingResolver>>> {
     let mode = resolve_transport_mode(
@@ -133,11 +132,9 @@ fn knowledgebase_grounding_resolver(
                 })?;
             match resolver {
                 Some(resolver) => {
-                    tracing::warn!(
+                    tracing::info!(
                         mode = mode.as_str(),
-                        required_sibling_api =
-                            sdkwork_agents_knowledgebase_bridge::REQUIRED_SIBLING_API,
-                        "Agents knowledge grounding runs in-process, but the sdkwork-knowledgebase retrieval port is not callable yet; knowledge composition slots will degrade to an ungrounded answer"
+                        "Agents knowledge grounding dispatches in-process into the mounted Knowledgebase app-api surface"
                     );
                     Ok(Some(Arc::new(resolver)))
                 }

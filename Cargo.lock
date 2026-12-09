@@ -11444,7 +11444,9 @@ dependencies = [
 name = "sdkwork-agents-knowledgebase-bridge"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "sdkwork-agent-kernel",
+ "sdkwork-agents-tool-cloudrouter",
  "sdkwork-intelligence-agents-service",
  "sdkwork-knowledgebase-app-sdk-generated-rust",
  "sdkwork-utils-rust",

@@ -1,90 +1,75 @@
 //! In-process Knowledgebase grounding (MODULE_SPEC.md §4.2, default mode).
 //!
-//! # Why this is blocked
+//! The Knowledgebase App API surface is composed into the same process as the
+//! Agents turn loop (all-in-one gateway / standalone application). The default
+//! transport therefore dispatches the exact App API retrieval request
+//! (`POST /app/v3/api/knowledge/retrievals`) into the surface the composition
+//! root installed — same method, same JSON body, same caller dual tokens — so
+//! tenant/actor scope, per-binding space access, the tenant retrieval rate
+//! limit, and the persisted retrieval trace all run exactly as they do for an
+//! external HTTP caller. There is no loopback HTTP hop
+//! (`APPLICATION_GATEWAY_SPEC.md` §2.3, `APP_SDK_INTEGRATION_SPEC.md` §5.2).
 //!
-//! The Knowledgebase retrieval capability agents need is the App API
-//! `POST /app/v3/api/knowledge/retrievals` behaviour: tenant/organization scope
-//! check, a `reader` ACL check per binding, the tenant retrieval rate limit, and
-//! a persisted retrieval trace. That behaviour lives in
-//! `sdkwork_knowledgebase`'s app-api route crate only:
-//!
-//! - `HostedRetrievalService` (the only `KnowledgeRetrievalAppService` impl) is
-//!   `pub(crate)` in `sdkwork-routes-knowledgebase-app-api`;
-//! - the runtime accessors it composes (`retrieval_store`, `space_store`,
-//!   `access_control`, `retrieval_service`) are `pub(crate)` too;
-//! - the public persistence stores that could rebuild it are not usable from a
-//!   non-Knowledgebase host: `PostgresKnowledgeSpaceStore` /
-//!   `PostgresGroupKnowledgeSpaceBindingStore` take a `sqlx::AnyPool` whose
-//!   connections must carry Knowledgebase's deployment scope
-//!   (`app.current_tenant_id` / `app.current_organization_id`) because the
-//!   `kb_*` tables use `FORCE ROW LEVEL SECURITY`; a pool opened by the Agents
-//!   process without that scope silently reads zero rows;
-//! - `PostgresKnowledgeChunkRetrievalStore` is `PgPool`-backed but performs no
-//!   ACL check at all.
-//!
-//! Rebuilding the app-api runtime (second RLS-scoped pool, drive storage for the
-//! OKF initializer, group-space authorizer ordering) inside this adapter would
-//! be a second Knowledgebase runtime composition, not a narrow in-process port
-//! (MODULE_SPEC.md §4.2.7). The additive sibling API this adapter needs is
-//! recorded in [`REQUIRED_SIBLING_API`].
-//!
-//! Until that API exists this resolver fails closed with a typed provider error:
-//! the turn degrades to an ungrounded answer exactly like an unreachable
-//! Knowledgebase App API, and the operator sees the missing port instead of a
-//! silent capability loss. The HTTP transport remains available as an explicit
-//! opt-in (`SDKWORK_AGENTS_KNOWLEDGEBASE_MODE=http` + origin) and fails at
-//! startup when its origin is missing.
-//!
-//! Agents code never reads a Knowledgebase table or SQL statement: no SQL is
-//! added here (MODULE_SPEC.md §4.2.3).
+//! The composition root installs the surface with
+//! [`install_embedded_knowledgebase_surface`]; the resolver reads it on every
+//! call, so installation order relative to the Agents bootstrap does not
+//! matter. When no surface is installed the resolver fails closed with a typed
+//! provider error naming the required installation — the turn degrades to an
+//! ungrounded answer and the operator log names the missing wiring instead of a
+//! silent capability loss. The HTTP transport remains the explicit
+//! split-deployment opt-in (`SDKWORK_AGENTS_KNOWLEDGEBASE_MODE=http` + origin).
 
 use sdkwork_agent_kernel::{KernelError, KernelResult};
+use sdkwork_agents_tool_cloudrouter::{dispatch_embedded_request, EmbeddedSurfaceDispatcher};
 use sdkwork_intelligence_agents_service::{
     GroundingRequest, KnowledgeGroundingResolver, KnowledgeGroundingSnippet,
 };
+use sdkwork_knowledgebase_app_sdk_generated_rust::models::KnowledgeRetrievalResult;
 
 use crate::provider_error;
 
-/// The additive `sdkwork-knowledgebase` API this adapter needs.
+/// App API retrieval path the in-process dispatch targets.
+pub const RETRIEVAL_PATH: &str = "/app/v3/api/knowledge/retrievals";
+
+fn dispatcher_slot() -> &'static std::sync::OnceLock<EmbeddedSurfaceDispatcher> {
+    static SLOT: std::sync::OnceLock<EmbeddedSurfaceDispatcher> = std::sync::OnceLock::new();
+    &SLOT
+}
+
+/// Installs the composition root's in-process Knowledgebase surface dispatcher.
 ///
-/// Either signature unblocks the migration; both must be reachable from a
-/// co-deployed module without rebuilding Knowledgebase's runtime:
-///
-/// ```ignore
-/// // sdkwork-knowledgebase/crates/sdkwork-routes-knowledgebase-app-api/src/runtime.rs
-/// impl KnowledgebaseRuntime {
-///     /// `POST /app/v3/api/knowledge/retrievals` as a callable port: tenant and
-///     /// organization scope check, per-binding `reader` ACL, tenant retrieval
-///     /// rate limit, persisted trace, identical `ApiError` mapping.
-///     pub fn retrieval_app_service(self: &std::sync::Arc<Self>)
-///         -> std::sync::Arc<dyn KnowledgeRetrievalAppService>;
-///
-///     /// Builds the runtime over pools the host already owns (no second pool,
-///     /// no schema install) with Knowledgebase's deployment RLS scope applied.
-///     pub async fn from_host_pools(
-///         pool: sqlx::PgPool,
-///         knowledgebase_pool: sqlx::AnyPool,
-///         tenant_id: u64,
-///         organization_id: u64,
-///     ) -> Result<Self, sqlx::Error>;
-/// }
-/// ```
-pub const REQUIRED_SIBLING_API: &str = "sdkwork-knowledgebase: add `KnowledgebaseRuntime::retrieval_app_service(&Arc<Self>) -> Arc<dyn KnowledgeRetrievalAppService>` and a host-pool constructor `KnowledgebaseRuntime::from_host_pools(PgPool, AnyPool, tenant_id, organization_id)`; the App API retrieval port is `pub(crate)` today";
+/// Called once by the process that mounts the Knowledgebase app-api
+/// (`APPLICATION_GATEWAY_SPEC.md` §2.3). The first installation wins; a second
+/// one is reported as `false` instead of silently replacing the serving surface.
+#[must_use = "a `false` result means an earlier installation was kept"]
+pub fn install_embedded_knowledgebase_surface(dispatcher: EmbeddedSurfaceDispatcher) -> bool {
+    match dispatcher_slot().set(dispatcher) {
+        Ok(()) => true,
+        Err(_) => {
+            tracing::error!(
+                target: "sdkwork_agents.knowledgebase_bridge",
+                "the embedded knowledgebase surface was already installed; keeping the first \
+                 installation and ignoring this one — check for a duplicated wiring path or a \
+                 changed composition order"
+            );
+            false
+        }
+    }
+}
+
+/// The process-installed Knowledgebase dispatcher, when the composition root
+/// wired one.
+#[must_use]
+pub fn embedded_knowledgebase_surface() -> Option<EmbeddedSurfaceDispatcher> {
+    dispatcher_slot().get().cloned()
+}
 
 /// In-process Knowledgebase grounding resolver.
-///
-/// Fails closed until Knowledgebase exposes the callable retrieval port (see
-/// [`REQUIRED_SIBLING_API`]); the failure is a typed provider error so a turn
-/// degrades exactly like an unreachable Knowledgebase App API.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct InProcessKnowledgebaseGroundingResolver;
 
 impl InProcessKnowledgebaseGroundingResolver {
-    /// Builds the resolver.
-    ///
-    /// In-process grounding needs no deployment configuration of its own: the
-    /// Knowledgebase data lives in the host database and the port is expected to
-    /// take the host pools. Nothing is read from the environment.
+    /// Builds the resolver. The surface is resolved per call.
     #[must_use]
     pub fn new() -> Self {
         Self
@@ -92,9 +77,9 @@ impl InProcessKnowledgebaseGroundingResolver {
 
     /// Builds the resolver for the default in-process mode.
     ///
-    /// Always available: the capability is mounted whenever the deployment runs
-    /// the Agents backend. Returns `Ok(None)` only when a future port requires
-    /// optional Knowledgebase configuration that is absent.
+    /// The resolver itself needs no configuration: the composition root owns
+    /// the surface installation. It is always mounted so a missing installation
+    /// surfaces as an actionable, typed error on the first grounded turn.
     pub fn from_env() -> Result<Option<Self>, String> {
         Ok(Some(Self::new()))
     }
@@ -108,15 +93,140 @@ impl KnowledgeGroundingResolver for InProcessKnowledgebaseGroundingResolver {
         if request.knowledge.is_empty() {
             return Ok(Vec::new());
         }
-        Err(missing_port_error())
+        let Some(dispatcher) = embedded_knowledgebase_surface() else {
+            return Err(provider_error(
+                "knowledgebase.in_process_surface_not_installed",
+                "knowledgebase app-api is composed in-process but its surface dispatcher was never \
+                 installed; the composition root must call \
+                 install_embedded_knowledgebase_surface with the served knowledgebase router",
+            ));
+        };
+        let Some(auth_token) = request.auth_token.filter(|value| !value.trim().is_empty()) else {
+            return Err(KernelError::validation(
+                "knowledge grounding requires the caller auth token; refusing to retrieve without an authenticated actor",
+            ));
+        };
+        let body = crate::build_retrieval_request(request);
+        let payload = serde_json::to_value(&body).map_err(|error| {
+            provider_error(
+                "knowledgebase.request_build_failed",
+                format!("serialize retrieval request: {error}"),
+            )
+        })?;
+        let mut headers: Vec<(&'static str, String)> =
+            vec![("authorization", format!("Bearer {}", auth_token.trim()))];
+        if let Some(access_token) = request
+            .access_token
+            .filter(|value| !value.trim().is_empty())
+        {
+            headers.push(("access-token", access_token.to_string()));
+        }
+        let (status, bytes) = dispatch_embedded_request(
+            &dispatcher,
+            axum::http::Method::POST,
+            RETRIEVAL_PATH,
+            Some(&payload),
+            &headers,
+        )
+        .map_err(|error| provider_error("knowledgebase.retrieval_failed", error))?;
+        if !(200..300).contains(&status) {
+            return Err(provider_error(
+                "knowledgebase.retrieval_failed",
+                format!(
+                    "knowledgebase app-api returned {status}: {}",
+                    String::from_utf8_lossy(&bytes)
+                ),
+            ));
+        }
+        let result = parse_retrieval_response(&bytes)?;
+        Ok(crate::map_retrieval_result(result))
     }
 }
 
-/// Builds the typed error for the missing Knowledgebase in-process port.
-#[must_use]
-pub fn missing_port_error() -> KernelError {
-    provider_error(
-        "knowledgebase.in_process_port_unavailable",
-        REQUIRED_SIBLING_API,
-    )
+/// Unwraps the `{code, data: {item}}` envelope the App API returns.
+#[must_use = "the parsed retrieval result is the grounding payload"]
+pub fn parse_retrieval_response(bytes: &[u8]) -> KernelResult<KnowledgeRetrievalResult> {
+    let payload: serde_json::Value = serde_json::from_slice(bytes).map_err(|error| {
+        provider_error(
+            "knowledgebase.retrieval_failed",
+            format!("knowledgebase app-api returned invalid JSON: {error}"),
+        )
+    })?;
+    if let Some(code) = payload.get("code").and_then(serde_json::Value::as_i64) {
+        if code != 0 {
+            return Err(provider_error(
+                "knowledgebase.retrieval_failed",
+                format!("knowledgebase app-api returned code {code}: {payload}"),
+            ));
+        }
+    }
+    let item = payload
+        .pointer("/data/item")
+        .cloned()
+        .ok_or_else(|| {
+            provider_error(
+                "knowledgebase.retrieval_failed",
+                format!("knowledgebase app-api response missing data.item: {payload}"),
+            )
+        })?;
+    serde_json::from_value(item).map_err(|error| {
+        provider_error(
+            "knowledgebase.retrieval_failed",
+            format!("knowledgebase retrieval payload is invalid: {error}"),
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retrieval_envelope_unwraps_data_item() {
+        let bytes = br#"{
+            "code": 0,
+            "data": {
+                "item": {
+                    "retrievalId": "7001",
+                    "hits": [{
+                        "chunkId": "chunk-1",
+                        "documentId": "doc-1",
+                        "spaceId": "4242",
+                        "title": "Refund policy",
+                        "content": "Refunds are accepted within 30 days.",
+                        "score": 0.93,
+                        "rank": 1,
+                        "retrievalMethod": "hybrid",
+                        "citation": {
+                            "documentId": "doc-1",
+                            "title": "Refund policy",
+                            "sourceUri": "drive://kb/doc-1"
+                        }
+                    }]
+                }
+            },
+            "traceId": "00000000-0000-4000-8000-000000000000"
+        }"#;
+        let result = parse_retrieval_response(bytes).expect("retrieval result");
+        assert_eq!(result.hits.len(), 1);
+        assert_eq!(result.hits[0].document_id, "doc-1");
+        assert_eq!(
+            result.hits[0]
+                .citation
+                .as_ref()
+                .and_then(|citation| citation.source_uri.as_deref()),
+            Some("drive://kb/doc-1")
+        );
+    }
+
+    #[test]
+    fn error_envelope_and_missing_item_fail_closed() {
+        let error = parse_retrieval_response(br#"{"code":40301,"message":"forbidden"}"#)
+            .expect_err("non-zero code fails");
+        assert!(error.to_string().contains("40301"));
+
+        let missing = parse_retrieval_response(br#"{"code":0,"data":{}}"#)
+            .expect_err("missing item fails");
+        assert!(missing.to_string().contains("data.item"));
+    }
 }

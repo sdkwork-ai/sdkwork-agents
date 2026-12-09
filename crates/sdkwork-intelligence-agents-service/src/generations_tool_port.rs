@@ -1,24 +1,20 @@
-//! HTTP-backed generations tool port for the turn loop.
+//! Generations app-api client for the turn loop.
 //!
-//! The generations MCP tools execute against the federated generations app
-//! API mounted on the cloudrouter gateway (`/app/v3/api/generations/*`),
-//! authenticating with the caller's dual tokens so tenant scope, billing, and
-//! durable generation records resolve server-side. Keeping the port HTTP
-//! preserves the service boundary: the agents process never embeds the
-//! generations database or provider adapters.
-
-use std::sync::OnceLock;
-use std::time::Duration;
-
-use reqwest::blocking::Client;
+//! The generations MCP tools execute against the federated generations app-api
+//! (`/app/v3/api/generations/*`), authenticating with the caller's dual tokens
+//! so tenant scope, billing, and durable generation records resolve server-side.
+//! How the hop reaches that surface is [`crate::generations_transport`]'s
+//! decision, and it is deliberately the same decision the chat turn transport
+//! makes: dispatch into the surface the composition root mounted in this
+//! process, or dial a split deployment through the shared registry. This module
+//! only builds the commands and unwraps the envelope, so the two agent tool
+//! families cannot drift apart again.
 
 use sdkwork_generations_mcp_service::{
-    GenerateImageInput, GenerateMusicInput, GenerateSoundEffectInput, GenerateVideoInput,
-    GenerationRetrieveInput, SynthesizeSpeechInput,
+    GenerateAvatarVideoInput, GenerateImageInput, GenerateMotionMimicryInput, GenerateMusicInput,
+    GenerateSoundEffectInput, GenerateVideoInput, GenerationRetrieveInput, SynthesizeSpeechInput,
+    TranscribeAudioInput, TranslateAudioInput,
 };
-
-const GENERATIONS_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const GENERATIONS_REQUEST_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Endpoint paths of the federated generations app API, keyed by
 /// `(modality, operation)`.
@@ -37,6 +33,10 @@ fn generation_endpoint(modality: &str, operation: &str) -> Option<String> {
         ("video", "video_extend") => {
             Some("/app/v3/api/generations/videos/video_extend".to_string())
         }
+        ("video", "avatar_video") => Some("/app/v3/api/generations/videos/avatar".to_string()),
+        ("video", "motion_mimicry") => {
+            Some("/app/v3/api/generations/videos/motion_mimicry".to_string())
+        }
         ("music", "text_to_music") => {
             Some("/app/v3/api/generations/music/text_to_music".to_string())
         }
@@ -44,6 +44,10 @@ fn generation_endpoint(modality: &str, operation: &str) -> Option<String> {
             Some("/app/v3/api/generations/music/lyrics_to_music".to_string())
         }
         ("voice", "speech") => Some("/app/v3/api/generations/voice/speech".to_string()),
+        ("voice", "transcription") => {
+            Some("/app/v3/api/generations/voice/transcription".to_string())
+        }
+        ("voice", "translation") => Some("/app/v3/api/generations/voice/translation".to_string()),
         ("sfx", "sound_effects") => Some("/app/v3/api/generations/sound_effects".to_string()),
         _ => None,
     }
@@ -51,9 +55,9 @@ fn generation_endpoint(modality: &str, operation: &str) -> Option<String> {
 
 /// Whether a port error string is an insufficient-balance rejection.
 ///
-/// HTTP failures surface through the stable `"generations api returned
-/// {status}: {body}"` prefix produced by [`HttpGenerationsPort::post`] and
-/// [`HttpGenerationsPort::get`]; the status token and body feed the shared
+/// Failures surface through the stable `"generations api returned
+/// {status}: {body}"` prefix produced by [`crate::generations_transport`]; the
+/// status token and body feed the shared
 /// cloudrouter detector (402 / code 40201 / legacy precharge shapes) so the
 /// tool loop can escalate the turn to the recharge affordance.
 pub fn is_insufficient_balance_failure(error: &str) -> bool {
@@ -72,50 +76,18 @@ pub fn is_insufficient_balance_failure(error: &str) -> bool {
     sdkwork_agents_tool_cloudrouter::is_cloudrouter_insufficient_balance(status, body)
 }
 
-/// Blocking HTTP port for the generations app API.
+/// Client for the federated generations app-api surface.
 ///
-/// The HTTP client is built lazily: a misconfigured environment degrades to
-/// reqwest's default client instead of panicking on library construction
-/// (RUST_CODE_SPEC: no `unwrap`/`expect`/`panic!` reachable from public API).
-/// HTTP port for the federated generations app-api surface.
-///
-/// identity:service — `auth_token` / `access_token` are threaded as explicit
-/// call parameters by the tool-calling layer, which forwards the invoking
-/// caller's verified pair. This module never reads a process token value.
-#[derive(Debug, Clone)]
-pub struct HttpGenerationsPort {
-    base_url: String,
-    client: OnceLock<Client>,
-}
+/// Transport selection and credential rendering live in
+/// [`crate::generations_transport`], so this type carries no origin and no
+/// credentials: a hop is resolved per call and always presents the caller's
+/// verified dual-token pair. The type stays cheap to construct and share.
+#[derive(Debug, Clone, Default)]
+pub struct GenerationsApiClient;
 
-impl HttpGenerationsPort {
-    pub fn new(base_url: impl Into<String>) -> Self {
-        Self {
-            base_url: base_url.into(),
-            client: OnceLock::new(),
-        }
-    }
-
-    /// The federated generations app-api origin to dial for one request.
-    ///
-    /// `APP_SDK_INTEGRATION_SPEC.md` §5.2.2: the generations app-api is another
-    /// SDKWork surface, so it resolves through the shared registry component and
-    /// the configured origin is the degradation tier.
-    fn resolved_base_url(&self) -> String {
-        sdkwork_utils_rust::service_base_url::registry_base_url_or(
-            "sdkwork-generations",
-            &self.base_url,
-        )
-    }
-
-    fn client(&self) -> &Client {
-        self.client.get_or_init(|| {
-            Client::builder()
-                .connect_timeout(GENERATIONS_CONNECT_TIMEOUT)
-                .timeout(GENERATIONS_REQUEST_TIMEOUT)
-                .build()
-                .unwrap_or_else(|_| Client::new())
-        })
+impl GenerationsApiClient {
+    pub fn new() -> Self {
+        Self
     }
 
     /// Creates one generation command. Returns the raw `data.item` payload.
@@ -124,7 +96,7 @@ impl HttpGenerationsPort {
         &self,
         modality: &str,
         operation: &str,
-        tenant_id: u64,
+        _tenant_id: u64,
         prompt: &str,
         model: Option<&str>,
         parameters: serde_json::Value,
@@ -150,9 +122,9 @@ impl HttpGenerationsPort {
         if let Some(input_asset_ids) = input_asset_ids.filter(|ids| !ids.is_empty()) {
             body["inputAssetIds"] = serde_json::json!(input_asset_ids);
         }
-        let payload = self.post(
+        let payload = crate::generations_transport::post_json(
             &endpoint,
-            body,
+            &body,
             auth_token,
             access_token,
             Some(idempotency_key),
@@ -172,14 +144,13 @@ impl HttpGenerationsPort {
         access_token: Option<&str>,
     ) -> Result<serde_json::Value, String> {
         let endpoint = format!("/app/v3/api/generations/{generation_id}");
-        self.get(&endpoint, auth_token, access_token)
-            .map(|payload| {
-                payload
-                    .get("data")
-                    .and_then(|data| data.get("item"))
-                    .cloned()
-                    .unwrap_or(payload)
-            })
+        crate::generations_transport::get_json(&endpoint, auth_token, access_token).map(|payload| {
+            payload
+                .get("data")
+                .and_then(|data| data.get("item"))
+                .cloned()
+                .unwrap_or(payload)
+        })
     }
 
     /// Lists the persisted results of one generation.
@@ -190,60 +161,7 @@ impl HttpGenerationsPort {
         access_token: Option<&str>,
     ) -> Result<serde_json::Value, String> {
         let endpoint = format!("/app/v3/api/generations/{generation_id}/results");
-        self.get(&endpoint, auth_token, access_token)
-    }
-
-    fn post(
-        &self,
-        endpoint: &str,
-        body: serde_json::Value,
-        auth_token: &str,
-        access_token: Option<&str>,
-        idempotency_key: Option<&str>,
-    ) -> Result<serde_json::Value, String> {
-        let url = format!("{}{}", self.resolved_base_url(), endpoint);
-        let mut request = self.client().post(&url).bearer_auth(auth_token).json(&body);
-        if let Some(access_token) = access_token.filter(|token| !token.trim().is_empty()) {
-            request = request.header("Access-Token", access_token);
-        }
-        if let Some(idempotency_key) = idempotency_key {
-            request = request.header("Idempotency-Key", idempotency_key);
-        }
-        let response = request
-            .send()
-            .map_err(|error| format!("generations request failed: {error}"))?;
-        let status = response.status();
-        if !status.is_success() {
-            let body = response.text().unwrap_or_default();
-            return Err(format!("generations api returned {status}: {body}"));
-        }
-        response
-            .json::<serde_json::Value>()
-            .map_err(|error| format!("generations api returned invalid JSON: {error}"))
-    }
-
-    fn get(
-        &self,
-        endpoint: &str,
-        auth_token: &str,
-        access_token: Option<&str>,
-    ) -> Result<serde_json::Value, String> {
-        let url = format!("{}{}", self.resolved_base_url(), endpoint);
-        let mut request = self.client().get(&url).bearer_auth(auth_token);
-        if let Some(access_token) = access_token.filter(|token| !token.trim().is_empty()) {
-            request = request.header("Access-Token", access_token);
-        }
-        let response = request
-            .send()
-            .map_err(|error| format!("generations request failed: {error}"))?;
-        let status = response.status();
-        if !status.is_success() {
-            let body = response.text().unwrap_or_default();
-            return Err(format!("generations api returned {status}: {body}"));
-        }
-        response
-            .json::<serde_json::Value>()
-            .map_err(|error| format!("generations api returned invalid JSON: {error}"))
+        crate::generations_transport::get_json(&endpoint, auth_token, access_token)
     }
 }
 
@@ -410,6 +328,48 @@ pub fn sound_effect_parameters(input: &GenerateSoundEffectInput) -> serde_json::
     serde_json::Value::Object(parameters)
 }
 
+/// Builds the `parameters` payload for the digital-human avatar tool.
+///
+/// The shared builder lives in the MCP service crate so the HTTP transport and
+/// the MCP server produce the same wire parameters for the same tool input.
+pub fn avatar_video_parameters(input: &GenerateAvatarVideoInput) -> serde_json::Value {
+    let mut parameters = sdkwork_generations_mcp_service::avatar_video_parameters(
+        &input.reference_images,
+        &input.reference_asset_ids,
+        input.audio_url.as_deref(),
+        input.language.as_deref(),
+    );
+    sdkwork_generations_mcp_service::insert_vendor(&mut parameters, input.vendor.as_deref());
+    parameters
+}
+
+/// Builds the `parameters` payload for motion mimicry.
+pub fn motion_mimicry_parameters(input: &GenerateMotionMimicryInput) -> serde_json::Value {
+    let mut parameters = sdkwork_generations_mcp_service::motion_mimicry_parameters(
+        &input.reference_images,
+        &input.reference_asset_ids,
+        &input.reference_videos,
+    );
+    sdkwork_generations_mcp_service::insert_vendor(&mut parameters, input.vendor.as_deref());
+    parameters
+}
+
+/// Builds the `parameters` payload for speech-to-text transcription.
+pub fn transcription_parameters(input: &TranscribeAudioInput) -> serde_json::Value {
+    sdkwork_generations_mcp_service::voice_analysis_parameters(
+        &input.audio_url,
+        input.language.as_deref(),
+    )
+}
+
+/// Builds the `parameters` payload for audio translation.
+pub fn translation_parameters(input: &TranslateAudioInput) -> serde_json::Value {
+    sdkwork_generations_mcp_service::voice_analysis_parameters(
+        &input.audio_url,
+        input.language.as_deref(),
+    )
+}
+
 /// Parses a retrieve tool's arguments into the generation id.
 pub fn retrieve_generation_id(input: &GenerationRetrieveInput) -> String {
     input.generation_id.clone()
@@ -466,6 +426,22 @@ mod tests {
         assert_eq!(
             generation_endpoint("voice", "speech").as_deref(),
             Some("/app/v3/api/generations/voice/speech")
+        );
+        assert_eq!(
+            generation_endpoint("voice", "transcription").as_deref(),
+            Some("/app/v3/api/generations/voice/transcription")
+        );
+        assert_eq!(
+            generation_endpoint("voice", "translation").as_deref(),
+            Some("/app/v3/api/generations/voice/translation")
+        );
+        assert_eq!(
+            generation_endpoint("video", "avatar_video").as_deref(),
+            Some("/app/v3/api/generations/videos/avatar")
+        );
+        assert_eq!(
+            generation_endpoint("video", "motion_mimicry").as_deref(),
+            Some("/app/v3/api/generations/videos/motion_mimicry")
         );
         assert_eq!(
             generation_endpoint("music", "text_to_music").as_deref(),
@@ -561,5 +537,67 @@ mod tests {
         let parameters = sound_effect_parameters(&input);
         assert_eq!(parameters["generationConfig"]["durationSeconds"], 6.0);
         assert_eq!(parameters["responseFormat"], "wav");
+    }
+
+    #[test]
+    fn avatar_and_motion_parameters_carry_their_reference_media() {
+        let avatar = GenerateAvatarVideoInput {
+            prompt: "你好".to_string(),
+            vendor: Some("kling".to_string()),
+            model: None,
+            reference_images: vec!["https://cdn.example/character.png".to_string()],
+            reference_asset_ids: vec![],
+            audio_url: Some("https://cdn.example/voice.mp3".to_string()),
+            language: Some("zh".to_string()),
+        };
+        let parameters = avatar_video_parameters(&avatar);
+        assert_eq!(parameters["vendor"], "kling");
+        assert_eq!(parameters["audioUrl"], "https://cdn.example/voice.mp3");
+        assert_eq!(parameters["language"], "zh");
+        assert_eq!(
+            parameters["referenceImages"][0]["url"],
+            "https://cdn.example/character.png"
+        );
+
+        let motion = GenerateMotionMimicryInput {
+            prompt: "walk like the reference".to_string(),
+            vendor: None,
+            model: None,
+            reference_images: vec!["https://cdn.example/character.png".to_string()],
+            reference_asset_ids: vec![],
+            reference_videos: vec!["https://cdn.example/motion.mp4".to_string()],
+        };
+        let parameters = motion_mimicry_parameters(&motion);
+        assert_eq!(
+            parameters["referenceVideos"][0]["url"],
+            "https://cdn.example/motion.mp4"
+        );
+        assert_eq!(
+            parameters["referenceImages"][0]["url"],
+            "https://cdn.example/character.png"
+        );
+    }
+
+    #[test]
+    fn voice_analysis_parameters_carry_the_audio_url_and_language() {
+        let input = TranscribeAudioInput {
+            audio_url: " https://cdn.example/meeting.mp3 ".to_string(),
+            model: None,
+            language: Some("en".to_string()),
+            prompt: None,
+        };
+        let parameters = transcription_parameters(&input);
+        assert_eq!(parameters["audioUrl"], "https://cdn.example/meeting.mp3");
+        assert_eq!(parameters["language"], "en");
+
+        let input = TranslateAudioInput {
+            audio_url: "https://cdn.example/interview.mp3".to_string(),
+            model: None,
+            language: None,
+            prompt: None,
+        };
+        let parameters = translation_parameters(&input);
+        assert_eq!(parameters["audioUrl"], "https://cdn.example/interview.mp3");
+        assert!(parameters.get("language").is_none());
     }
 }

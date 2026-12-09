@@ -15,6 +15,25 @@ pub use contribution::{
     backend_api_route_manifest, ApiAssemblyContribution, AppRuntimeContribution,
 };
 
+/// Composition-root hook: install the in-process generations surface the
+/// generations MCP tools dispatch into.
+///
+/// `APPLICATION_GATEWAY_SPEC.md` §2.3 / `APP_SDK_INTEGRATION_SPEC.md` §5.2: a
+/// process that mounts the generations app-api must hand its router to the
+/// Agents tool transport instead of letting the tool dial this process' own
+/// listener. Re-exported here so hosts that already depend on this assembly do
+/// not need a second dependency to complete the wiring.
+pub use sdkwork_intelligence_agents_service::install_embedded_generations_surface;
+
+/// Composition-root hook: install the in-process Knowledgebase surface the
+/// knowledge grounding resolver dispatches into.
+///
+/// `APPLICATION_GATEWAY_SPEC.md` §2.3 / `APP_SDK_INTEGRATION_SPEC.md` §5.2: a
+/// process that mounts the Knowledgebase app-api must hand its served router to
+/// the grounding adapter instead of letting the adapter dial this process' own
+/// listener.
+pub use sdkwork_agents_kernel_bridge::install_embedded_knowledgebase_surface;
+
 /// Apply the Agents managed-store lifecycle from the canonical environment profile.
 pub async fn bootstrap_application_database_from_env() -> anyhow::Result<()> {
     sdkwork_agents_database_host::bootstrap_agents_database_from_env()

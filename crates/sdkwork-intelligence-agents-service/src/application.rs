@@ -12133,6 +12133,45 @@ fn validate_project_composition_slot_fields(
     if !policy.is_object() {
         return Err(KernelError::validation("policyJson must be a JSON object"));
     }
+    // The turn loop reports `approval_required` and never executes such a tool,
+    // and the grant/replay surface is not implemented yet. Storing the binding
+    // would silently ship an unusable tool, so refuse it at write time with an
+    // actionable message instead.
+    if slot_kind == AgentCompositionSlotKind::Mcp {
+        if let Some(endpoint_url) = policy
+            .get("endpointUrl")
+            .and_then(serde_json::Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        {
+            // Defense in depth: reject a later-injected internal endpoint at
+            // write time as well; the execution-time guard still re-checks the
+            // resolved address (DNS rebinding) before dialling.
+            crate::network_guard::validate_mcp_endpoint_shape(
+                endpoint_url,
+                crate::network_guard::mcp_private_network_allowed_from_env(),
+            )
+            .map_err(|message| KernelError::validation(message))?;
+        }
+        if let Some(tools) = policy.get("tools").and_then(serde_json::Value::as_array) {
+            for tool in tools {
+                if tool
+                    .get("requiresApproval")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false)
+                {
+                    let name = tool
+                        .get("name")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("<unnamed>");
+                    return Err(KernelError::validation(format!(
+                        "MCP tool `{name}` requires approval, but the approval replay surface is \
+                         not implemented; set requiresApproval=false or remove the tool"
+                    )));
+                }
+            }
+        }
+    }
     Ok(())
 }
 

@@ -225,7 +225,7 @@ pub enum GenerationsToolRuntime {
     /// Embedded generations port (in-process tests/local state).
     Embedded(Arc<dyn sdkwork_generations_mcp_service::GenerationsMcpPort>),
     /// Federated generations app API on the cloudrouter gateway (production).
-    Http(Arc<crate::generations_tool_port::HttpGenerationsPort>),
+    Http(Arc<crate::generations_tool_port::GenerationsApiClient>),
 }
 
 /// Executor for the built-in generations MCP (`mcp__generations__*`).
@@ -246,7 +246,7 @@ impl GenerationsToolExecutor {
     }
 
     /// Build the executor over the federated generations app API (production).
-    pub fn new_http(port: Arc<crate::generations_tool_port::HttpGenerationsPort>) -> Self {
+    pub fn new_http(port: Arc<crate::generations_tool_port::GenerationsApiClient>) -> Self {
         // Descriptors are static; an in-memory port backs the provider for
         // descriptor listing only — invocation goes through the HTTP runtime.
         let listing_port =
@@ -294,7 +294,7 @@ impl GenerationsToolExecutor {
 
     fn execute_http(
         &self,
-        http: &crate::generations_tool_port::HttpGenerationsPort,
+        http: &crate::generations_tool_port::GenerationsApiClient,
         tool_name: &str,
         call: &TurnToolCall,
         auth_token: &str,
@@ -302,8 +302,10 @@ impl GenerationsToolExecutor {
     ) -> TurnToolExecution {
         use crate::generations_tool_port as port;
         use sdkwork_generations_mcp_service::{
-            GenerateImageInput, GenerateMusicInput, GenerateSoundEffectInput, GenerateVideoInput,
-            GenerationRetrieveInput, SynthesizeSpeechInput,
+            GenerateAvatarVideoInput, GenerateImageInput, GenerateMotionMimicryInput,
+            GenerateMusicInput, GenerateSoundEffectInput, GenerateVideoInput,
+            GenerationRetrieveInput, SynthesizeSpeechInput, TranscribeAudioInput,
+            TranslateAudioInput,
         };
         let tenant_id = call.tenant_id.unwrap_or(0);
         let result = match tool_name {
@@ -431,6 +433,92 @@ impl GenerationsToolExecutor {
                     generation_payload_with_results(http, &item, auth_token, access_token)
                 })
             }
+            "video.avatar" => {
+                let input = match Self::parse_arguments::<GenerateAvatarVideoInput>(call) {
+                    Ok(input) => input,
+                    Err(error) => return error,
+                };
+                http.create_generation(
+                    "video",
+                    "avatar_video",
+                    tenant_id,
+                    &input.prompt,
+                    input.model.as_deref(),
+                    port::avatar_video_parameters(&input),
+                    None,
+                    auth_token,
+                    access_token,
+                    &call.tool_call_id,
+                )
+                .and_then(|item| {
+                    generation_payload_with_results(http, &item, auth_token, access_token)
+                })
+            }
+            "video.motion" => {
+                let input = match Self::parse_arguments::<GenerateMotionMimicryInput>(call) {
+                    Ok(input) => input,
+                    Err(error) => return error,
+                };
+                http.create_generation(
+                    "video",
+                    "motion_mimicry",
+                    tenant_id,
+                    &input.prompt,
+                    input.model.as_deref(),
+                    port::motion_mimicry_parameters(&input),
+                    None,
+                    auth_token,
+                    access_token,
+                    &call.tool_call_id,
+                )
+                .and_then(|item| {
+                    generation_payload_with_results(http, &item, auth_token, access_token)
+                })
+            }
+            "audio.transcribe" => {
+                let input = match Self::parse_arguments::<TranscribeAudioInput>(call) {
+                    Ok(input) => input,
+                    Err(error) => return error,
+                };
+                let prompt = input.prompt.clone().unwrap_or_default();
+                http.create_generation(
+                    "voice",
+                    "transcription",
+                    tenant_id,
+                    &prompt,
+                    input.model.as_deref(),
+                    port::transcription_parameters(&input),
+                    None,
+                    auth_token,
+                    access_token,
+                    &call.tool_call_id,
+                )
+                .and_then(|item| {
+                    generation_payload_with_results(http, &item, auth_token, access_token)
+                })
+            }
+            "audio.translate" => {
+                let input = match Self::parse_arguments::<TranslateAudioInput>(call) {
+                    Ok(input) => input,
+                    Err(error) => return error,
+                };
+                let prompt = input.prompt.clone().unwrap_or_default();
+                http.create_generation(
+                    "voice",
+                    "translation",
+                    tenant_id,
+                    &prompt,
+                    input.model.as_deref(),
+                    port::translation_parameters(&input),
+                    None,
+                    auth_token,
+                    access_token,
+                    &call.tool_call_id,
+                )
+                .and_then(|item| {
+                    generation_payload_with_results(http, &item, auth_token, access_token)
+                })
+            }
             "image.retrieve" | "video.retrieve" | "music.retrieve" => {
                 let input = match Self::parse_arguments::<GenerationRetrieveInput>(call) {
                     Ok(input) => input,
@@ -492,7 +580,7 @@ impl GenerationsToolExecutor {
 /// mediaUrls}`). Async vendors return a running record with empty results —
 /// the model follows up with the `retrieve` tool, which lists results.
 fn generation_payload_with_results(
-    http: &crate::generations_tool_port::HttpGenerationsPort,
+    http: &crate::generations_tool_port::GenerationsApiClient,
     generation: &serde_json::Value,
     auth_token: &str,
     access_token: Option<&str>,
@@ -764,11 +852,25 @@ impl McpSecretResolver for EnvMcpSecretResolver {
 /// results surface as tool failures so the model can self-heal.
 pub struct ExternalMcpToolExecutor {
     secrets: Arc<dyn McpSecretResolver>,
+    /// Operator opt-in for a self-hosted MCP server on the cluster network.
+    /// The shared SSRF guard rejects internal targets unless this is set
+    /// (`SDKWORK_AGENTS_MCP_ALLOW_PRIVATE_NETWORK`).
+    allow_private_network: bool,
 }
 
 impl ExternalMcpToolExecutor {
     pub fn new(secrets: Arc<dyn McpSecretResolver>) -> Self {
-        Self { secrets }
+        Self {
+            secrets,
+            allow_private_network: crate::network_guard::mcp_private_network_allowed_from_env(),
+        }
+    }
+
+    /// Overrides the private-network opt-in (tests and explicit wiring).
+    #[must_use]
+    pub fn with_private_network_allowed(mut self, allowed: bool) -> Self {
+        self.allow_private_network = allowed;
+        self
     }
 
     /// Splits `mcp__<server>__<tool>` into server key and tool name.
@@ -850,93 +952,30 @@ impl TurnToolExecutor for ExternalMcpToolExecutor {
             }
         }
 
-        let body = serde_json::json!({
-            "jsonrpc": "2.0",
-            "id": call.tool_call_id,
-            "method": "tools/call",
-            "params": {
-                "name": tool_name,
-                "arguments": call.arguments,
+        match crate::mcp_streamable_http::call_tool(crate::mcp_streamable_http::McpCall {
+            endpoint_url: &connection.endpoint_url,
+            credential_headers: &headers,
+            timeout_ms: connection.timeout_ms,
+            tool_name: &tool_name,
+            arguments: &call.arguments,
+            tool_call_id: &call.tool_call_id,
+            allow_private_network: self.allow_private_network,
+        }) {
+            Ok(crate::mcp_streamable_http::McpToolOutcome::Content(content)) => {
+                TurnToolExecution::Completed { content }
             }
-        });
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_millis(
-                connection.timeout_ms.max(1_000),
-            ))
-            .build();
-        let client = match client {
-            Ok(client) => client,
-            Err(error) => {
-                return TurnToolExecution::Failed {
-                    code: "mcp_client_build_failed".to_string(),
-                    message: error.to_string(),
+            Ok(crate::mcp_streamable_http::McpToolOutcome::ToolError(content)) => {
+                TurnToolExecution::Failed {
+                    code: "mcp_tool_failed".to_string(),
+                    message: content,
                 }
             }
-        };
-        let mut request = client.post(&connection.endpoint_url).json(&body);
-        for (name, value) in &headers {
-            request = request.header(name, value);
-        }
-        let response = match request.send() {
-            Ok(response) => response,
-            Err(error) => {
-                return TurnToolExecution::Failed {
-                    code: "mcp_http_error".to_string(),
-                    message: format!("MCP server `{server_key}` call failed: {error}"),
-                }
-            }
-        };
-        let payload = match response.json::<serde_json::Value>() {
-            Ok(payload) => payload,
-            Err(error) => {
-                return TurnToolExecution::Failed {
-                    code: "mcp_invalid_response".to_string(),
-                    message: format!(
-                        "MCP server `{server_key}` returned an invalid response: {error}"
-                    ),
-                }
-            }
-        };
-        match payload.get("error") {
-            Some(error) => TurnToolExecution::Failed {
-                code: "mcp_tool_error".to_string(),
-                message: serde_json::to_string(error)
-                    .unwrap_or_else(|_| "mcp tool error".to_string()),
+            Err(error) => TurnToolExecution::Failed {
+                code: error.code.to_string(),
+                message: format!("MCP server `{server_key}` call failed: {}", error.message),
             },
-            None => {
-                let content = extract_mcp_text_content(&payload);
-                let is_error = payload
-                    .get("result")
-                    .and_then(|result| result.get("isError"))
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false);
-                if is_error {
-                    TurnToolExecution::Failed {
-                        code: "mcp_tool_failed".to_string(),
-                        message: content,
-                    }
-                } else {
-                    TurnToolExecution::Completed { content }
-                }
-            }
         }
     }
-}
-
-/// Flattens a JSON-RPC `tools/call` result to its concatenated text blocks.
-fn extract_mcp_text_content(payload: &serde_json::Value) -> String {
-    payload
-        .get("result")
-        .and_then(|result| result.get("content"))
-        .and_then(serde_json::Value::as_array)
-        .map(|blocks| {
-            blocks
-                .iter()
-                .filter_map(|block| block.get("text").and_then(serde_json::Value::as_str))
-                .collect::<Vec<_>>()
-                .join("\n")
-        })
-        .unwrap_or_else(|| serde_json::to_string(payload).unwrap_or_default())
 }
 
 /// Length-caps tool activity before it is persisted or fed back to the model.
@@ -952,6 +991,43 @@ pub fn cap_tool_content(value: &str) -> String {
 mod tests {
     use super::*;
     use sdkwork_generations_mcp_service::InMemoryGenerationsMcpPort;
+
+    /// Reads one HTTP/1.1 request from a mock MCP server connection.
+    fn read_http_request(stream: &mut std::net::TcpStream) -> (String, String) {
+        use std::io::Read;
+
+        let mut buffer = Vec::new();
+        let mut chunk = [0u8; 4096];
+        let header_end = loop {
+            let read = stream.read(&mut chunk).expect("read request headers");
+            if read == 0 {
+                break None;
+            }
+            buffer.extend_from_slice(&chunk[..read]);
+            if let Some(position) = buffer.windows(4).position(|window| window == b"\r\n\r\n") {
+                break Some(position);
+            }
+        };
+        let Some(header_end) = header_end else {
+            return (String::new(), String::new());
+        };
+        let headers = String::from_utf8_lossy(&buffer[..header_end]).to_ascii_lowercase();
+        let content_length = headers
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .and_then(|value| value.trim().parse::<usize>().ok())
+            .unwrap_or(0);
+        let mut body = buffer[header_end + 4..].to_vec();
+        while body.len() < content_length {
+            let read = stream.read(&mut chunk).expect("read request body");
+            if read == 0 {
+                break;
+            }
+            body.extend_from_slice(&chunk[..read]);
+        }
+        body.truncate(content_length.min(body.len()));
+        (headers, String::from_utf8_lossy(&body).into_owned())
+    }
 
     #[test]
     fn dispatcher_fails_closed_for_unknown_tools() {
@@ -994,8 +1070,12 @@ mod tests {
             "mcp__generations__image.create",
             "mcp__generations__image.retrieve",
             "mcp__generations__video.create",
+            "mcp__generations__video.avatar",
+            "mcp__generations__video.motion",
             "mcp__generations__video.retrieve",
             "mcp__generations__speech.create",
+            "mcp__generations__audio.transcribe",
+            "mcp__generations__audio.translate",
             "mcp__generations__music.create",
             "mcp__generations__music.retrieve",
         ] {
@@ -1124,7 +1204,7 @@ mod tests {
     }
 
     #[test]
-    fn external_executor_invokes_bound_server_over_jsonrpc() {
+    fn external_executor_performs_the_streamable_http_handshake() {
         use std::io::{Read, Write};
         use std::net::TcpListener;
         use std::thread;
@@ -1132,37 +1212,66 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock mcp server");
         let base_url = format!("http://{}", listener.local_addr().expect("local addr"));
         let server = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("accept");
-            let mut buffer = vec![0u8; 64 * 1024];
-            let mut received = Vec::new();
-            loop {
-                let read = stream.read(&mut buffer).expect("read request");
-                if read == 0 {
-                    break;
-                }
-                received.extend_from_slice(&buffer[..read]);
-                if received.windows(4).any(|window| window == b"\r\n\r\n") {
-                    break;
-                }
+            let mut seen: Vec<(String, String)> = Vec::new();
+            for _ in 0..3 {
+                let (mut stream, _) = listener.accept().expect("accept");
+                let (headers, body) = read_http_request(&mut stream);
+                let request: serde_json::Value =
+                    serde_json::from_str(&body).expect("request body is JSON");
+                let method = request
+                    .get("method")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
+                seen.push((method.clone(), headers.clone()));
+                let response = match method.as_str() {
+                    "initialize" => {
+                        let payload = serde_json::json!({
+                            "jsonrpc": "2.0",
+                            "id": request.get("id").cloned().unwrap_or(serde_json::Value::Null),
+                            "result": {
+                                "protocolVersion": "2025-03-26",
+                                "capabilities": {},
+                                "serverInfo": {"name": "mock", "version": "1"}
+                            }
+                        })
+                        .to_string();
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nMcp-Session-Id: sess-1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            payload.len(),
+                            payload
+                        )
+                    }
+                    "notifications/initialized" => {
+                        "HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                            .to_string()
+                    }
+                    "tools/call" => {
+                        let payload = serde_json::json!({
+                            "jsonrpc": "2.0",
+                            "id": "call.5",
+                            "result": {
+                                "content": [{"type": "text", "text": "navigated to example.com"}],
+                                "isError": false
+                            }
+                        })
+                        .to_string();
+                        let sse = format!("event: message\ndata: {payload}\n\n");
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            sse.len(),
+                            sse
+                        )
+                    }
+                    other => panic!("unexpected MCP method: {other}"),
+                };
+                stream.write_all(response.as_bytes()).expect("write");
             }
-            let body = serde_json::json!({
-                "jsonrpc": "2.0",
-                "id": "call.5",
-                "result": {
-                    "content": [{"type": "text", "text": "navigated to example.com"}],
-                    "isError": false
-                }
-            });
-            let payload = serde_json::to_string(&body).expect("serialize");
-            let response = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                payload.len(),
-                payload
-            );
-            stream.write_all(response.as_bytes()).expect("write");
+            seen
         });
 
-        let executor = ExternalMcpToolExecutor::new(Arc::new(EmptyMcpSecretResolver));
+        let executor = ExternalMcpToolExecutor::new(Arc::new(EmptyMcpSecretResolver))
+            .with_private_network_allowed(true);
         let call = TurnToolCall {
             tool_call_id: "call.5".to_string(),
             tool_id: "mcp__browser__navigate".to_string(),
@@ -1189,7 +1298,26 @@ mod tests {
             }
             other => panic!("expected completion, got {other:?}"),
         }
-        server.join().expect("mock server thread");
+        let seen = server.join().expect("mock server thread");
+        assert_eq!(seen.len(), 3, "initialize + initialized + tools/call");
+        // Every request negotiates the MCP streamable-HTTP contract.
+        for (_, headers) in &seen {
+            assert!(
+                headers.contains("application/json, text/event-stream"),
+                "Accept must advertise SSE: {headers}"
+            );
+            assert!(
+                headers.contains("mcp-protocol-version: 2025-03-26"),
+                "protocol version header missing: {headers}"
+            );
+        }
+        // Later requests echo the session id the server assigned.
+        for (method, headers) in seen.iter().skip(1) {
+            assert!(
+                headers.contains("mcp-session-id: sess-1"),
+                "method {method} must carry the session id: {headers}"
+            );
+        }
     }
 
     #[test]

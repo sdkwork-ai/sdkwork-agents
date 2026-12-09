@@ -12,6 +12,7 @@ mod drive_asset_saver;
 mod dto;
 mod expert_catalog;
 mod generations_tool_port;
+mod generations_transport;
 #[cfg(feature = "http-axum")]
 mod http;
 mod id;
@@ -19,6 +20,7 @@ mod in_memory_pagination;
 mod infrastructure;
 mod list_cursors;
 mod mcp_marketplace;
+mod mcp_streamable_http;
 mod media_tool_registry;
 mod network_guard;
 mod persistence;
@@ -141,7 +143,11 @@ pub use expert_catalog::{
     EXPERT_FEATURED_KINDS, EXPERT_FEATURED_VISIBILITIES,
 };
 pub use generations_tool_port::{
-    image_parameters, music_parameters, speech_parameters, video_parameters, HttpGenerationsPort,
+    image_parameters, music_parameters, speech_parameters, video_parameters, GenerationsApiClient,
+};
+pub use generations_transport::{
+    embedded_generations_surface, install_embedded_generations_surface, GenerationsTransport,
+    GenerationsTransportError,
 };
 pub use media_tool_registry::{MediaToolRegistry, SessionMediaAuthTokenStore};
 pub use sdkwork_intelligence_prompts_ai_contract::{

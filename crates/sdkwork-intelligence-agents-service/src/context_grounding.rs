@@ -432,7 +432,20 @@ pub(crate) fn resolve_turn_grounding(
 
 fn parse_space_id(value: &str) -> Option<u64> {
     let trimmed = value.trim();
-    let numeric = trimmed.strip_prefix("space:").unwrap_or(trimmed);
+    if trimmed.is_empty() {
+        return None;
+    }
+    // Accepted reference forms:
+    // - bare numeric id                       `4242`
+    // - explicit space reference              `space:4242`
+    // - platform catalog reference (the agent editor stores this)
+    //                                          `kb.space.4242` / `kb.4242`
+    let numeric = trimmed
+        .strip_prefix("space:")
+        .or_else(|| trimmed.strip_prefix("kb.space."))
+        .or_else(|| trimmed.strip_prefix("kb."))
+        .unwrap_or(trimmed)
+        .trim();
     numeric.parse::<u64>().ok().filter(|value| *value > 0)
 }
 
@@ -568,6 +581,29 @@ mod tests {
         let mut deleted = slot(AgentCompositionSlotKind::Knowledge, "8", "{}");
         deleted.deleted_at = Some("2026-01-01T00:00:00Z".to_string());
         assert!(resolve_knowledge_bindings(&[disabled, deleted]).is_empty());
+    }
+
+    #[test]
+    fn knowledge_bindings_accept_the_platform_reference_forms() {
+        // The agent editor creates knowledge slots with `targetRef` =
+        // `kb.space.<id>` (falling back to `kb.<id>` for pre-qualified ids), so
+        // the runtime must read the same forms the frontend writes; otherwise a
+        // configured knowledge base is silently skipped.
+        let slots = vec![
+            slot(AgentCompositionSlotKind::Knowledge, "kb.space.4242", "{}"),
+            slot(AgentCompositionSlotKind::Knowledge, "kb.4243", "{}"),
+            slot(AgentCompositionSlotKind::Knowledge, "space:4244", "{}"),
+            slot(
+                AgentCompositionSlotKind::Knowledge,
+                "kb.space.not-a-number",
+                "{}",
+            ),
+        ];
+        let space_ids: Vec<u64> = resolve_knowledge_bindings(&slots)
+            .iter()
+            .map(|binding| binding.space_id)
+            .collect();
+        assert_eq!(space_ids, vec![4242, 4243, 4244]);
     }
 
     #[test]

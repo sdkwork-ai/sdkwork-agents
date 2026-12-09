@@ -105,15 +105,20 @@ Chat agents execute model-driven tool calls inside the durable Turn loop
 
 - **Default toolkit.** Every chat agent receives the curated chat default set
   (`mcp__generations__image.create|retrieve`, `video.create|retrieve`,
-  `music.create|retrieve`, `speech.create`, `sound-effect.generate`,
-  `audio.transcriptions.create`, `audio.translations.create`) by default; no
-  composition configuration is required. The gateway mirror media family
-  (`image.*` / `video.*` / `audio.*` vendor task namespaces) stays out of the
-  chat default set because its task ids live in vendor namespaces disjoint
-  from generation ids; the full built-in union remains available for explicit
-  opt-in through an enabled `slotKind: tool` slot (see Configuration). The
-  canonical chat system prompt (`chat_agent_prompt::canonical_system_prompt`)
-  references exactly the curated ids and is normalized server-side for
+  `video.avatar`, `video.motion`, `music.create|retrieve`, `speech.create`,
+  `audio.transcribe`, `audio.translate`, `sound-effect.generate`) by default;
+  no composition configuration is required. Every modality the generations
+  app-api serves — image, video (including digital-human and motion mimicry),
+  music, speech, sound effects, transcription, and translation — therefore
+  travels through the same transport (the composition root's in-process
+  dispatcher when mounted, the shared service registry otherwise) and carries
+  the caller's dual tokens. The gateway mirror media family (`image.*` /
+  `video.*` / `audio.*` vendor task namespaces) stays out of the chat default
+  set because its task ids live in vendor namespaces disjoint from generation
+  ids; the full built-in union remains available for explicit opt-in through
+  an enabled `slotKind: tool` slot (see Configuration). The canonical chat
+  system prompt (`chat_agent_prompt::canonical_system_prompt`) references
+  exactly the curated ids and is normalized server-side for
   `agent.chat.default` when a turn request omits a prompt or carries a
   retired client boilerplate.
 - **Model-visible names equal dispatch ids.** Tools are advertised with their
@@ -126,16 +131,29 @@ Chat agents execute model-driven tool calls inside the durable Turn loop
   generations app API with the caller's dual tokens (tenant scope resolves
   server-side); the media family executes synchronously through the
   cloudrouter gateway; `mcp__<server>__<tool>` (user-registered servers)
-  executes over JSON-RPC 2.0 HTTP. Connections resolve per turn from the
-  agent's `slotKind: mcp` composition-slot policy (`endpointUrl`, `authType`,
-  `secretRef`, `timeoutMs`, `tools`, `allowedTools`/`deniedTools`); secret
-  material resolves from `SDKWORK_AGENTS_MCP_SECRET__<REF>` environment
-  variables at call time and unresolved credentials fail the call closed.
-  The authoritative MCP server registry remains `sdkwork-mcp`; agents slots
-  carry the resolved orchestration snapshot only.
+  executes over **MCP Streamable HTTP** (MCP 2025-03-26): an `initialize`
+  handshake cached per `(endpoint, credential fingerprint)`, the negotiated
+  `MCP-Protocol-Version` echoed on later requests, `Mcp-Session-Id` carried on
+  every call after the handshake, `Accept: application/json,
+  text/event-stream` with both JSON and SSE response parsing, and one
+  re-handshake when the server reports the session gone. Connections resolve
+  per turn from the agent's `slotKind: mcp` composition-slot policy
+  (`endpointUrl`, `authType`, `secretRef`, `timeoutMs`, `tools`,
+  `allowedTools`/`deniedTools`); secret material resolves from
+  `SDKWORK_AGENTS_MCP_SECRET__<REF>` environment variables at call time and
+  unresolved credentials fail the call closed. Endpoints pass the shared
+  outbound SSRF guard (a self-hosted private-network MCP server requires the
+  explicit `SDKWORK_AGENTS_MCP_ALLOW_PRIVATE_NETWORK=true` opt-in), redirects
+  are never followed, responses are capped at 16 MiB, and non-text result
+  blocks keep their URI (binary blocks are summarized by MIME type instead of
+  injecting base64). The authoritative MCP server registry remains
+  `sdkwork-mcp`; agents slots carry the resolved orchestration snapshot only.
 - **Approval.** `requires_approval` tools are never executed inline; the loop
   reports `approval_required` back to the model so it asks the user in
-  conversation (interaction-object approval is a follow-up surface).
+  conversation (interaction-object approval is a follow-up surface). Because
+  no grant/replay path exists yet, an MCP binding whose policy declares
+  `requiresApproval: true` is rejected at slot write time, and an
+  already-stored approval-gated tool is not advertised to the model.
 - **Configuration.** `slotKind: tool` (enabled=false) trims default tools and
   keeps a trimmed built-in tool trimmed even when the same id is opt-in
   elsewhere; `slotKind: tool` (enabled=true) opts an agent back into a

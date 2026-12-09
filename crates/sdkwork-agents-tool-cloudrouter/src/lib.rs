@@ -27,8 +27,8 @@ pub use rig_executor::{
     map_cloudrouter_kernel_error, RigCloudRouterExecutor, RigCloudRouterModelProvider,
 };
 pub use turn_transport::{
-    embedded_cloudrouter_surface, install_embedded_cloudrouter_surface, turn_service_mode,
-    CloudRouterTransportError, CloudRouterTurnRequest, CloudRouterTurnTransport,
+    dispatch_embedded_request, embedded_cloudrouter_surface, install_embedded_cloudrouter_surface,
+    turn_service_mode, CloudRouterTransportError, CloudRouterTurnRequest, CloudRouterTurnTransport,
     EmbeddedSurfaceDispatcher, SurfaceOutcome,
 };
 pub use vendor::{

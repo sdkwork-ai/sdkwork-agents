@@ -7,6 +7,9 @@ mod chat_default_toolkit;
 pub use agent_http_state::build_agent_http_state;
 pub use boundaries::{AGENTS_OWNED_CAPABILITIES, KERNEL_OWNED_CAPABILITIES};
 pub use chat_default_toolkit::{curated_chat_tools, CHAT_DEFAULT_TOOL_IDS};
+/// Composition-root hook: install the in-process Knowledgebase surface the
+/// Agents knowledge grounding resolver dispatches into.
+pub use sdkwork_agents_knowledgebase_bridge::install_embedded_knowledgebase_surface;
 
 use std::sync::Arc;
 

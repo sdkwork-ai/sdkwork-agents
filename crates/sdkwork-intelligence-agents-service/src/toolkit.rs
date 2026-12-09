@@ -10,7 +10,11 @@
 //! 2. **Composition slot overrides** — `slot_kind = tool` slots with
 //!    `enabled = false` remove a default tool; `slot_kind = mcp` slots add
 //!    every tool of a bound external MCP server (namespaced
-//!    `mcp__<server>__<tool>`), gated on approval by default.
+//!    `mcp__<server>__<tool>`) carrying the approval flag the bound policy
+//!    declares (the policy snapshot defaults it to `false`; a `true` flag is
+//!    never executed inline — the loop reports `approval_required` and the
+//!    grant path is a still-open follow-up surface, so binding a tool with
+//!    approval required makes it unusable until that surface ships).
 //! 3. **Skill assembly** — `slot_kind = skill` slots contribute an
 //!    instructions section to the assembled system prompt so the model
 //!    follows agent-specific skills during free conversation.
@@ -134,6 +138,21 @@ pub fn resolve_effective_toolkit(
                     if !policy.tool_permitted(&external.name) {
                         continue;
                     }
+                    // The approval surface has no grant/replay path yet, so an
+                    // approval-gated tool would be advertised to the model and
+                    // then fail every call with `approval_required`. Skipping it
+                    // keeps the model from looping and names the reason in the
+                    // operator log; slot validation rejects the binding at write
+                    // time instead of silently storing an unusable tool.
+                    if external.requires_approval {
+                        tracing::warn!(
+                            target: "sdkwork_agents.toolkit",
+                            server = %slot.target_ref,
+                            tool = %external.name,
+                            "external MCP tool requires approval, but the approval replay surface is not implemented; the tool is not exposed to the model"
+                        );
+                        continue;
+                    }
                     let tool_id = format!("mcp__{}__{}", slot.target_ref, external.name);
                     if tools.iter().any(|tool| tool.tool_id == tool_id) {
                         continue;
@@ -143,7 +162,7 @@ pub fn resolve_effective_toolkit(
                         name: tool_id,
                         description: external.description.clone(),
                         input_schema: external.input_schema.clone(),
-                        requires_approval: external.requires_approval,
+                        requires_approval: false,
                         policy_category: None,
                         timeout_ms: policy
                             .timeout_ms
@@ -541,14 +560,14 @@ mod tests {
                 "timeoutMs": 30000,
                 "tools": [
                     {"name": "navigate", "description": "Navigate to a URL",
-                     "inputSchema": {"type": "object"}, "requiresApproval": true}
+                     "inputSchema": {"type": "object"}, "requiresApproval": false}
                 ]
             }"#,
         )];
         let resolved = resolve_effective_toolkit(&config, &slots);
         assert_eq!(resolved.tools.len(), 1);
         assert_eq!(resolved.tools[0].tool_id, "mcp__browser__navigate");
-        assert!(resolved.tools[0].requires_approval);
+        assert!(!resolved.tools[0].requires_approval);
         assert_eq!(resolved.tools[0].origin, TurnToolOrigin::ExternalMcp);
         assert_eq!(resolved.connections.len(), 1);
         assert_eq!(resolved.connections[0].server_key, "browser");
@@ -562,6 +581,34 @@ mod tests {
             Some("vault://mcp/browser")
         );
         assert_eq!(resolved.connections[0].timeout_ms, 30_000);
+    }
+
+    #[test]
+    fn approval_gated_mcp_tools_are_not_exposed_to_the_model() {
+        let config = StaticConfig { defaults: vec![] };
+        let slots = vec![slot(
+            "slot.mcp.1",
+            AgentCompositionSlotKind::Mcp,
+            AgentCompositionTargetModule::Mcp,
+            "browser",
+            true,
+            r#"{
+                "endpointUrl": "https://mcp.example.test/rpc",
+                "tools": [
+                    {"name": "navigate", "description": "navigate", "requiresApproval": true},
+                    {"name": "read", "description": "read", "requiresApproval": false}
+                ]
+            }"#,
+        )];
+        let resolved = resolve_effective_toolkit(&config, &slots);
+        let ids: Vec<&str> = resolved
+            .tools
+            .iter()
+            .map(|tool| tool.tool_id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["mcp__browser__read"]);
+        // The connection stays available for the exposed tools.
+        assert_eq!(resolved.connections.len(), 1);
     }
 
     #[test]

@@ -516,6 +516,51 @@ fn dispatch_blocking(
 /// SDK's own cap so a runaway surface cannot exhaust the turn worker.
 const MAX_EMBEDDED_BODY_BYTES: usize = 64 * 1024 * 1024;
 
+/// Dispatches one non-streaming JSON request into an installed dependency
+/// surface.
+///
+/// The chat turn is not the only consumer of a surface the composition root
+/// mounts: the generations MCP tool family reaches `/app/v3/api/generations/*`
+/// the same way the chat turn reaches `/v1/chat/completions`
+/// (`APP_SDK_INTEGRATION_SPEC.md` §5.2, `APPLICATION_GATEWAY_SPEC.md` §2.3).
+/// One helper frames every in-process hop, so a mounted surface is reached
+/// identically no matter which tool issued the call and no consumer has to
+/// recreate the transport plumbing (thread + current-thread runtime + body
+/// budget) for itself.
+///
+/// The caller supplies the already-selected credential headers: this function
+/// never chooses an identity (`crate::credentials` owns that rule).
+pub fn dispatch_embedded_request(
+    dispatcher: &EmbeddedSurfaceDispatcher,
+    method: axum::http::Method,
+    endpoint: &str,
+    body: Option<&serde_json::Value>,
+    headers: &[(&'static str, String)],
+) -> Result<(u16, Vec<u8>), SdkworkError> {
+    let mut builder = axum::extract::Request::builder()
+        .method(method)
+        .uri(endpoint)
+        .header(axum::http::header::CONTENT_TYPE, "application/json")
+        .header(axum::http::header::ACCEPT, "application/json");
+    for (name, value) in headers {
+        builder = builder.header(*name, value.clone());
+    }
+    let payload = match body {
+        Some(body) => serde_json::to_vec(body).map_err(|error| SdkworkError::HttpStatus {
+            status: EMBEDDED_LOCAL_FAILURE_STATUS,
+            body: format!("embedded request body serialization failed: {error}"),
+        })?,
+        None => Vec::new(),
+    };
+    let request = builder
+        .body(axum::body::Body::from(payload))
+        .map_err(|error| SdkworkError::HttpStatus {
+            status: EMBEDDED_LOCAL_FAILURE_STATUS,
+            body: format!("embedded request build failed: {error}"),
+        })?;
+    dispatch_blocking(std::sync::Arc::clone(dispatcher), request)
+}
+
 /// Why a turn could not obtain a transport.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CloudRouterTransportError {

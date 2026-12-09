@@ -12,10 +12,12 @@
 //! Exposing both to a free-chat model invites cross-family id confusion (for
 //! example polling a `mcp__generations__video.create` generation id through a
 //! vendor mirror retrieve tool). The chat default set therefore curates one
-//! tool per intent, preferring the generations MCP family (durable records,
-//! tenant billing, drive persistence) plus the two audio utilities the
-//! generations family does not cover. Everything else stays available to
-//! opt-in agents through enabled Tool composition slots
+//! tool per intent, using only the generations MCP family so every modality —
+//! image, video (including digital-human and motion mimicry), music, speech,
+//! sound effects, transcription, and translation — travels through the same
+//! transport, carries the caller's dual tokens, and persists a durable
+//! generation record with tenant billing and drive persistence. Everything
+//! else stays available to opt-in agents through enabled Tool composition slots
 //! (`TurnToolkitConfig::all_builtin_tools`).
 
 use sdkwork_intelligence_agents_service::TurnToolDescriptor;
@@ -25,17 +27,19 @@ use sdkwork_intelligence_agents_service::TurnToolDescriptor;
 /// Keep in sync with [`super::chat_agent_prompt`] on the service side: the
 /// canonical chat system prompt references exactly these tools, and the unit
 /// tests below plus the service-side prompt tests enforce the pairing.
-pub const CHAT_DEFAULT_TOOL_IDS: [&str; 10] = [
+pub const CHAT_DEFAULT_TOOL_IDS: [&str; 12] = [
     "mcp__generations__image.create",
     "mcp__generations__image.retrieve",
     "mcp__generations__video.create",
+    "mcp__generations__video.avatar",
+    "mcp__generations__video.motion",
     "mcp__generations__video.retrieve",
     "mcp__generations__music.create",
     "mcp__generations__music.retrieve",
     "mcp__generations__speech.create",
+    "mcp__generations__audio.transcribe",
+    "mcp__generations__audio.translate",
     "sound-effect.generate",
-    "audio.transcriptions.create",
-    "audio.translations.create",
 ];
 
 /// Filters the full built-in descriptor set down to the curated chat default.
@@ -82,10 +86,14 @@ mod tests {
             descriptor("mcp__generations__image.create"),
             descriptor("mcp__generations__image.retrieve"),
             descriptor("mcp__generations__video.create"),
+            descriptor("mcp__generations__video.avatar"),
+            descriptor("mcp__generations__video.motion"),
             descriptor("mcp__generations__video.retrieve"),
             descriptor("mcp__generations__music.create"),
             descriptor("mcp__generations__music.retrieve"),
             descriptor("mcp__generations__speech.create"),
+            descriptor("mcp__generations__audio.transcribe"),
+            descriptor("mcp__generations__audio.translate"),
             descriptor("sound-effect.generate"),
             descriptor("audio.speech.create"),
             descriptor("audio.transcriptions.create"),
@@ -113,6 +121,8 @@ mod tests {
             "video.kling.generations.create",
             "image.midjourney.generations.create",
             "audio.speech.create",
+            "audio.transcriptions.create",
+            "audio.translations.create",
             "audio.voices.list",
             "file.upload",
             "model.list",

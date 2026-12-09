@@ -7,13 +7,13 @@
 //! `MODULE_SPEC.md` §4.2 requires:
 //!
 //! - **Default: in-process** ([`InProcessKnowledgebaseGroundingResolver`]).
-//!   The Knowledgebase retrieval capability is addressed inside this process
-//!   over the host database, with no sibling HTTP endpoint. The Knowledgebase
-//!   app-api retrieval port is `pub(crate)` today, so this resolver fails closed
-//!   with a typed provider error and [`in_process::REQUIRED_SIBLING_API`]
-//!   records the additive sibling API that unblocks it. Rebuilding
-//!   Knowledgebase's RLS-scoped runtime here — a second pool plus its drive
-//!   storage — is not a narrow in-process port and is deliberately not done.
+//!   The composition root installs the Knowledgebase app-api surface
+//!   (`install_embedded_knowledgebase_surface`), and the resolver dispatches the
+//!   exact `POST /app/v3/api/knowledge/retrievals` request into it with the
+//!   caller's dual tokens — same tenant/actor scope, per-binding space access,
+//!   tenant rate limit, and persisted trace as an external HTTP caller, with no
+//!   loopback hop. A missing installation fails closed with a typed error naming
+//!   the required wiring.
 //! - **Opt-in split deployment: HTTP** (`SDKWORK_AGENTS_KNOWLEDGEBASE_MODE=http`
 //!   plus [`KNOWLEDGEBASE_BASE_URL_ENV`]). The origin is then mandatory:
 //!   bootstrap fails when it is missing, blank, or not an http(s) origin —
@@ -38,7 +38,10 @@ pub mod http_adapter;
 pub mod in_process;
 
 pub use http_adapter::{KnowledgebaseGroundingResolver, KNOWLEDGEBASE_BASE_URL_ENV};
-pub use in_process::{InProcessKnowledgebaseGroundingResolver, REQUIRED_SIBLING_API};
+pub use in_process::{
+    embedded_knowledgebase_surface, install_embedded_knowledgebase_surface,
+    parse_retrieval_response, InProcessKnowledgebaseGroundingResolver, RETRIEVAL_PATH,
+};
 
 /// Environment variable selecting the Knowledgebase transport.
 ///
@@ -237,30 +240,4 @@ mod tests {
         assert_eq!(snippets[0].retrieval_method.as_deref(), Some("hybrid"));
     }
 
-    #[test]
-    fn in_process_resolver_needs_no_configuration_and_skips_empty_slots() {
-        let resolver = InProcessKnowledgebaseGroundingResolver::from_env()
-            .expect("in-process bootstrap")
-            .expect("in-process resolver is always mounted");
-        let bindings: [sdkwork_intelligence_agents_service::KnowledgeGroundingBinding; 0] = [];
-        let snippets = resolver
-            .resolve_knowledge(&request(&bindings))
-            .expect("no knowledge slots is not an error");
-        assert!(snippets.is_empty());
-    }
-
-    #[test]
-    fn in_process_resolver_fails_closed_with_the_missing_port() {
-        let resolver = InProcessKnowledgebaseGroundingResolver::new();
-        let bindings = [binding(4242, Some(4))];
-        let error = resolver
-            .resolve_knowledge(&request(&bindings))
-            .expect_err("blocked in-process port must fail closed");
-        let detail = error.to_string();
-        assert!(
-            detail.contains("KnowledgebaseRuntime::retrieval_app_service"),
-            "missing-port error must name the required sibling API: {detail}"
-        );
-        assert!(detail.contains("sdkwork-knowledgebase"));
-    }
 }
