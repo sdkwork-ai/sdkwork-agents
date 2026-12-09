@@ -500,6 +500,11 @@ pub struct AgentManagementProfileDto {
     pub icon_name: Option<String>,
     pub json_mode: Option<bool>,
     pub knowledge_base_ids: Vec<String>,
+    /// Optional knowledge retrieval depth (1-32). Absent means the platform
+    /// default; the turn runtime reads it from the knowledge composition slot.
+    pub knowledge_top_k: Option<u32>,
+    /// Optional minimum retrieval score (0-1) for knowledge hits.
+    pub knowledge_min_score: Option<f64>,
     pub memory_enabled: Option<bool>,
     pub model: Option<String>,
     pub skill_ids: Vec<String>,
@@ -610,6 +615,11 @@ impl AgentManagementProfileDto {
             icon_name: optional_object_string(object.get("iconName")),
             json_mode: optional_object_bool(object.get("jsonMode")),
             knowledge_base_ids: object_string_array(object.get("knowledgeBaseIds")),
+            knowledge_top_k: object
+                .get("knowledgeTopK")
+                .and_then(Value::as_u64)
+                .and_then(|value| u32::try_from(value).ok()),
+            knowledge_min_score: optional_object_f64(object.get("knowledgeMinScore")),
             memory_enabled: optional_object_bool(object.get("memoryEnabled")),
             model: optional_object_string(object.get("model")),
             skill_ids: object_string_array(object.get("skillIds")),
@@ -643,6 +653,10 @@ impl AgentManagementProfileDto {
         insert_optional_string(&mut object, "iconName", self.icon_name.as_ref());
         insert_optional_bool(&mut object, "jsonMode", self.json_mode);
         insert_string_array(&mut object, "knowledgeBaseIds", &self.knowledge_base_ids);
+        if let Some(top_k) = self.knowledge_top_k {
+            object.insert("knowledgeTopK".to_string(), Value::from(top_k));
+        }
+        insert_optional_f64(&mut object, "knowledgeMinScore", self.knowledge_min_score);
         insert_optional_bool(&mut object, "memoryEnabled", self.memory_enabled);
         insert_optional_string(&mut object, "model", self.model.as_ref());
         insert_string_array(&mut object, "skillIds", &self.skill_ids);
@@ -669,6 +683,8 @@ impl AgentManagementProfileDto {
             && self.icon_name.is_none()
             && self.json_mode.is_none()
             && self.knowledge_base_ids.is_empty()
+            && self.knowledge_top_k.is_none()
+            && self.knowledge_min_score.is_none()
             && self.memory_enabled.is_none()
             && self.model.is_none()
             && self.skill_ids.is_empty()
@@ -4178,6 +4194,8 @@ mod tests {
             icon_name: None,
             json_mode: None,
             knowledge_base_ids: Vec::new(),
+            knowledge_top_k: None,
+            knowledge_min_score: None,
             memory_enabled: None,
             model: None,
             skill_ids: Vec::new(),

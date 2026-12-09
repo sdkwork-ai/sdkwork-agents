@@ -1444,6 +1444,8 @@ where
             command.requested_by,
             command.requested_at,
         )?;
+        let occurred_at = record.updated_at.clone();
+        self.reconcile_management_profile_slots(&record, &occurred_at)?;
         Ok(record)
     }
 
@@ -3186,6 +3188,108 @@ where
         Ok(record)
     }
 
+    /// Projects the management profile onto the agent's composition slots.
+    ///
+    /// The management profile is the agent-management view and the composition
+    /// slots are the turn runtime's authority. Without this projection an
+    /// API-only profile edit (one that does not go through the editor's slot
+    /// sync) updates the profile while grounding silently keeps the previous
+    /// slots. Knowledge slots follow `knowledgeBaseIds` exactly: missing slots
+    /// are created, a changed target is updated, and slots the profile no
+    /// longer references are soft-deleted. Memory is only detached here — the
+    /// profile carries no memory space id, so attaching memory stays the
+    /// caller's slot payload; `memoryEnabled == false` clears every memory slot.
+    fn reconcile_management_profile_slots(
+        &self,
+        record: &AgentBusinessRecord,
+        occurred_at: &str,
+    ) -> KernelResult<()> {
+        let Some(profile) = AgentManagementProfileDto::from_default_code_task_intent(
+            record.default_code_task_intent.as_ref(),
+        ) else {
+            return Ok(());
+        };
+        let mut query = crate::ports::CompositionSlotListQuery::for_agent(
+            record.tenant_id,
+            record.agent_id.as_str(),
+        );
+        query.pagination.page_size = 200;
+        let mut existing = self.repository.list_composition_slots(&query)?;
+        let knowledge_policy_json = knowledge_slot_policy_json(&profile);
+        let mut desired: Vec<String> = Vec::new();
+        for (index, knowledge_base_id) in profile.knowledge_base_ids.iter().enumerate() {
+            let trimmed = knowledge_base_id.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let target_ref = if trimmed.starts_with("kb.") {
+                trimmed.to_string()
+            } else {
+                format!("kb.space.{trimmed}")
+            };
+            let slot_id = slot_id_for_target_ref(target_ref.as_str());
+            let priority = i32::try_from(index + 1).unwrap_or(i32::MAX);
+            if let Some(slot) = existing
+                .iter_mut()
+                .find(|slot| slot.slot_id == slot_id && !slot.is_deleted())
+            {
+                if slot.target_ref != target_ref || slot.priority != priority || !slot.enabled {
+                    slot.target_ref = target_ref;
+                    slot.priority = priority;
+                    slot.enabled = true;
+                    slot.policy_json = knowledge_policy_json.clone();
+                    slot.mark_updated(occurred_at.to_string());
+                    self.repository.update_composition_slot(slot.clone())?;
+                }
+                else if slot.policy_json != knowledge_policy_json {
+                    slot.policy_json = knowledge_policy_json.clone();
+                    slot.mark_updated(occurred_at.to_string());
+                    self.repository.update_composition_slot(slot.clone())?;
+                }
+            } else {
+                let record = AgentCompositionSlotRecord {
+                    id: self.repository.next_id()?,
+                    tenant_id: record.tenant_id,
+                    organization_id: record.organization_id,
+                    agent_id: record.agent_id.clone(),
+                    slot_id: slot_id.clone(),
+                    slot_kind: AgentCompositionSlotKind::Knowledge,
+                    target_module: AgentCompositionTargetModule::Knowledgebase,
+                    target_ref,
+                    target_version_ref: None,
+                    priority,
+                    enabled: true,
+                    policy_json: knowledge_policy_json.clone(),
+                    status: AgentBusinessStatus::Active,
+                    version: 0,
+                    created_at: occurred_at.to_string(),
+                    updated_at: occurred_at.to_string(),
+                    deleted_at: None,
+                };
+                self.repository.insert_composition_slot(record)?;
+            }
+            desired.push(slot_id);
+        }
+        for slot in existing.iter_mut() {
+            if slot.slot_kind == AgentCompositionSlotKind::Knowledge
+                && !slot.is_deleted()
+                && !desired.iter().any(|slot_id| slot_id == &slot.slot_id)
+            {
+                slot.mark_deleted(occurred_at.to_string());
+                self.repository.update_composition_slot(slot.clone())?;
+            }
+        }
+        if profile.memory_enabled == Some(false) {
+            for slot in existing.iter_mut() {
+                if slot.slot_kind == AgentCompositionSlotKind::Memory && !slot.is_deleted() {
+                    slot.mark_deleted(occurred_at.to_string());
+                    self.repository.update_composition_slot(slot.clone())?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Updates an agent with no ownership evidence, so the caller is evaluated
     /// against the unqualified `update` action and needs `ai.agents.manage`.
     pub fn update_agent(&self, command: UpdateAgentCommand) -> KernelResult<AgentBusinessRecord> {
@@ -3307,6 +3411,8 @@ where
             command.requested_by,
             command.requested_at,
         )?;
+        let occurred_at = record.updated_at.clone();
+        self.reconcile_management_profile_slots(&record, &occurred_at)?;
         Ok(record)
     }
 
@@ -12203,6 +12309,51 @@ fn validate_optional_plain_ref(value: Option<&str>, field_name: &str) -> KernelR
         }
     }
     Ok(())
+}
+
+/// Derives the stable slot id for a composition target reference.
+///
+/// Mirrors the editor's `slotIdForRef`: every character outside
+/// `[a-zA-Z0-9._-]` becomes `-`, then `slot.` prefixes the result. Sharing the
+/// rule keeps a server-projected slot and an editor-written slot on the same id.
+fn slot_id_for_target_ref(target_ref: &str) -> String {
+    let normalized: String = target_ref
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '.' | '_' | '-') {
+                character
+            } else {
+                '-'
+            }
+        })
+        .collect();
+    let trimmed = normalized.trim_matches('-');
+    if trimmed.is_empty() {
+        "slot.resource".to_string()
+    } else {
+        format!("slot.{trimmed}")
+    }
+}
+
+/// Builds the knowledge composition-slot policy from the management profile.
+///
+/// The turn runtime reads the knowledge retrieval depth and score floor from
+/// the slot policy (`topK` / `minScore`), so a profile-only update has to reach
+/// the slot policy as well as the slot list. An empty profile keeps `{}`, which
+/// leaves the runtime defaults in place.
+fn knowledge_slot_policy_json(profile: &AgentManagementProfileDto) -> String {
+    let mut policy = serde_json::Map::new();
+    if let Some(top_k) = profile.knowledge_top_k {
+        policy.insert("topK".to_string(), serde_json::Value::from(top_k));
+    }
+    if let Some(min_score) = profile.knowledge_min_score {
+        policy.insert("minScore".to_string(), serde_json::Value::from(min_score));
+    }
+    if policy.is_empty() {
+        "{}".to_string()
+    } else {
+        serde_json::Value::Object(policy).to_string()
+    }
 }
 
 fn ensure_expected_version(

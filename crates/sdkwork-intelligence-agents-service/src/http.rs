@@ -6163,6 +6163,10 @@ struct AgentManagementProfileResponse {
     json_mode: Option<bool>,
     knowledge_base_ids: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    knowledge_top_k: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    knowledge_min_score: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     memory_enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     model: Option<String>,
@@ -6225,6 +6229,8 @@ struct AgentManagementProfileBody {
     icon_name: Option<String>,
     json_mode: Option<bool>,
     knowledge_base_ids: Option<Vec<String>>,
+    knowledge_top_k: Option<u32>,
+    knowledge_min_score: Option<f64>,
     memory_enabled: Option<bool>,
     model: Option<String>,
     skill_ids: Option<Vec<String>>,
@@ -6538,6 +6544,8 @@ impl From<AgentManagementProfileBody> for AgentManagementProfileDto {
             icon_name: value.icon_name,
             json_mode: value.json_mode,
             knowledge_base_ids: value.knowledge_base_ids.unwrap_or_default(),
+            knowledge_top_k: value.knowledge_top_k,
+            knowledge_min_score: value.knowledge_min_score,
             memory_enabled: value.memory_enabled,
             model: value.model,
             skill_ids: value.skill_ids.unwrap_or_default(),
@@ -6652,6 +6660,20 @@ fn validate_agent_management_profile_body(
         "knowledge.base.",
         128,
     )?;
+    if let Some(top_k) = profile.knowledge_top_k {
+        if !(1..=32).contains(&top_k) {
+            return Err(ApiProblem::validation(
+                "managementProfile.knowledgeTopK must be between 1 and 32",
+            ));
+        }
+    }
+    if let Some(min_score) = profile.knowledge_min_score {
+        if !(0.0..=1.0).contains(&min_score) {
+            return Err(ApiProblem::validation(
+                "managementProfile.knowledgeMinScore must be between 0 and 1",
+            ));
+        }
+    }
     validate_profile_standard_id_array(
         profile.skill_ids.as_deref(),
         "managementProfile.skillIds",
@@ -15542,6 +15564,8 @@ fn map_agent_management_profile(
         icon_name: profile.icon_name.clone(),
         json_mode: profile.json_mode,
         knowledge_base_ids: profile.knowledge_base_ids.clone(),
+        knowledge_top_k: profile.knowledge_top_k,
+        knowledge_min_score: profile.knowledge_min_score,
         memory_enabled: profile.memory_enabled,
         model: profile.model.clone(),
         skill_ids: profile.skill_ids.clone(),
