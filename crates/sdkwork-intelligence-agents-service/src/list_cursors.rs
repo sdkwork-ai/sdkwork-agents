@@ -44,6 +44,17 @@ pub struct AuditEventListCursor {
     pub scope_fingerprint: String,
 }
 
+/// Keyset position for an administrative list keyed by a stable string
+/// (device id, or the composed client-instance key).
+///
+/// These feeds are small and not time-ordered, so the position is the sort key
+/// itself rather than a `(timestamp, id)` pair.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdminListCursor {
+    pub after: String,
+    pub scope_fingerprint: String,
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ListCursorPayload {
@@ -129,6 +140,47 @@ pub(crate) fn decode_audit_event_list_cursor(value: &str) -> KernelResult<AuditE
         event_ref: payload.internal_id,
         scope_fingerprint: payload.scope_fingerprint,
     })
+}
+
+pub(crate) fn encode_admin_list_cursor(
+    kind: &str,
+    cursor: &AdminListCursor,
+) -> KernelResult<String> {
+    encode_cursor(ListCursorPayload {
+        version: LIST_CURSOR_VERSION,
+        kind: kind.to_string(),
+        position: cursor.after.clone(),
+        internal_id: "admin".to_string(),
+        scope_fingerprint: cursor.scope_fingerprint.clone(),
+    })
+}
+
+pub(crate) fn decode_admin_list_cursor(value: &str, kind: &str) -> KernelResult<AdminListCursor> {
+    let payload = decode_cursor(value, kind)?;
+    if payload.position.is_empty() || payload.position.len() > MAX_LIST_CURSOR_BYTES {
+        return Err(invalid_cursor());
+    }
+    Ok(AdminListCursor {
+        after: payload.position,
+        scope_fingerprint: payload.scope_fingerprint,
+    })
+}
+
+/// Scope fingerprint for an administrative list feed.
+///
+/// The caller supplies the `kind` discriminator and the normalized filter
+/// values; a cursor minted for another filter scope is rejected instead of
+/// being applied to a different result set.
+pub(crate) fn admin_list_scope_fingerprint(kind: &str, filters: serde_json::Value) -> String {
+    sha256_hash(
+        serde_json::json!({
+            "version": LIST_CURSOR_VERSION,
+            "kind": kind,
+            "filters": filters,
+        })
+        .to_string()
+        .as_bytes(),
+    )
 }
 
 /// Scope fingerprint for the Session list feed
@@ -338,6 +390,36 @@ mod tests {
         assert_eq!(
             decode_created_at_cursor(&encoded, "interaction").unwrap(),
             interaction
+        );
+    }
+
+    #[test]
+    fn admin_cursors_are_opaque_and_scope_bound() {
+        let fingerprint = admin_list_scope_fingerprint(
+            "admin.device",
+            serde_json::json!({"tenantId": "100001", "role": "host"}),
+        );
+        let cursor = AdminListCursor {
+            after: "device.host.1".to_string(),
+            scope_fingerprint: fingerprint.clone(),
+        };
+        let encoded =
+            encode_admin_list_cursor("admin.device", &cursor).expect("encode admin cursor");
+        assert!(!encoded.contains("device.host.1"));
+        assert_eq!(
+            cursor,
+            decode_admin_list_cursor(&encoded, "admin.device").expect("decode admin cursor")
+        );
+        // A cursor minted for another feed kind is refused.
+        assert!(decode_admin_list_cursor(&encoded, "admin.client_instance").is_err());
+        // A different filter scope produces a different fingerprint, which the
+        // handler compares before applying the position.
+        assert_ne!(
+            fingerprint,
+            admin_list_scope_fingerprint(
+                "admin.device",
+                serde_json::json!({"tenantId": "100001", "role": "client"}),
+            )
         );
     }
 }

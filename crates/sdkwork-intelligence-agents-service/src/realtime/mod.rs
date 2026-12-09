@@ -186,6 +186,48 @@ impl RealtimeRuntime {
     pub fn publish(&self, topics: &[Topic], frame: ServerFrame) -> PublishReport {
         self.hub.publish(topics, frame)
     }
+
+    /// Force-disconnects every connection carrying `instance_id` in `tenant_id`.
+    ///
+    /// This is the administration verb behind
+    /// `DELETE /backend/v3/api/ai/client_instances/{instanceId}`. It closes the
+    /// hub connection when one is still present (which also ends the serving
+    /// socket task) and removes the presence record, then publishes the
+    /// offline presence view. It returns the records it removed so the caller
+    /// can distinguish "never connected" from "closed now".
+    ///
+    /// The store is process-local, exactly like the hub: a connection on
+    /// another replica is not visible here and cannot be closed from this
+    /// process. A shared presence store and a cross-replica control bus are
+    /// required before this can be a cluster-wide force-disconnect.
+    pub fn disconnect_instance(
+        &self,
+        tenant_id: &str,
+        instance_id: &str,
+    ) -> Vec<ClientInstanceRecord> {
+        let instance_id = instance_id.trim();
+        if tenant_id.trim().is_empty() || instance_id.is_empty() {
+            return Vec::new();
+        }
+        let records: Vec<ClientInstanceRecord> = self
+            .instances
+            .list_for_tenant(tenant_id)
+            .into_iter()
+            .filter(|record| record.key.instance_id == instance_id)
+            .collect();
+        for record in &records {
+            // Closing the connection drops the outbound sender, which wakes the
+            // socket task and lets it tear its own side down.
+            self.hub.close(&record.connection_id);
+        }
+        for record in &records {
+            self.instances.remove(&record.key);
+        }
+        for record in &records {
+            self.publish_presence(record, false);
+        }
+        records
+    }
 }
 
 #[cfg(test)]
@@ -221,5 +263,55 @@ mod tests {
             .with_instance_store(Arc::new(InMemoryClientInstanceRegistry::new(1_000)));
         assert_eq!(5, runtime.hub().now_ms());
         assert_eq!(1_000, runtime.instances().ttl_ms());
+    }
+
+    #[test]
+    fn force_disconnect_closes_the_connection_and_removes_presence() {
+        let runtime = RealtimeRuntime::default();
+        let connection = runtime.hub().register(ConnectionIdentity::user(
+            "100001",
+            "user-1",
+            "instance.1",
+            RealtimeSurface::Browser,
+        ));
+        let key = ClientInstanceKey::new("100001", "user-1", "", "instance.1");
+        let now = runtime.hub().now_ms();
+        runtime.instances().register(ClientInstanceRecord {
+            key: key.clone(),
+            role: None,
+            surface: RealtimeSurface::Browser,
+            transport: RealtimeTransport::WebSocket,
+            connection_id: connection.connection_id.clone(),
+            connected_at: now,
+            last_heartbeat_at: now,
+            subscriptions: vec![Topic::user("user-1")],
+        });
+        assert_eq!(1, runtime.hub().connection_count());
+
+        let removed = runtime.disconnect_instance("100001", "instance.1");
+        assert_eq!(1, removed.len());
+        assert_eq!(0, runtime.hub().connection_count());
+        assert!(runtime.instances().get(&key).is_none());
+
+        // A foreign tenant cannot address the instance, and a second attempt is
+        // an empty result the handler maps to 404.
+        runtime.instances().register(ClientInstanceRecord {
+            key: key.clone(),
+            role: None,
+            surface: RealtimeSurface::Browser,
+            transport: RealtimeTransport::WebSocket,
+            connection_id: ConnectionId::new("conn-unknown"),
+            connected_at: now,
+            last_heartbeat_at: now,
+            subscriptions: Vec::new(),
+        });
+        assert!(runtime
+            .disconnect_instance("200002", "instance.1")
+            .is_empty());
+        assert!(runtime.instances().get(&key).is_some());
+        assert_eq!(1, runtime.disconnect_instance("100001", "instance.1").len());
+        assert!(runtime
+            .disconnect_instance("100001", "instance.1")
+            .is_empty());
     }
 }

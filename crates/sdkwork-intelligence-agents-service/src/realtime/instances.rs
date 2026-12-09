@@ -101,6 +101,16 @@ pub trait ClientInstanceStore: Send + Sync {
     /// Every instance of one person, online or not.
     fn list_for_user(&self, tenant_id: &str, user_id: &str) -> Vec<ClientInstanceRecord>;
 
+    /// Every instance the store knows about, across tenants and users.
+    ///
+    /// This is the administration view behind
+    /// `GET /backend/v3/api/ai/client_instances`. Callers must apply their own
+    /// tenant scope; the store does not infer one.
+    fn list_all(&self) -> Vec<ClientInstanceRecord>;
+
+    /// Every instance of one tenant, online or not.
+    fn list_for_tenant(&self, tenant_id: &str) -> Vec<ClientInstanceRecord>;
+
     /// The instances of one person that are inside the TTL.
     fn online_for_user(
         &self,
@@ -210,6 +220,18 @@ impl ClientInstanceStore for InMemoryClientInstanceRegistry {
         self.lock()
             .values()
             .filter(|record| record.key.tenant_id == tenant_id && record.key.user_id == user_id)
+            .cloned()
+            .collect()
+    }
+
+    fn list_all(&self) -> Vec<ClientInstanceRecord> {
+        self.lock().values().cloned().collect()
+    }
+
+    fn list_for_tenant(&self, tenant_id: &str) -> Vec<ClientInstanceRecord> {
+        self.lock()
+            .values()
+            .filter(|record| record.key.tenant_id == tenant_id)
             .cloned()
             .collect()
     }
@@ -392,5 +414,34 @@ mod tests {
         assert!(store.remove(&key).is_some());
         assert!(store.remove(&key).is_none());
         assert!(store.is_empty());
+    }
+
+    #[test]
+    fn the_administration_views_report_every_tenant_and_one_tenant() {
+        let (store, _) = registry();
+        store.register(record(ClientInstanceKey::new(
+            "100001",
+            "user-1",
+            "device.host.1",
+            "instance.1",
+        )));
+        store.register(record(ClientInstanceKey::new(
+            "100001",
+            "user-2",
+            "",
+            "instance.2",
+        )));
+        store.register(record(ClientInstanceKey::new(
+            "200002",
+            "user-1",
+            "",
+            "instance.1",
+        )));
+
+        assert_eq!(3, store.list_all().len());
+        let tenant = store.list_for_tenant("100001");
+        assert_eq!(2, tenant.len());
+        assert!(tenant.iter().all(|record| record.key.tenant_id == "100001"));
+        assert!(store.list_for_tenant("300003").is_empty());
     }
 }

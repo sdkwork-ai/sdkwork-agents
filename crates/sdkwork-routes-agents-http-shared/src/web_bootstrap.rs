@@ -165,7 +165,9 @@ pub fn app_route_manifest() -> HttpRouteManifest {
 }
 
 pub fn backend_route_manifest() -> HttpRouteManifest {
-    HttpRouteManifest::new(BACKEND_ROUTES)
+    let mut routes = BACKEND_ROUTES.to_vec();
+    routes.extend_from_slice(ADMIN_ROUTES);
+    HttpRouteManifest::from_owned_routes(routes)
 }
 
 pub fn open_route_manifest() -> HttpRouteManifest {
@@ -247,10 +249,81 @@ pub const REALTIME_ROUTES: &[sdkwork_web_contract::HttpRoute] = &[
     ),
 ];
 
+/// Backend administration routes for agent lifecycle, devices, and client
+/// instances.
+///
+/// They are declared here rather than in the authored backend OpenAPI document
+/// because they administer state that is not part of the managed store's
+/// persistent schema: the remote-transport device authority and the realtime
+/// presence registry are in-memory registries in this pass. The manifest entry
+/// is still what gives them their dual-token credential profile and their
+/// IAM permission gate.
+///
+/// Permissions follow the registered `ai` module catalogue: reads use
+/// `ai.agents.read` and mutations use `ai.agents.manage`. The policy provider
+/// lets `ai.agents.manage` imply the narrower read/use capabilities, so an
+/// administrator needs one management scope.
+///
+/// `tenantId` on the list routes is a target selector of an administration
+/// operation; the handler verifies it against the authenticated tenant and
+/// refuses a foreign one instead of defaulting the scope.
+pub const ADMIN_ROUTES: &[sdkwork_web_contract::HttpRoute] = &[
+    sdkwork_web_contract::HttpRoute::dual_token(
+        sdkwork_web_contract::HttpMethod::Delete,
+        "/backend/v3/api/ai/agents/{agentId}",
+        "ai",
+        "agents.delete",
+    )
+    .with_required_permission("ai.agents.manage"),
+    sdkwork_web_contract::HttpRoute::dual_token(
+        sdkwork_web_contract::HttpMethod::Post,
+        "/backend/v3/api/ai/agents/bulk_status",
+        "ai",
+        "agents.bulkStatus.update",
+    )
+    .with_required_permission("ai.agents.manage"),
+    sdkwork_web_contract::HttpRoute::dual_token(
+        sdkwork_web_contract::HttpMethod::Get,
+        "/backend/v3/api/ai/devices",
+        "ai",
+        "agents.devices.list",
+    )
+    .with_required_permission("ai.agents.read"),
+    sdkwork_web_contract::HttpRoute::dual_token(
+        sdkwork_web_contract::HttpMethod::Get,
+        "/backend/v3/api/ai/devices/{deviceId}",
+        "ai",
+        "agents.devices.retrieve",
+    )
+    .with_required_permission("ai.agents.read"),
+    sdkwork_web_contract::HttpRoute::dual_token(
+        sdkwork_web_contract::HttpMethod::Post,
+        "/backend/v3/api/ai/devices/{deviceId}/revoke",
+        "ai",
+        "agents.devices.revoke",
+    )
+    .with_required_permission("ai.agents.manage"),
+    sdkwork_web_contract::HttpRoute::dual_token(
+        sdkwork_web_contract::HttpMethod::Get,
+        "/backend/v3/api/ai/client_instances",
+        "ai",
+        "agents.clientInstances.list",
+    )
+    .with_required_permission("ai.agents.read"),
+    sdkwork_web_contract::HttpRoute::dual_token(
+        sdkwork_web_contract::HttpMethod::Delete,
+        "/backend/v3/api/ai/client_instances/{instanceId}",
+        "ai",
+        "agents.clientInstances.delete",
+    )
+    .with_required_permission("ai.agents.manage"),
+];
+
 pub fn combined_route_manifest() -> HttpRouteManifest {
     let mut routes = COMBINED_ROUTES.to_vec();
     routes.extend_from_slice(REMOTE_ROUTES);
     routes.extend_from_slice(REALTIME_ROUTES);
+    routes.extend_from_slice(ADMIN_ROUTES);
     HttpRouteManifest::from_owned_routes(routes)
 }
 
@@ -344,9 +417,8 @@ where
 /// the app-api over HTTP cannot open a realtime socket either. A deployment
 /// that never installs a policy keeps [`sdkwork_intelligence_agents_service::realtime::DenyBrowserOrigins`],
 /// which refuses every browser origin while still admitting native clients.
-pub fn agents_realtime_origin_policy() -> Arc<
-    dyn sdkwork_intelligence_agents_service::realtime::RealtimeOriginPolicy,
-> {
+pub fn agents_realtime_origin_policy(
+) -> Arc<dyn sdkwork_intelligence_agents_service::realtime::RealtimeOriginPolicy> {
     let environment = resolve_agents_web_environment_from_process_env();
     Arc::new(
         sdkwork_intelligence_agents_service::realtime::CorsOriginPolicy::new(

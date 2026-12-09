@@ -129,3 +129,72 @@ fn backend_featured_shelf_routes_require_the_expert_permissions() {
         );
     }
 }
+
+/// The administration surface (agent lifecycle, devices, client instances) is
+/// manifest gated by the registered `ai.agents.read` / `ai.agents.manage`
+/// catalogue codes. These routes administer in-memory registries rather than
+/// managed-store rows, so they are hand-declared next to the generated backend
+/// manifest; this test pins paths, auth, and permissions together.
+#[test]
+fn backend_administration_routes_are_dual_token_and_permission_gated() {
+    let manifest = backend_route_manifest();
+    for (method, path, operation_id, permission) in [
+        (
+            "DELETE",
+            "/backend/v3/api/ai/agents/agent.1",
+            "agents.delete",
+            "ai.agents.manage",
+        ),
+        (
+            "POST",
+            "/backend/v3/api/ai/agents/bulk_status",
+            "agents.bulkStatus.update",
+            "ai.agents.manage",
+        ),
+        (
+            "GET",
+            "/backend/v3/api/ai/devices",
+            "agents.devices.list",
+            "ai.agents.read",
+        ),
+        (
+            "GET",
+            "/backend/v3/api/ai/devices/device.host.1",
+            "agents.devices.retrieve",
+            "ai.agents.read",
+        ),
+        (
+            "POST",
+            "/backend/v3/api/ai/devices/device.host.1/revoke",
+            "agents.devices.revoke",
+            "ai.agents.manage",
+        ),
+        (
+            "GET",
+            "/backend/v3/api/ai/client_instances",
+            "agents.clientInstances.list",
+            "ai.agents.read",
+        ),
+        (
+            "DELETE",
+            "/backend/v3/api/ai/client_instances/instance.1",
+            "agents.clientInstances.delete",
+            "ai.agents.manage",
+        ),
+    ] {
+        let matched = manifest
+            .match_route(method, path)
+            .unwrap_or_else(|| panic!("missing administration route {method} {path}"));
+        assert_eq!(matched.operation_id, operation_id);
+        assert_eq!(
+            matched.auth,
+            RouteAuth::DualToken,
+            "{method} {path} must require the dual-token auth boundary"
+        );
+        assert_eq!(
+            matched.required_permission,
+            Some(permission),
+            "{method} {path} must require {permission}"
+        );
+    }
+}

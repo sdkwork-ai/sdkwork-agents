@@ -1,3 +1,4 @@
+mod admin;
 mod agent_categories;
 mod context;
 mod expert_catalog;
@@ -3898,9 +3899,17 @@ pub fn build_backend_routes() -> Router<AgentHttpState> {
             get(backend_get_agent_visibility_policy)
                 .put(backend_update_agent_visibility_policy),
         )
+        // Bulk command before the dynamic agent route so the static segment is
+        // unambiguous to readers (and to the router's matchit priority).
+        .route(
+            "/backend/v3/api/ai/agents/bulk_status",
+            post(backend_bulk_update_agent_status),
+        )
         .route(
             "/backend/v3/api/ai/agents/{agentId}",
-            get(backend_get_agent).patch(backend_update_agent),
+            get(backend_get_agent)
+                .patch(backend_update_agent)
+                .delete(backend_delete_agent),
         )
         .route(
             "/backend/v3/api/ai/agents/{agentId}/status",
@@ -4098,9 +4107,16 @@ pub fn build_backend_routes() -> Router<AgentHttpState> {
         )
         .merge(agent_categories::routes())
         .merge(expert_catalog::backend_routes())
+        // The administration device/instance routes accept an explicit
+        // `tenantId` as the target selector of an administration operation.
+        // That selector is resolved and verified against the authenticated
+        // tenant inside the handlers, so they are merged after the layer that
+        // rejects current-tenant selectors; every other backend route keeps
+        // that guard.
         .layer(axum::middleware::from_fn(
             middleware::reject_client_scope_selectors,
         ))
+        .merge(admin::routes())
 }
 
 /// Prometheus metrics endpoint handler (O-01).
@@ -5778,6 +5794,65 @@ struct RestoreAgentBody {
     requested_at: String,
 }
 
+/// Query parameters of `DELETE /backend/v3/api/ai/agents/{agentId}`.
+///
+/// A delete carries no representation, so the optimistic-concurrency token and
+/// the requested-at stamp travel as query parameters instead of a JSON body.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeleteAgentQueryParams {
+    #[serde(default, alias = "expected_version")]
+    expected_version: Option<String>,
+    #[serde(default, alias = "requested_at")]
+    requested_at: Option<String>,
+}
+
+/// Body of `POST /backend/v3/api/ai/agents/bulk_status`.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BulkAgentStatusBody {
+    agent_ids: Vec<String>,
+    target_status: String,
+    /// Per-agent optimistic-concurrency tokens, keyed by agent id.
+    #[serde(default)]
+    expected_versions: Option<std::collections::BTreeMap<String, String>>,
+    #[serde(default)]
+    requested_at: Option<String>,
+}
+
+/// Per-agent outcome of a bulk status command.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BulkAgentStatusItem {
+    agent_id: String,
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<BulkAgentStatusFailure>,
+}
+
+/// A refused agent in a bulk status command.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BulkAgentStatusFailure {
+    /// The HTTP status a single-agent call would have answered.
+    http_status: u16,
+    message: String,
+}
+
+/// Result of a bulk status command: one row per requested agent.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BulkAgentStatusResponse {
+    items: Vec<BulkAgentStatusItem>,
+    total: usize,
+    succeeded: usize,
+    failed: usize,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct AgentProviderBindingRecordResponse {
@@ -7347,6 +7422,194 @@ async fn backend_restore_agent(
     }
     .await;
     finish_api_json(&web_ctx, result)
+}
+
+/// Upper bound of one bulk status command.
+///
+/// The endpoint is a bounded administrative convenience, not an import tool:
+/// an unbounded id list would let one request pin the service worker pool.
+const MAX_BULK_AGENT_STATUS_IDS: usize = 100;
+
+/// `DELETE /backend/v3/api/ai/agents/{agentId}` — soft-deletes one managed
+/// agent.
+///
+/// The record is moved to `deleted` through the same
+/// [`ChangeAgentStatusCommand`] the status endpoint uses, so the transition
+/// table, the optimistic-concurrency check, and the audit event are the ones
+/// already established. The updated record is returned (200) so an
+/// administrator sees the terminal state without a follow-up read.
+async fn backend_delete_agent(
+    State(state): State<AgentHttpState>,
+    Extension(web_ctx): Extension<sdkwork_web_core::WebRequestContext>,
+    Extension(context): Extension<AgentRequestContext>,
+    agent_id: Result<Path<String>, PathRejection>,
+    query: Result<Query<DeleteAgentQueryParams>, QueryRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<AgentRecordResponse>> = async {
+        let Path(agent_id) = agent_id.map_err(ApiProblem::from_path_rejection)?;
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let command = UpdateAgentStatusRequestDto {
+            tenant_id: scope.tenant_id,
+            agent_id,
+            expected_version: query.expected_version,
+            target_status: crate::domain::AgentBusinessStatus::Deleted
+                .as_str()
+                .to_owned(),
+            requested_at: query.requested_at.unwrap_or_else(server_requested_at),
+        }
+        .into_command(scope.subject)
+        .map_err(ApiProblem::from_kernel_error)?;
+
+        let record = with_service(&state, move |service| service.change_status(command)).await?;
+        Ok(ResourceData {
+            item: map_agent_record(&AgentRecordDto::from_record(&record))?,
+        })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// `POST /backend/v3/api/ai/agents/bulk_status` — moves many agents to one
+/// status.
+///
+/// Each id runs through [`ChangeAgentStatusCommand`] independently, so the
+/// transition rules and per-agent optimistic concurrency are exactly the
+/// single-agent behavior; there is no bypass path. Partial success is reported
+/// per agent instead of aborting the batch, and the envelope-level parse
+/// (unknown target status, malformed version, bad timestamp) is validated
+/// before the first mutation so a bad request cannot half-apply.
+///
+/// The existing status command requires `expectedVersion`. When the caller
+/// omits one for an agent, the handler reads the current version first and
+/// passes it, so the command's transition table and audit trail still apply;
+/// the version check then only catches a write that raced the read.
+async fn backend_bulk_update_agent_status(
+    State(state): State<AgentHttpState>,
+    Extension(web_ctx): Extension<sdkwork_web_core::WebRequestContext>,
+    Extension(context): Extension<AgentRequestContext>,
+    body: Result<Json<BulkAgentStatusBody>, JsonRejection>,
+) -> Response {
+    let result: ApiResult<BulkAgentStatusResponse> = async {
+        let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let scope = RequestScope::from_context(context);
+        if crate::domain::AgentBusinessStatus::from_code(body.target_status.as_str()).is_none() {
+            return Err(ApiProblem::validation(
+                "targetStatus must be one of draft, active, disabled, archived, deleted",
+            ));
+        }
+        if body.agent_ids.is_empty() {
+            return Err(ApiProblem::validation("agentIds must not be empty"));
+        }
+        if body.agent_ids.len() > MAX_BULK_AGENT_STATUS_IDS {
+            return Err(ApiProblem::validation(format!(
+                "agentIds must not contain more than {MAX_BULK_AGENT_STATUS_IDS} entries"
+            )));
+        }
+        let expected_versions = body.expected_versions.unwrap_or_default();
+        let requested_at = body.requested_at.unwrap_or_else(server_requested_at);
+        let mut seen = std::collections::BTreeSet::new();
+        let mut requested = Vec::with_capacity(body.agent_ids.len());
+        for agent_id in body.agent_ids {
+            let agent_id = agent_id.trim();
+            if agent_id.is_empty() {
+                return Err(ApiProblem::validation(
+                    "agentIds must not contain an empty id",
+                ));
+            }
+            if !seen.insert(agent_id.to_owned()) {
+                // A repeated id is one intent, not two mutations.
+                continue;
+            }
+            let explicit_version = expected_versions.get(agent_id).cloned();
+            // Validate the request-level parses (timestamp, explicit version)
+            // before the first mutation; the command is rebuilt per agent once
+            // a missing version has been resolved.
+            UpdateAgentStatusRequestDto {
+                tenant_id: scope.tenant_id.clone(),
+                agent_id: agent_id.to_owned(),
+                expected_version: explicit_version.clone(),
+                target_status: body.target_status.clone(),
+                requested_at: requested_at.clone(),
+            }
+            .into_command(scope.subject.clone())
+            .map_err(ApiProblem::from_kernel_error)?;
+            requested.push((agent_id.to_owned(), explicit_version));
+        }
+
+        let mut items = Vec::with_capacity(requested.len());
+        let mut succeeded = 0usize;
+        for (agent_id, explicit_version) in requested {
+            // The existing status command requires an optimistic token. When
+            // the caller does not supply one, resolve the current version
+            // immediately before the command: the transition still runs
+            // through `change_status`, and a concurrent write inside that
+            // window still surfaces as a 409 row.
+            let expected_version = match explicit_version {
+                Some(version) => Some(version),
+                None => {
+                    let lookup = GetAgentRequestDto {
+                        tenant_id: scope.tenant_id.clone(),
+                        agent_id: agent_id.clone(),
+                    }
+                    .into_command(scope.subject.clone())
+                    .map_err(ApiProblem::from_kernel_error)?;
+                    match with_service(&state, move |service| service.get_agent(lookup)).await {
+                        Ok(record) => Some(record.version.to_string()),
+                        Err(problem) => {
+                            items.push(bulk_agent_status_failure(&agent_id, &problem));
+                            continue;
+                        }
+                    }
+                }
+            };
+            let command = UpdateAgentStatusRequestDto {
+                tenant_id: scope.tenant_id.clone(),
+                agent_id: agent_id.clone(),
+                expected_version,
+                target_status: body.target_status.clone(),
+                requested_at: requested_at.clone(),
+            }
+            .into_command(scope.subject.clone())
+            .map_err(ApiProblem::from_kernel_error)?;
+            match with_service(&state, move |service| service.change_status(command)).await {
+                Ok(record) => {
+                    succeeded += 1;
+                    items.push(BulkAgentStatusItem {
+                        agent_id,
+                        ok: true,
+                        status: Some(record.status.as_str().to_owned()),
+                        version: Some(record.version.to_string()),
+                        error: None,
+                    });
+                }
+                Err(problem) => items.push(bulk_agent_status_failure(&agent_id, &problem)),
+            }
+        }
+        let total = items.len();
+        let failed = total - succeeded;
+        Ok(BulkAgentStatusResponse {
+            items,
+            total,
+            succeeded,
+            failed,
+        })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+fn bulk_agent_status_failure(agent_id: &str, problem: &ApiProblem) -> BulkAgentStatusItem {
+    BulkAgentStatusItem {
+        agent_id: agent_id.to_owned(),
+        ok: false,
+        status: None,
+        version: None,
+        error: Some(BulkAgentStatusFailure {
+            http_status: problem.status().as_u16(),
+            message: problem.message.clone(),
+        }),
+    }
 }
 
 async fn backend_list_agent_audit_events(
@@ -18715,6 +18978,299 @@ mod tests {
         // 信封形状：{ code: 0, data: { item: { status, ... } }, traceId }
         assert_eq!(body_json["code"], 0);
         assert_eq!(body_json["data"]["item"]["status"], "active");
+    }
+
+    /// Sends one backend-administration request and decodes the envelope.
+    async fn admin_send_json(
+        app: &axum::Router,
+        method: &str,
+        uri: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut builder = Request::builder().method(method).uri(uri);
+        if body.is_some() {
+            builder = builder.header(CONTENT_TYPE, "application/json");
+        }
+        let request = builder
+            .body(match body {
+                Some(value) => Body::from(value.to_string()),
+                None => Body::empty(),
+            })
+            .expect("request should be built");
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("request should be served");
+        let status = response.status();
+        let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("response body should read");
+        let body = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).expect("response body should be json")
+        };
+        (status, body)
+    }
+
+    #[tokio::test]
+    async fn backend_delete_soft_deletes_an_agent_through_the_status_command() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let app = build_test_router(state);
+
+        let (status, body) = admin_send_json(
+            &app,
+            "POST",
+            "/backend/v3/api/ai/agents",
+            Some(create_agent_body("agent.delete.1", "delete-one")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+
+        // A stale optimistic-concurrency token refuses the delete and leaves
+        // the record untouched.
+        let (status, body) = admin_send_json(
+            &app,
+            "DELETE",
+            "/backend/v3/api/ai/agents/agent.delete.1?expectedVersion=99",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{body}");
+        let (status, body) = admin_send_json(
+            &app,
+            "GET",
+            "/backend/v3/api/ai/agents/agent.delete.1",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            "draft",
+            body["data"]["item"]["status"].as_str().unwrap_or_default()
+        );
+
+        let (status, body) = admin_send_json(
+            &app,
+            "DELETE",
+            "/backend/v3/api/ai/agents/agent.delete.1?expectedVersion=1",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            "deleted",
+            body["data"]["item"]["status"].as_str().unwrap_or_default()
+        );
+        assert_eq!(
+            "2",
+            body["data"]["item"]["version"].as_str().unwrap_or_default()
+        );
+
+        // A soft-deleted record is no longer addressable through the read
+        // surface, and its status cannot be changed again.
+        let (status, _) = admin_send_json(
+            &app,
+            "GET",
+            "/backend/v3/api/ai/agents/agent.delete.1",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, _) = admin_send_json(
+            &app,
+            "DELETE",
+            "/backend/v3/api/ai/agents/agent.delete.1",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let (status, _) = admin_send_json(
+            &app,
+            "DELETE",
+            "/backend/v3/api/ai/agents/agent.unknown",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        // Soft delete stays reversible through the existing restore command.
+        let (status, body) = admin_send_json(
+            &app,
+            "POST",
+            "/backend/v3/api/ai/agents/agent.delete.1/restore",
+            Some(json!({
+                "expectedVersion": "2",
+                "requestedAt": "2026-06-01T02:00:00Z",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            "active",
+            body["data"]["item"]["status"].as_str().unwrap_or_default()
+        );
+    }
+
+    #[tokio::test]
+    async fn backend_bulk_status_reports_per_agent_outcomes_without_bypassing_transitions() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let app = build_test_router(state);
+
+        for (agent_id, code) in [
+            ("agent.bulk.1", "bulk-one"),
+            ("agent.bulk.2", "bulk-two"),
+            ("agent.bulk.3", "bulk-three"),
+        ] {
+            let (status, body) = admin_send_json(
+                &app,
+                "POST",
+                "/backend/v3/api/ai/agents",
+                Some(create_agent_body(agent_id, code)),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{body}");
+        }
+
+        // One stale version fails on its own; the other transition applies.
+        // The duplicated id is one intent, not a second mutation.
+        let (status, body) = admin_send_json(
+            &app,
+            "POST",
+            "/backend/v3/api/ai/agents/bulk_status",
+            Some(json!({
+                "agentIds": ["agent.bulk.1", "agent.bulk.2", "agent.bulk.1"],
+                "targetStatus": "active",
+                "expectedVersions": {
+                    "agent.bulk.1": "1",
+                    "agent.bulk.2": "99",
+                },
+                "requestedAt": "2026-06-01T03:00:00Z",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(2, body["data"]["total"].as_u64().unwrap_or(0));
+        assert_eq!(1, body["data"]["succeeded"].as_u64().unwrap_or(0));
+        assert_eq!(1, body["data"]["failed"].as_u64().unwrap_or(0));
+        let items = body["data"]["items"]
+            .as_array()
+            .expect("bulk items must be an array");
+        let first = items
+            .iter()
+            .find(|item| item["agentId"] == "agent.bulk.1")
+            .expect("first result");
+        assert_eq!(true, first["ok"].as_bool().unwrap_or(false));
+        assert_eq!("active", first["status"].as_str().unwrap_or_default());
+        assert_eq!("2", first["version"].as_str().unwrap_or_default());
+        let second = items
+            .iter()
+            .find(|item| item["agentId"] == "agent.bulk.2")
+            .expect("second result");
+        assert_eq!(false, second["ok"].as_bool().unwrap_or(true));
+        assert_eq!(409, second["error"]["httpStatus"].as_u64().unwrap_or(0));
+        assert!(!second["error"]["message"]
+            .as_str()
+            .unwrap_or_default()
+            .is_empty());
+
+        // The refusal is the command's own transition table: draft cannot move
+        // to disabled directly, and the record keeps its status.
+        let (status, body) = admin_send_json(
+            &app,
+            "POST",
+            "/backend/v3/api/ai/agents/bulk_status",
+            Some(json!({
+                "agentIds": ["agent.bulk.3"],
+                "targetStatus": "disabled",
+                "requestedAt": "2026-06-01T03:05:00Z",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(1, body["data"]["failed"].as_u64().unwrap_or(0));
+        assert_eq!(
+            400,
+            body["data"]["items"][0]["error"]["httpStatus"]
+                .as_u64()
+                .unwrap_or(0)
+        );
+        let (status, body) =
+            admin_send_json(&app, "GET", "/backend/v3/api/ai/agents/agent.bulk.3", None).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            "draft",
+            body["data"]["item"]["status"].as_str().unwrap_or_default()
+        );
+
+        // The same command is the bulk soft delete: every row reaches deleted.
+        let (status, body) = admin_send_json(
+            &app,
+            "POST",
+            "/backend/v3/api/ai/agents/bulk_status",
+            Some(json!({
+                "agentIds": ["agent.bulk.1", "agent.bulk.2", "agent.bulk.3"],
+                "targetStatus": "deleted",
+                "requestedAt": "2026-06-01T03:10:00Z",
+            })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(3, body["data"]["succeeded"].as_u64().unwrap_or(0), "{body}");
+        assert_eq!(0, body["data"]["failed"].as_u64().unwrap_or(0), "{body}");
+        for agent_id in ["agent.bulk.1", "agent.bulk.2", "agent.bulk.3"] {
+            let (status, _) = admin_send_json(
+                &app,
+                "GET",
+                &format!("/backend/v3/api/ai/agents/{agent_id}"),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{agent_id}");
+        }
+
+        // Envelope validation happens before any mutation.
+        let (status, body) = admin_send_json(
+            &app,
+            "POST",
+            "/backend/v3/api/ai/agents/bulk_status",
+            Some(json!({"agentIds": [], "targetStatus": "active"})),
+        )
+        .await;
+        assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
+        let (status, body) = admin_send_json(
+            &app,
+            "POST",
+            "/backend/v3/api/ai/agents/bulk_status",
+            Some(json!({"agentIds": ["agent.bulk.1"], "targetStatus": "nonsense"})),
+        )
+        .await;
+        assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
+
+        // A repeated id is deduplicated into one command, which now reports the
+        // already-deleted record as its own failure row.
+        let (status, body) = admin_send_json(
+            &app,
+            "POST",
+            "/backend/v3/api/ai/agents/bulk_status",
+            Some(json!({
+                "agentIds": ["agent.bulk.1", "agent.bulk.1"],
+                "targetStatus": "active",
+            })),
+        )
+        .await;
+        assert_eq!(StatusCode::OK, status, "{body}");
+        assert_eq!(1, body["data"]["total"].as_u64().unwrap_or(0));
+        assert_eq!(1, body["data"]["failed"].as_u64().unwrap_or(0));
     }
 
     #[tokio::test]

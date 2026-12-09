@@ -14,9 +14,8 @@ pub use generated::{APP_ROUTES, BACKEND_ROUTES, COMBINED_ROUTES, OPEN_ROUTES};
 pub use web_bootstrap::{
     agent_request_context_injector, agents_realtime_origin_policy, app_route_manifest,
     backend_route_manifest, build_served_combined_router, combined_route_manifest,
-    open_route_manifest, wrap_router_with_web_framework,
-    wrap_router_with_web_framework_from_env, wrap_router_with_web_framework_using, REALTIME_ROUTES,
-    REMOTE_ROUTES,
+    open_route_manifest, wrap_router_with_web_framework, wrap_router_with_web_framework_from_env,
+    wrap_router_with_web_framework_using, ADMIN_ROUTES, REALTIME_ROUTES, REMOTE_ROUTES,
 };
 
 pub use sdkwork_intelligence_agents_service::{AgentHttpState, AgentRequestContext};
@@ -149,6 +148,93 @@ mod route_manifest_contracts {
                 WebApiSurface::AppApi,
                 classify_api_surface(path, &profile),
                 "{path} must be served by the app-api surface"
+            );
+        }
+    }
+
+    #[test]
+    fn backend_and_combined_manifests_carry_the_administration_routes() {
+        use sdkwork_web_contract::RouteAuth;
+
+        // (method, path, operation id, required permission, dual-token auth)
+        let expected = [
+            (
+                "DELETE",
+                "/backend/v3/api/ai/agents/agent.1",
+                "agents.delete",
+                "ai.agents.manage",
+            ),
+            (
+                "POST",
+                "/backend/v3/api/ai/agents/bulk_status",
+                "agents.bulkStatus.update",
+                "ai.agents.manage",
+            ),
+            (
+                "GET",
+                "/backend/v3/api/ai/devices",
+                "agents.devices.list",
+                "ai.agents.read",
+            ),
+            (
+                "GET",
+                "/backend/v3/api/ai/devices/device.host.1",
+                "agents.devices.retrieve",
+                "ai.agents.read",
+            ),
+            (
+                "POST",
+                "/backend/v3/api/ai/devices/device.host.1/revoke",
+                "agents.devices.revoke",
+                "ai.agents.manage",
+            ),
+            (
+                "GET",
+                "/backend/v3/api/ai/client_instances",
+                "agents.clientInstances.list",
+                "ai.agents.read",
+            ),
+            (
+                "DELETE",
+                "/backend/v3/api/ai/client_instances/instance.1",
+                "agents.clientInstances.delete",
+                "ai.agents.manage",
+            ),
+        ];
+
+        for manifest in [backend_route_manifest(), combined_route_manifest()] {
+            for (method, path, operation_id, permission) in expected {
+                let route = manifest
+                    .match_route(method, path)
+                    .unwrap_or_else(|| panic!("manifest must carry {method} {path}"));
+                assert_eq!(operation_id, route.operation_id);
+                assert_eq!(
+                    RouteAuth::DualToken,
+                    route.auth,
+                    "{method} {path} must stay a dual-token backend route"
+                );
+                assert_eq!(
+                    Some(permission),
+                    route.required_permission,
+                    "{method} {path} must require {permission}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_administration_routes_are_backend_only() {
+        // The app surface keeps the caller-scoped device authority; the
+        // administration paths must not be reachable as consumer routes.
+        let app = app_route_manifest();
+        for (method, path) in [
+            ("GET", "/backend/v3/api/ai/devices"),
+            ("DELETE", "/backend/v3/api/ai/agents/agent.1"),
+            ("GET", "/backend/v3/api/ai/client_instances"),
+        ] {
+            assert!(
+                app.match_route(method, path).is_none(),
+                "app manifest must not serve {method} {path}"
             );
         }
     }

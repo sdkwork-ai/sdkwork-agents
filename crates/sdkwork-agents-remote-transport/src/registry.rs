@@ -320,6 +320,24 @@ impl DeviceRegistry {
         }
         Ok(device.clone())
     }
+
+    /// Every registered device, including revoked ones.
+    ///
+    /// This is the administration view. The caller-scoped peer discovery and
+    /// authentication paths keep using [`Self::list`] and [`Self::get`], which
+    /// hide revoked devices exactly as a client needs them to.
+    pub fn list_all(&self) -> Vec<SavedDevice> {
+        self.devices.values().cloned().collect()
+    }
+
+    /// One device by id, including a revoked one.
+    ///
+    /// `None` means the id was never registered; a revoked device is still
+    /// returned with `revoked = true`, so administration can inspect and
+    /// re-revoke it instead of guessing whether the id ever existed.
+    pub fn find_including_revoked(&self, device_id: &str) -> Option<SavedDevice> {
+        self.devices.get(device_id).cloned()
+    }
 }
 
 fn system_now_ms() -> i64 {
@@ -327,4 +345,61 @@ fn system_now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |elapsed| elapsed.as_millis() as i64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::device::DeviceRole;
+
+    fn principal(user_id: &str) -> DevicePrincipal {
+        DevicePrincipal {
+            tenant_id: "100001".to_owned(),
+            organization_id: Some("0".to_owned()),
+            user_id: user_id.to_owned(),
+            session_id: None,
+        }
+    }
+
+    fn descriptor(device_id: &str, role: DeviceRole) -> DeviceDescriptor {
+        DeviceDescriptor {
+            device_id: device_id.to_owned(),
+            identity_key: "u7Zq3l0jXb1kKk9wYy2m8Q".to_owned(),
+            role,
+            name: "Studio workstation".to_owned(),
+            platform: "windows".to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_administration_view_keeps_revoked_devices_visible() {
+        let mut registry = DeviceRegistry::new(RegistryLimits::default());
+        registry
+            .register(
+                principal("user-1"),
+                descriptor("device.host.1", DeviceRole::Host),
+            )
+            .expect("registration");
+        registry
+            .register(
+                principal("user-2"),
+                descriptor("device.client.1", DeviceRole::Client),
+            )
+            .expect("registration");
+        registry.revoke("device.host.1").expect("revocation");
+
+        // The client-facing view hides the revoked device.
+        assert_eq!(1, registry.list().len());
+        assert!(registry.get("device.host.1").is_err());
+
+        // The administration view reports both, with the revoked flag.
+        let all = registry.list_all();
+        assert_eq!(2, all.len());
+        let revoked = registry
+            .find_including_revoked("device.host.1")
+            .expect("revoked device stays inspectable");
+        assert!(revoked.revoked);
+        assert!(all.iter().any(|device| device.revoked));
+        assert!(registry.find_including_revoked("device.unknown").is_none());
+    }
 }
