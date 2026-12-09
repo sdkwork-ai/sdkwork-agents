@@ -16,6 +16,23 @@
       "titleKey": "agents.mobile.tab.inspiration"
     }
   },
+  "groups": [
+    {
+      "key": "inspiration",
+      "titleKey": "agents.mobile.tab.inspiration",
+      "entryKeys": ["inspiration"]
+    },
+    {
+      "key": "knowledge",
+      "titleKey": "agents.discover.knowledge.title",
+      "entryKeys": ["knowledge"]
+    },
+    {
+      "key": "capabilities",
+      "titleKey": "agents.discover.group.capabilities",
+      "entryKeys": ["expert", "skill", "connector"]
+    }
+  ],
   "capabilities": [
     {
       "key": "knowledge",

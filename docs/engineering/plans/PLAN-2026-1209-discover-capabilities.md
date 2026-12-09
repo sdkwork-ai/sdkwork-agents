@@ -143,6 +143,12 @@ cd apps/sdkwork-agents-flutter-mobile && flutter analyze
 | 小程序 | `@sdkwork/agents-mp-{knowledge,expert,skill,connector}` | `sdkwork-agents-mp-shell/src/navigation/routeRegistry.ts` | `src/pages/discover/index` + 四个能力页 |
 | Flutter | `sdkwork_agents_flutter_mobile_{knowledge,expert,skill,connector}` | `sdkwork_agents_flutter_mobile_shell/lib/src/navigation/route_ids.dart` | `lib/app/discover_hub.dart` + `discover` tab |
 
+发现页参考微信发现页：不渲染分组标题，使用白色 cell 块之间的底色间隔表达分组。
+顺序固定为：**灵感 / 知识库 / 能力（专家、技能、连接器）**；入口仍由各能力包
+承载，发现页不渲染能力数据。
+每个 cell 的文案就是业务名称（灵感、知识库、专家、技能、连接器），不使用
+“浏览全部”之类的通用文案；同一块内的 cell 必须紧挨（无行间距、无圆角），
+仅块与块之间保留底色间隔。
 移动端底部栏统一为：对话 / Agent / 生成 / 发现 / 我的。灵感与资产移出底部栏，
 分别从发现页与我的页进入；PC 侧边栏新增“发现”。
 
@@ -178,6 +184,7 @@ Flutter  flutter test 52/52; dart format pass
          flutter analyze: 45 info（均为 Flutter 3.50 preview 的
          package:flutter/material.dart 弃用提示，改动前基线已有同类提示）
 Contract node --test tests/contract/discovery-capabilities.contract.test.mjs pass
+         （含分组顺序：灵感第一、知识库第二、专家/技能/连接器同组）
 Contract node --test tests/contract/client-page-parity.contract.test.mjs    pass
 Checks   check-application-layering / check-frontend-composition /
          check-component-port-bindings / check-app-sdk-consumer-imports /
@@ -196,3 +203,22 @@ Checks   check-application-layering / check-frontend-composition /
   分包，初始闭包由既有聊天/目录/编辑器模块构成。预算上调为 640 KiB 并保留检查。
 - Flutter 的专家开始对话会把“对话”tab 绑定到专家 agent，当前没有“回到默认
   助手”的界面入口；controller 已提供 reset，后续 UI 迭代补齐。
+
+### 7.6 History 路由
+
+- H5 使用 `BrowserRouter`（history 模式），旧 `/#/discover` 链接在启动时
+  通过 `replaceState` 重写到 `/discover`，深链由 Web 服务器的 SPA fallback
+  返回 `index.html`。
+- PC 在 `main.tsx` 启动前安装 `initializeAgentsWorkbenchHistory()`：顶层 tab 与
+  `/chat`、`/agents`、`/inspiration`、`/creative`、`/assets`、`/discover`、
+  `/canvas` 一一对应，`pushState` 与 `popstate` 驱动 workbench 选中态；宿主已
+  注入导航端口时不覆盖。
+- `tmp/h5-preview-dist` 是静态预览副本，不会热更新；修改 H5 后必须重新
+  `build:dev` 并复制到该目录，再刷新 `http://127.0.0.1:5322/`。
+
+### 7.7 搜索区与 header 的间距
+
+四个 H5 能力页的搜索容器增加 `pt-3`，搜索框顶部与 header 之间保留页面底色
+间隔，避免同色 header 把搜索框圆角“盖住”；Flutter 列表脚手架的搜索上边距
+改为 `spacingMd`。这是“图标进入独立搜索页”之外的第二种处理方式，当前采用
+页内搜索 + 明确间距。

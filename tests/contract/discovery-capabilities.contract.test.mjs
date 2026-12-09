@@ -80,6 +80,24 @@ test("the page-parity contract declares every discovery route id for every clien
   }
 });
 
+test("the hub declares ordered groups with 灵感 first and 知识库 second", () => {
+  assert.ok(Array.isArray(contract.groups), "the hub must declare ordered groups");
+  assert.deepEqual(
+    contract.groups.map((group) => group.key),
+    ["inspiration", "knowledge", "capabilities"],
+  );
+  for (const group of contract.groups) {
+    assert.ok(group.titleKey.length > 0, `${group.key} needs a titleKey`);
+    assert.ok(group.entryKeys.length > 0, `${group.key} needs at least one entry`);
+  }
+  const groupedEntries = contract.groups.flatMap((group) => group.entryKeys);
+  assert.deepEqual(
+    [...groupedEntries].sort(),
+    ["connector", "expert", "inspiration", "knowledge", "skill"],
+    "every hub entry appears in exactly one group",
+  );
+});
+
 test("every client route registry declares each capability route id as a source literal", () => {
   for (const clientKey of CLIENT_KEYS) {
     const registryPath = path.join(root, CLIENT_REGISTRIES[clientKey]);
