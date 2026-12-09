@@ -38,7 +38,8 @@
   },
   "milestones": {
     "M1": "PC-primary surfaces on every client: chat, agent catalog, inspiration, creative, assets, membership, profile.",
-    "M2": "Secondary and nested surfaces: conversation history, agent editor, asset detail, canvas, projects, library, settings, automation."
+    "M2": "Secondary and nested surfaces: conversation history, agent editor, asset detail, canvas, projects, library, settings, automation.",
+    "M3": "Navigation restructure: the 发现 hub (`app.agents.discover.index`) and the 我的 account tab. Delivered on H5; mini program, Flutter, and Harmony still render the previous five content tabs and adopt this in their next release (recorded gap, owner: agents client team)."
   },
   "navigation": {
     "pcSidebar": [
@@ -51,13 +52,15 @@
     ],
     "mobileBottomTabs": [
       "app.agents.conversation.chat",
-      "app.agents.inspiration.discover",
+      "app.agents.catalog.list",
       "app.agents.creative.studio",
-      "app.agents.assets.list",
-      "app.agents.catalog.list"
+      "app.agents.discover.index",
+      "app.agents.profile.index"
     ],
     "mobileProfileEntry": "app.agents.profile.index",
+    "mobileAccountPlacement": "tab",
     "mobileProfileLinks": [
+      "app.agents.assets.list",
       "app.agents.membership.catalog",
       "app.agents.projects.list",
       "app.agents.library.list",
@@ -65,7 +68,7 @@
       "app.agents.conversation.list",
       "app.agents.settings.index"
     ],
-    "note": "Mobile roots expose the five PC-primary surfaces as bottom tabs and keep the remaining PC pages reachable from the profile surface. Presentation differs per platform; page identity does not."
+    "note": "Mobile bottom bar (APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md section 7.1, at most five destinations): 对话 / Agent / 生成 / 发现 / 我的. Agent is the second destination; 发现 is the WeChat-style hub that owns discovery entries (inspiration); the content library (assets) moved into 我的, which now occupies the fifth bar slot (`navigation.mobileAccountPlacement: \"tab\"`). The remaining PC pages stay reachable from 我的. Rollout: H5 implements this set; mini program, Flutter, and Harmony still render the previous five content tabs and must adopt 发现 + 我的 before their next release (recorded gap, owner: agents client team)."
   },
   "pages": [
     {
@@ -92,7 +95,7 @@
       "id": "app.agents.inspiration.discover",
       "titleKey": "agents.mobile.tab.inspiration",
       "pc": { "entry": "inspiration", "presentation": "tab" },
-      "h5": { "presentation": "tab", "path": "/inspiration" },
+      "h5": { "presentation": "stack", "path": "/inspiration" },
       "miniProgram": { "presentation": "page", "pagePath": "pages/inspiration/index" },
       "flutter": { "presentation": "tab", "routeName": "/inspiration" },
       "harmony": { "presentation": "tab", "pagePath": "pages/inspiration/InspirationPage" },
@@ -112,7 +115,7 @@
       "id": "app.agents.assets.list",
       "titleKey": "agents.mobile.tab.assets",
       "pc": { "entry": "assets", "presentation": "tab" },
-      "h5": { "presentation": "tab", "path": "/assets" },
+      "h5": { "presentation": "stack", "path": "/assets" },
       "miniProgram": { "presentation": "page", "pagePath": "pages/assets/index" },
       "flutter": { "presentation": "tab", "routeName": "/assets" },
       "harmony": { "presentation": "tab", "pagePath": "pages/assets/AssetsPage" },
@@ -132,11 +135,21 @@
       "id": "app.agents.profile.index",
       "titleKey": "agents.mobile.tab.profile",
       "pc": { "entry": "profile", "presentation": "dialog" },
-      "h5": { "presentation": "stack", "path": "/profile" },
+      "h5": { "presentation": "tab", "path": "/profile" },
       "miniProgram": { "presentation": "page", "pagePath": "pages/profile/index" },
       "flutter": { "presentation": "route", "routeName": "/profile" },
       "harmony": { "presentation": "page", "pagePath": "pages/profile/ProfilePage" },
       "requiredFrom": "M1"
+    },
+    {
+      "id": "app.agents.discover.index",
+      "titleKey": "agents.mobile.tab.discover",
+      "pc": null,
+      "h5": { "presentation": "tab", "path": "/discover" },
+      "miniProgram": null,
+      "flutter": null,
+      "harmony": null,
+      "requiredFrom": "M3"
     },
     {
       "id": "app.agents.conversation.list",

@@ -94,6 +94,27 @@ test("theme spec declares a complete dark scheme and icon colour contract", () =
   }
 });
 
+test("the dark canvas is the standard's neutral near-black (#151517)", () => {
+  // Authority: THEME_DARKMODE_SPEC.md section 2.2 — the dark canvas is the
+  // neutral near-black #151517 on every surface, never a blue-shifted navy.
+  assert.equal(
+    spec.dark.background.toUpperCase(),
+    "#151517",
+    "the application dark canvas must be the standard near-black",
+  );
+  for (const [key, value] of Object.entries({
+    surface: "#1B1B1E",
+    surfaceMuted: "#202024",
+    surfaceStrong: "#26262A",
+  })) {
+    assert.equal(
+      spec.dark[key].toUpperCase(),
+      value,
+      `dark.${key} must stay on the neutral ladder`,
+    );
+  }
+});
+
 test("PC theme layer carries the primary token", () => {
   const source = readConcat(
     collectSourceFiles("apps/sdkwork-agents-pc/src", [".css", ".ts", ".tsx"]),
@@ -176,7 +197,12 @@ test("H5 exposes light, dark, and system theme modes", () => {
   assert.match(css, /:root\[data-theme="dark"\]/u, "H5 needs an explicit dark token block");
   assert.match(css, /:root\[data-theme="system"\]/u, "H5 system mode needs a token block");
   assert.match(css, /prefers-color-scheme:\s*dark/u, "H5 system mode must follow the platform");
-  assert.match(css, /--color-background:\s*#0a1224/iu, "H5 dark background must use the spec token");
+  const darkBackground = spec.dark.background.toLowerCase();
+  assert.match(
+    css,
+    new RegExp(`--color-background:\\s*${darkBackground}`, "iu"),
+    "H5 dark background must use the spec token",
+  );
 
   const theme = fs.readFileSync(
     path.join(root, "apps/sdkwork-agents-h5/src/bootstrap/theme.ts"),

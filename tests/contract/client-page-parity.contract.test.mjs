@@ -126,3 +126,96 @@ test("M1 page ids are also present in every registry as source literals", () => 
     assert.match(source, /app\.agents\.[a-z0-9]+\.[a-z0-9]+/u, `${clientKey} registry must declare literal ids`);
   }
 });
+
+test("the bottom tab bar stays within the five-destination budget", () => {
+  // Authority: APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md section 7.1.
+  const navigation = contract.navigation;
+  const tabs = navigation.mobileBottomTabs;
+  assert.ok(Array.isArray(tabs), "navigation.mobileBottomTabs must declare the bar destinations");
+  assert.ok(
+    tabs.length <= 5,
+    `the bottom tab bar renders at most five destinations, found ${tabs.length}`,
+  );
+  const placement = navigation.mobileAccountPlacement ?? "header";
+  assert.ok(
+    placement === "header" || placement === "tab",
+    `navigation.mobileAccountPlacement must be header or tab, received ${placement}`,
+  );
+  if (placement === "header") {
+    assert.ok(
+      !tabs.includes(navigation.mobileProfileEntry),
+      "a header account entry must not also consume a bottom-bar slot",
+    );
+  }
+});
+
+test("the H5 shell renders the declared tab set with the declared account placement", () => {
+  const shellSource = fs.readFileSync(
+    path.join(root, "apps/sdkwork-agents-h5/src/App.tsx"),
+    "utf8",
+  );
+  const barStart = shellSource.indexOf("function AgentsMobileTabBar");
+  assert.ok(barStart >= 0, "App.tsx must declare the shell tab bar");
+  const barEnd = shellSource.indexOf("\nfunction ", barStart + 10);
+  assert.ok(barEnd > barStart, "the tab bar component must be a single declaration");
+  const bar = shellSource.slice(barStart, barEnd);
+  assert.match(bar, /AGENTS_MOBILE_TABS\.map\(/u, "the bar renders the declared tab model");
+
+  const placement = contract.navigation.mobileAccountPlacement ?? "header";
+  if (placement === "tab") {
+    assert.match(
+      bar,
+      /AGENTS_MOBILE_TABS\.map\(/u,
+      "the account destination is part of the declared tab model",
+    );
+    assert.doesNotMatch(
+      shellSource,
+      /function ProfileEntryButton/u,
+      "a tab-placed account entry must not also render a header avatar entry",
+    );
+  } else {
+    assert.doesNotMatch(
+      bar,
+      /PROFILE_PATH/u,
+      "a header-placed account entry must not become a sixth bar icon",
+    );
+    assert.match(
+      shellSource,
+      /function ProfileEntryButton/u,
+      "the account entry is rendered as a header affordance",
+    );
+  }
+});
+
+test("the H5 tab model mirrors the declared bottom destinations in order", () => {
+  const read = (relativePath) => fs.readFileSync(path.join(root, relativePath), "utf8");
+  const registry = read(path.join(
+    "apps/sdkwork-agents-h5/packages/sdkwork-agents-h5-shell/src/routeRegistry.ts",
+  ));
+  const tabModel = read(path.join(
+    "apps/sdkwork-agents-h5/packages/sdkwork-agents-h5-shell/src/mobileTabs.ts",
+  ));
+
+  const constantToRouteId = new Map();
+  for (const match of registry.matchAll(
+    /export const ([A-Z0-9_]+_ROUTE_ID) = "([^"]+)" as const;/gu,
+  )) {
+    constantToRouteId.set(match[1], match[2]);
+  }
+
+  const listStart = tabModel.indexOf("AGENTS_MOBILE_TABS:");
+  assert.ok(listStart >= 0, "mobileTabs.ts must declare AGENTS_MOBILE_TABS");
+  const listSource = tabModel.slice(listStart);
+  const renderedRouteIds = [...listSource.matchAll(/routeId:\s*([A-Z0-9_]+)/gu)]
+    .map((match) => constantToRouteId.get(match[1]) ?? `unresolved:${match[1]}`);
+
+  assert.deepEqual(
+    renderedRouteIds,
+    contract.navigation.mobileBottomTabs,
+    "the H5 tab bar order must match navigation.mobileBottomTabs",
+  );
+  assert.ok(
+    renderedRouteIds.length <= 5,
+    `the H5 tab bar renders at most five icons, found ${renderedRouteIds.length}`,
+  );
+});
