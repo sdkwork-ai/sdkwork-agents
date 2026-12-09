@@ -44,6 +44,7 @@ sdkwork-intelligence-agents-service/
 |   |-- infrastructure.rs    # in-memory adapters, IAM-gated/dev-only policy providers, metrics
 |   |-- persistence.rs       # postgres row mapping, SQL with WHERE filtering, adapter wrappers
 |   |-- postgres_sync_pool.rs # blocking pool facade with PoolMetrics monitoring
+|   |-- realtime/           # realtime WebSocket hub, frames, presence and upgrade routes
 |   `-- http.rs              # optional axum app-api/backend-api route entrypoints
 |-- tests/
 |   |-- agent_business_service_contracts.rs
@@ -109,6 +110,44 @@ Composition slots use the canonical domain mapping. Document references are
 created with `slotKind=document` and `targetModule=documents`; the generated
 SDK exposes the existing Project composition CRUD surface and does not copy or
 re-export Documents API operations.
+
+## Realtime WebSocket transport
+
+Two app-api upgrade routes carry live agent activity (`src/realtime/`):
+
+| Route | Auth | Notes |
+| --- | --- | --- |
+| `GET /app/v3/api/ai/realtime/ws` | `DualToken` | The verified HTTP session is the realtime identity; browser and agent surfaces subscribe here. |
+| `GET /app/v3/api/ai/devices/realtime/ws` | `Public` | The device access token arrives in the first `auth.init` frame (verified through the device authority within 5 s); `Origin` is re-checked against the deployment's CORS policy before the upgrade. |
+
+Wire protocol `v: 1`. Client frames: `auth.init`, `subscribe`, `unsubscribe`,
+`ack`, `ping`. Server frames: `hello`, `auth.ok`, `subscribed`, `event`,
+`delta`, `completion`, `error`, `presence`, `pong`. Every server frame carries a
+per-connection `seq`; `hello` is `seq` 0. A client `ack` trims the connection's
+bounded replay ring, and `subscribe {resumeFrom}` replays whatever the ring still
+holds (a cursor older than the ring is answered with `gap: true`).
+
+`event` frames reuse the `kernel-v1` event inner object the per-turn SSE stream
+publishes, including its redaction rule: a `Secret` or `Regulated` payload is
+replaced by `{"redacted": true}` before encoding. The streaming turn sink
+(`HttpTurnExecutionStreamSink`) mirrors deltas, events, the completion envelope
+and terminal failures onto the hub automatically.
+
+Deployment notes:
+
+- The hub, the client-instance presence registry and the replay ring are
+  process-local. A client connected to replica A does not receive an event
+  published on replica B, and the replay window does not survive a restart or a
+  reconnect that lands on another replica. Multi-replica fan-out requires a
+  shared bus plus shared presence/replay storage; no database table exists for
+  that yet.
+- Browser access to the device surface needs the deployment's CORS allowlist.
+  The served combined router installs it (`with_realtime_origin_policy`); a host
+  that composes the raw route tree keeps `DenyBrowserOrigins`, which still
+  admits native clients and fails closed for browsers.
+- A device connection may subscribe to its own `user:<id>` presence only; the
+  repository-backed session-ownership authorizer for device session topics
+  arrives with the same missing persistent store.
 
 ## Verification
 

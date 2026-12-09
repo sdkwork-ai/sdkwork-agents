@@ -12,9 +12,11 @@ mod web_bootstrap;
 pub use generated::{APP_ROUTES, BACKEND_ROUTES, COMBINED_ROUTES, OPEN_ROUTES};
 
 pub use web_bootstrap::{
-    agent_request_context_injector, app_route_manifest, backend_route_manifest,
-    build_served_combined_router, combined_route_manifest, open_route_manifest,
-    wrap_router_with_web_framework, wrap_router_with_web_framework_from_env, REMOTE_ROUTES,
+    agent_request_context_injector, agents_realtime_origin_policy, app_route_manifest,
+    backend_route_manifest, build_served_combined_router, combined_route_manifest,
+    open_route_manifest, wrap_router_with_web_framework,
+    wrap_router_with_web_framework_from_env, wrap_router_with_web_framework_using, REALTIME_ROUTES,
+    REMOTE_ROUTES,
 };
 
 pub use sdkwork_intelligence_agents_service::{AgentHttpState, AgentRequestContext};
@@ -100,6 +102,48 @@ mod route_manifest_contracts {
             "/app/v3/api/ai/devices/refresh",
             "/app/v3/api/ai/devices",
             "/app/v3/api/ai/devices/device-1",
+        ] {
+            assert_eq!(
+                WebApiSurface::AppApi,
+                classify_api_surface(path, &profile),
+                "{path} must be served by the app-api surface"
+            );
+        }
+    }
+
+    #[test]
+    fn app_and_combined_manifests_carry_the_realtime_upgrade_routes() {
+        use sdkwork_web_contract::RouteAuth;
+
+        let realtime = sdkwork_intelligence_agents_service::realtime::REALTIME_WS_PATH;
+        let device_realtime =
+            sdkwork_intelligence_agents_service::realtime::DEVICE_REALTIME_WS_PATH;
+        assert_eq!("/app/v3/api/ai/realtime/ws", realtime);
+        assert_eq!("/app/v3/api/ai/devices/realtime/ws", device_realtime);
+
+        for manifest in [app_route_manifest(), combined_route_manifest()] {
+            let route = manifest
+                .match_route("GET", realtime)
+                .unwrap_or_else(|| panic!("manifest must carry GET {realtime}"));
+            assert_eq!("agents.realtime.ws", route.operation_id);
+            assert_eq!(RouteAuth::DualToken, route.auth);
+
+            let route = manifest
+                .match_route("GET", device_realtime)
+                .unwrap_or_else(|| panic!("manifest must carry GET {device_realtime}"));
+            assert_eq!("agents.devices.realtime.ws", route.operation_id);
+            assert_eq!(RouteAuth::Public, route.auth);
+        }
+    }
+
+    #[test]
+    fn the_realtime_upgrade_paths_classify_as_app_api_surface_routes() {
+        use sdkwork_web_core::{classify_api_surface, WebApiSurface, WebRequestContextProfile};
+
+        let profile = WebRequestContextProfile::default();
+        for path in [
+            sdkwork_intelligence_agents_service::realtime::REALTIME_WS_PATH,
+            sdkwork_intelligence_agents_service::realtime::DEVICE_REALTIME_WS_PATH,
         ] {
             assert_eq!(
                 WebApiSurface::AppApi,

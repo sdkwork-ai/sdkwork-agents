@@ -238,6 +238,21 @@ impl ApiProblem {
         self
     }
 
+    /// Whether the failure is transient from the caller's point of view.
+    ///
+    /// Mirrors the DSH error envelope's `retryable`: only a dependency outage or
+    /// an explicit rate limit is worth retrying, never a validation or
+    /// authorization refusal.
+    pub fn is_retryable(&self) -> bool {
+        matches!(
+            self.status,
+            StatusCode::TOO_MANY_REQUESTS
+                | StatusCode::SERVICE_UNAVAILABLE
+                | StatusCode::BAD_GATEWAY
+                | StatusCode::GATEWAY_TIMEOUT
+        )
+    }
+
     /// Mid-stream SSE error frame payload.
     ///
     /// A failure that surfaces after stream bytes already flowed cannot be

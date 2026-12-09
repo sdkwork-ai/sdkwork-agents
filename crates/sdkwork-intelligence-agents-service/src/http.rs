@@ -13,6 +13,8 @@ pub(crate) use media_tools::{
 };
 
 use crate::response::ProblemAction;
+use crate::realtime::{ClientInstanceStore, RealtimeHub, RealtimeOriginPolicy, RealtimeRuntime};
+use crate::realtime::RealtimeTurnPublisher;
 use crate::toolkit::TurnToolkitConfig;
 
 use crate::agent_turn_input_queue::{
@@ -1746,7 +1748,12 @@ pub struct AgentHttpState {
     /// token digests, but it lives in this process: every replica has its own
     /// view, so a device registered on one replica is unknown to the others
     /// until a shared store replaces the in-memory registry.
-    remote_devices: Arc<Mutex<DeviceRegistry>>,
+    pub(crate) remote_devices: Arc<Mutex<DeviceRegistry>>,
+    /// Realtime WebSocket hub, presence registry and origin policy.
+    ///
+    /// Process-local by default; see [`crate::realtime`] for the multi-replica
+    /// limitation this pass documents rather than solves.
+    pub(crate) realtime: RealtimeRuntime,
 }
 
 #[derive(Clone)]
@@ -1796,6 +1803,7 @@ impl AgentHttpState {
             #[cfg(feature = "postgres-sync")]
             expert_catalog_refresher: None,
             remote_devices: Arc::new(Mutex::new(DeviceRegistry::new(RegistryLimits::default()))),
+            realtime: RealtimeRuntime::default(),
         }
     }
 
@@ -1870,6 +1878,53 @@ impl AgentHttpState {
     pub fn with_remote_device_registry(mut self, registry: Arc<Mutex<DeviceRegistry>>) -> Self {
         self.remote_devices = registry;
         self
+    }
+
+    /// Installs the complete realtime runtime (hub, presence, origin policy).
+    ///
+    /// The default runtime is entirely in-memory and refuses every browser
+    /// origin; a served deployment replaces it with its CORS-backed origin
+    /// policy so browser clients can open the device socket.
+    pub fn with_realtime_runtime(mut self, runtime: RealtimeRuntime) -> Self {
+        self.realtime = runtime;
+        self
+    }
+
+    /// Installs the realtime hub.
+    pub fn with_realtime_hub(mut self, hub: RealtimeHub) -> Self {
+        self.realtime = self.realtime.with_hub(hub);
+        self
+    }
+
+    /// Installs the client-instance presence store.
+    pub fn with_realtime_instance_store(
+        mut self,
+        store: Arc<dyn ClientInstanceStore>,
+    ) -> Self {
+        self.realtime = self.realtime.with_instance_store(store);
+        self
+    }
+
+    /// Installs the browser-origin admission policy for the device surface.
+    pub fn with_realtime_origin_policy(
+        mut self,
+        policy: Arc<dyn RealtimeOriginPolicy>,
+    ) -> Self {
+        self.realtime = self.realtime.with_origin_policy(policy);
+        self
+    }
+
+    /// The realtime runtime served by this state.
+    pub fn realtime_runtime(&self) -> &RealtimeRuntime {
+        &self.realtime
+    }
+
+    /// The realtime hub served by this state.
+    ///
+    /// Composition roots and in-process producers publish through this handle;
+    /// a turn opened over HTTP is mirrored automatically.
+    pub fn realtime_hub(&self) -> &RealtimeHub {
+        self.realtime.hub()
     }
 
     pub fn with_provider_session_cwd_resolver(
@@ -3026,7 +3081,7 @@ struct RemoteDeviceRevokedResponse {
 }
 
 /// The DSH error envelope (`{ error: { code, message, retryable } }`).
-fn dsh_error_response(
+pub(crate) fn dsh_error_response(
     status: StatusCode,
     code: &'static str,
     message: impl Into<String>,
@@ -3241,6 +3296,10 @@ async fn remote_delete_device(
 /// Raw app-api route tree without gateway or web-framework middleware.
 pub fn build_app_routes() -> Router<AgentHttpState> {
     Router::new()
+        // Realtime WebSocket upgrades. They live in the app-api tree so the one
+        // Web Framework pipeline also authenticates realtime handshakes; the
+        // upgrade state itself survives the pipeline's `from_fn` layer.
+        .merge(crate::realtime::build_realtime_ws_routes())
         // Remote-transport device authority (ds-harness-remote). These app-api
         // paths carry the plugin's DSH envelope, not the app-api envelope; the
         // app-api surface is what gives them the framework's dual-token
@@ -15460,6 +15519,11 @@ struct HttpTurnExecutionStreamSink {
     requested_at: String,
     sender: mpsc::Sender<TurnHttpStreamSignal>,
     rich_events_requested: bool,
+    /// Best-effort mirror of the turn onto subscribed realtime sockets.
+    ///
+    /// Absent when the command has no user identity to publish for; publishing
+    /// never blocks the turn and never fails it.
+    realtime: Option<Arc<RealtimeTurnPublisher>>,
     identity: OnceLock<TurnHttpStreamIdentity>,
     delta_index: AtomicUsize,
     event_sequence: AtomicUsize,
@@ -15481,6 +15545,7 @@ impl HttpTurnExecutionStreamSink {
         command: &CreateTurnCommand,
         sender: mpsc::Sender<TurnHttpStreamSignal>,
         rich_events_requested: bool,
+        realtime: Option<Arc<RealtimeTurnPublisher>>,
     ) -> Self {
         Self {
             service,
@@ -15491,6 +15556,7 @@ impl HttpTurnExecutionStreamSink {
             requested_at: command.requested_at.clone(),
             sender,
             rich_events_requested,
+            realtime,
             identity: OnceLock::new(),
             delta_index: AtomicUsize::new(0),
             event_sequence: AtomicUsize::new(0),
@@ -15498,6 +15564,33 @@ impl HttpTurnExecutionStreamSink {
             streaming_buffer: std::sync::Mutex::new(String::new()),
             streaming_last_persist: std::sync::Mutex::new(std::time::Instant::now()),
         }
+    }
+
+    /// Publishes the terminal turn envelope to subscribed sockets.
+    fn publish_completion(&self, trace_id: &str, result: &crate::application::TurnExecutionResult) {
+        let (Some(publisher), Some(identity)) = (self.realtime.as_ref(), self.identity.get())
+        else {
+            return;
+        };
+        let Ok(envelope) = turn_completion_envelope(trace_id, result) else {
+            return;
+        };
+        publisher.publish_completion(&identity.session_id, &identity.turn_id, envelope);
+    }
+
+    /// Publishes a terminal turn failure to subscribed sockets.
+    fn publish_error(&self, problem: &ApiProblem) {
+        let (Some(publisher), Some(identity)) = (self.realtime.as_ref(), self.identity.get())
+        else {
+            return;
+        };
+        publisher.publish_error(
+            &identity.session_id,
+            &identity.turn_id,
+            "TURN_FAILED",
+            problem.message.clone(),
+            problem.is_retryable(),
+        );
     }
 
     fn flush_streaming_checkpoint(&self) {
@@ -15583,6 +15676,14 @@ impl TurnExecutionStreamSink for HttpTurnExecutionStreamSink {
 
     fn push_delta(&self, delta: &str) {
         let index = self.delta_index.fetch_add(1, Ordering::AcqRel);
+        if let (Some(publisher), Some(identity)) = (self.realtime.as_ref(), self.identity.get()) {
+            publisher.publish_delta(
+                &identity.session_id,
+                &identity.turn_id,
+                index as u64,
+                delta,
+            );
+        }
         let mut chunk = String::new();
         let encoded = append_turn_delta_event(&mut chunk, index, delta).map(|_| chunk);
         self.send_chunk(encoded);
@@ -15634,10 +15735,18 @@ impl TurnExecutionStreamSink for HttpTurnExecutionStreamSink {
                 },
             )?;
         }
+        let sequence = self.event_sequence.fetch_add(1, Ordering::AcqRel);
+        if let Some(publisher) = self.realtime.as_ref() {
+            publisher.publish_event(
+                sequence,
+                &identity.session_id,
+                &identity.turn_id,
+                event,
+            );
+        }
         if !self.rich_events_requested || self.closed.load(Ordering::Acquire) {
             return Ok(());
         }
-        let sequence = self.event_sequence.fetch_add(1, Ordering::AcqRel);
         let encoded =
             agent_turn_runtime_event_json(sequence, event, &identity.session_id, &identity.turn_id)
                 .and_then(|payload| {
@@ -15657,6 +15766,27 @@ impl TurnExecutionStreamSink for HttpTurnExecutionStreamSink {
     }
 }
 
+/// Builds the realtime mirror for a turn when the command names a person.
+///
+/// A turn requested by a non-person subject (a system task) has no user topic to
+/// publish to; the hub still serves the session/agent topics, but nothing is
+/// mirrored because no human could have subscribed.
+fn realtime_turn_publisher(
+    state: &AgentHttpState,
+    command: &CreateTurnCommand,
+) -> Option<Arc<RealtimeTurnPublisher>> {
+    let user_id = command.requested_by.subject_id.trim();
+    if user_id.is_empty() {
+        return None;
+    }
+    Some(Arc::new(RealtimeTurnPublisher::new(
+        state.realtime.hub.clone(),
+        command.tenant_id.to_string(),
+        user_id.to_owned(),
+        command.agent_id.clone(),
+    )))
+}
+
 async fn streaming_turn_execution_http_response(
     state: &AgentHttpState,
     ctx: &sdkwork_web_core::WebRequestContext,
@@ -15673,11 +15803,13 @@ async fn streaming_turn_execution_http_response(
     let service = Arc::clone(&state.service);
     let trace_id = ctx.resolved_trace_id();
     let (sender, mut receiver) = mpsc::channel(TURN_STREAM_CHANNEL_CAPACITY);
+    let realtime_publisher = realtime_turn_publisher(state, &command);
     let transport_sink = Arc::new(HttpTurnExecutionStreamSink::new(
         Arc::clone(&service),
         &command,
         sender.clone(),
         rich_events_requested,
+        realtime_publisher,
     ));
     let execution_sink: Arc<dyn TurnExecutionStreamSink> = transport_sink.clone();
     let terminal_sender = sender.clone();
@@ -15687,10 +15819,17 @@ async fn streaming_turn_execution_http_response(
         let result = service.execute_turn_with_stream_sink(command, execution_sink);
         transport_sink.close();
         let signal = match result {
-            Ok(result) => turn_completion_sse_chunk(&completion_trace_id, &result)
-                .map(TurnHttpStreamSignal::Chunk)
-                .unwrap_or_else(TurnHttpStreamSignal::Failed),
-            Err(error) => TurnHttpStreamSignal::Failed(ApiProblem::from_kernel_error(error)),
+            Ok(result) => {
+                transport_sink.publish_completion(&completion_trace_id, &result);
+                turn_completion_sse_chunk(&completion_trace_id, &result)
+                    .map(TurnHttpStreamSignal::Chunk)
+                    .unwrap_or_else(TurnHttpStreamSignal::Failed)
+            }
+            Err(error) => {
+                let problem = ApiProblem::from_kernel_error(error);
+                transport_sink.publish_error(&problem);
+                TurnHttpStreamSignal::Failed(problem)
+            }
         };
         let _ = terminal_sender.blocking_send(signal);
     });
@@ -15764,20 +15903,27 @@ async fn streaming_turn_execution_http_response(
     Ok(response)
 }
 
-fn turn_completion_sse_chunk(
+fn turn_completion_envelope(
     trace_id: &str,
     result: &crate::application::TurnExecutionResult,
-) -> Result<String, ApiProblem> {
+) -> Result<Value, ApiProblem> {
     let execution =
         AgentTurnExecutionDto::from_result(result).map_err(ApiProblem::from_kernel_error)?;
     let envelope = sdkwork_utils_rust::SdkWorkApiResponse::success(
         ResourceData { item: execution },
         trace_id.to_string(),
     );
-    let payload = json!({
+    Ok(json!({
         "eventType": "completion",
         "response": envelope,
-    });
+    }))
+}
+
+fn turn_completion_sse_chunk(
+    trace_id: &str,
+    result: &crate::application::TurnExecutionResult,
+) -> Result<String, ApiProblem> {
+    let payload = turn_completion_envelope(trace_id, result)?;
     let mut chunk = String::new();
     append_sse_json_event(&mut chunk, "completion", &payload, "turn completion")?;
     Ok(chunk)
@@ -15967,13 +16113,31 @@ fn agent_turn_runtime_event_json(
     session_id: &str,
     turn_id: &str,
 ) -> Result<Value, ApiProblem> {
+    let event = kernel_v1_event_inner(sequence, event, session_id, turn_id)
+        .map_err(ApiProblem::internal)?;
+    Ok(json!({
+        "eventType": "event",
+        "event": event,
+    }))
+}
+
+/// Builds the `kernel-v1` event inner object shared by the SSE stream and the
+/// realtime `event` frame.
+///
+/// A `Secret` or `Regulated` payload is replaced by `{"redacted": true}` before
+/// it is encoded, so no transport (SSE or WebSocket) can publish a payload the
+/// redaction classification says must not leave the process.
+pub(crate) fn kernel_v1_event_inner(
+    sequence: usize,
+    event: &sdkwork_agent_kernel::KernelEvent,
+    session_id: &str,
+    turn_id: &str,
+) -> Result<Value, String> {
     let payload = match event.redaction_classification {
         sdkwork_agent_kernel::KernelEventRedaction::Secret
         | sdkwork_agent_kernel::KernelEventRedaction::Regulated => json!({ "redacted": true }),
         _ => serde_json::from_str(&event.payload).map_err(|error| {
-            ApiProblem::internal(format!(
-                "turn runtime event payload is invalid JSON: {error}"
-            ))
+            format!("turn runtime event payload is invalid JSON: {error}")
         })?,
     };
     let provider_session_id = payload
@@ -15998,29 +16162,26 @@ fn agent_turn_runtime_event_json(
         })
     });
     Ok(json!({
-        "eventType": "event",
-        "event": {
-            "eventId": event.event_id,
-            "type": event.event_type,
-            "version": event.event_version,
-            "sequence": sequence,
-            "occurredAt": event.occurred_at,
-            "source": kernel_event_source(event.source),
-            "severity": kernel_event_severity(event.severity),
-            "sessionId": session_id,
-            "turnId": turn_id,
-            "providerSessionId": provider_session_id,
-            "taskId": event.task_id,
-            "runId": event.run_id,
-            "itemId": event.step_id,
-            "traceContext": trace_context,
-            "correlationId": event.correlation_id,
-            "causationId": event.causation_id,
-            "redactionClassification": kernel_event_redaction(event.redaction_classification),
-            "payloadSchema": event.payload_schema,
-            "payload": payload,
-            "replay": event.replay,
-        }
+        "eventId": event.event_id,
+        "type": event.event_type,
+        "version": event.event_version,
+        "sequence": sequence,
+        "occurredAt": event.occurred_at,
+        "source": kernel_event_source(event.source),
+        "severity": kernel_event_severity(event.severity),
+        "sessionId": session_id,
+        "turnId": turn_id,
+        "providerSessionId": provider_session_id,
+        "taskId": event.task_id,
+        "runId": event.run_id,
+        "itemId": event.step_id,
+        "traceContext": trace_context,
+        "correlationId": event.correlation_id,
+        "causationId": event.causation_id,
+        "redactionClassification": kernel_event_redaction(event.redaction_classification),
+        "payloadSchema": event.payload_schema,
+        "payload": payload,
+        "replay": event.replay,
     }))
 }
 
@@ -16168,6 +16329,97 @@ mod tests {
             );
         }
         assert_eq!(extract_bearer_auth_token(&HeaderMap::new()), None);
+    }
+
+    /// The HTTP turn stream mirrors its deltas and `kernel-v1` events onto the
+    /// realtime hub, so a socket subscribed to the session sees the same turn
+    /// the SSE caller sees. This is the sink half of the publish path; the
+    /// hub→socket half is covered by the live WebSocket contract test.
+    #[test]
+    fn a_streaming_turn_publishes_deltas_and_events_to_the_realtime_hub() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            IamGatedPolicyProvider::new("policy.agents.realtime.mirror"),
+        );
+        let hub = state.realtime_hub().clone();
+        let mut subscriber = hub.register(crate::realtime::ConnectionIdentity::user(
+            "100001",
+            "100",
+            "instance.test",
+            crate::realtime::RealtimeSurface::Browser,
+        ));
+        subscriber.subscribe(
+            &[
+                "session:session.1".to_owned(),
+                "agent:agent.1".to_owned(),
+                "user:100".to_owned(),
+            ],
+            None,
+        );
+
+        let command = CreateTurnCommand {
+            tenant_id: 100_001,
+            organization_id: 0,
+            agent_id: "agent.1".to_owned(),
+            session_id: "session.1".to_owned(),
+            turn_id: None,
+            content: "hello".to_owned(),
+            content_type: "text/plain".to_owned(),
+            turn_mode: crate::agent_turn::AgentTurnMode::Interactive,
+            runtime_binding_id: None,
+            requested_model_id: None,
+            access_mode_id: None,
+            idempotency_key: "idempotency.realtime.1".to_owned(),
+            payload_hash: "payload-hash".to_owned(),
+            client_request_id: None,
+            drive_refs: Vec::new(),
+            owner_scope: None,
+            requested_by: PolicySubject::new("100", "100001"),
+            requested_at: "2026-01-01T00:00:00Z".to_owned(),
+            prefer_stream: true,
+            system_prompt: None,
+            auth_token: None,
+            access_token: None,
+            wire_protocol: None,
+            execution_route: None,
+        };
+
+        let publisher = realtime_turn_publisher(&state, &command)
+            .expect("a person-scoped turn is mirrored onto the hub");
+        let (sender, _receiver) = mpsc::channel(4);
+        let sink = HttpTurnExecutionStreamSink::new(
+            Arc::clone(&state.service),
+            &command,
+            sender,
+            false,
+            Some(publisher),
+        );
+        sink.begin_turn("session.1", "turn.1");
+        sink.push_delta("hello");
+        let mut event = sdkwork_agent_kernel::KernelEvent::new(
+            "event.realtime.1",
+            "agent.message.updated",
+            sdkwork_agent_kernel::KernelEventSeverity::Info,
+            "{\"item\":{\"type\":\"agent_message\",\"id\":\"item.1\",\"text\":\"hello\"}}",
+        );
+        event.source = sdkwork_agent_kernel::KernelEventSource::Model;
+        sink.push_event(&event).expect("the event must be accepted");
+
+        let frames: Vec<crate::realtime::ServerFrame> =
+            std::iter::from_fn(|| subscriber.frames.try_recv().ok()).collect();
+        assert!(
+            frames
+                .iter()
+                .any(|frame| matches!(frame, crate::realtime::ServerFrame::Delta { delta, .. } if delta == "hello")),
+            "the delta must reach a subscribed socket"
+        );
+        assert!(
+            frames
+                .iter()
+                .any(|frame| matches!(frame, crate::realtime::ServerFrame::Event { .. })),
+            "the kernel event must reach a subscribed socket"
+        );
     }
 
     /// Serializes model configuration tests: applying a configuration now

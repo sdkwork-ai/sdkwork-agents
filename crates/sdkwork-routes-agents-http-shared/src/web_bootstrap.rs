@@ -10,7 +10,7 @@ use sdkwork_intelligence_agents_service::AgentRequestContext;
 use sdkwork_web_axum::{with_web_request_context, WebFrameworkLayer};
 use sdkwork_web_core::{
     DomainContextInjector, HttpRouteManifest, SecurityPolicy, WebEnvironment, WebRequestContext,
-    WebRequestContextProfile,
+    WebRequestContextProfile, WebRequestContextResolver,
 };
 
 fn canonical_agents_lifecycle_environment(value: &str) -> String {
@@ -160,6 +160,7 @@ fn agents_service_security_policy(environment: &WebEnvironment) -> SecurityPolic
 pub fn app_route_manifest() -> HttpRouteManifest {
     let mut routes = APP_ROUTES.to_vec();
     routes.extend_from_slice(REMOTE_ROUTES);
+    routes.extend_from_slice(REALTIME_ROUTES);
     HttpRouteManifest::from_owned_routes(routes)
 }
 
@@ -214,9 +215,42 @@ pub const REMOTE_ROUTES: &[sdkwork_web_contract::HttpRoute] = &[
     ),
 ];
 
+/// Realtime WebSocket upgrade routes.
+///
+/// Both are served by the same app-api route tree as the rest of the agents
+/// surface, so the one Web Framework pipeline authenticates and classifies the
+/// handshake:
+///
+/// * `/app/v3/api/ai/realtime/ws` — `DualToken`; the verified HTTP session is
+///   the realtime identity.
+/// * `/app/v3/api/ai/devices/realtime/ws` — `Public`; a device access token may
+///   not ride a credential header on a public route, so it is presented in the
+///   first `auth.init` frame, which the handler verifies through the device
+///   authority within five seconds of the upgrade.
+///
+/// They are declared here rather than in the authored app-api OpenAPI document
+/// because an upgrade is not representable as a request/response operation;
+/// the manifest entry is what lets the pipeline classify and authorize the
+/// handshake path at all.
+pub const REALTIME_ROUTES: &[sdkwork_web_contract::HttpRoute] = &[
+    sdkwork_web_contract::HttpRoute::dual_token(
+        sdkwork_web_contract::HttpMethod::Get,
+        sdkwork_intelligence_agents_service::realtime::REALTIME_WS_PATH,
+        "realtime",
+        "agents.realtime.ws",
+    ),
+    sdkwork_web_contract::HttpRoute::public(
+        sdkwork_web_contract::HttpMethod::Get,
+        sdkwork_intelligence_agents_service::realtime::DEVICE_REALTIME_WS_PATH,
+        "realtime",
+        "agents.devices.realtime.ws",
+    ),
+];
+
 pub fn combined_route_manifest() -> HttpRouteManifest {
     let mut routes = COMBINED_ROUTES.to_vec();
     routes.extend_from_slice(REMOTE_ROUTES);
+    routes.extend_from_slice(REALTIME_ROUTES);
     HttpRouteManifest::from_owned_routes(routes)
 }
 
@@ -271,12 +305,54 @@ pub fn wrap_router_with_web_framework(
 ) -> Router {
     let environment = resolve_agents_web_environment_from_process_env();
     let security_policy = agents_service_security_policy(&environment);
+    wrap_router_with_web_framework_using(
+        resolver,
+        route_manifest,
+        agent_web_request_context_profile(environment),
+        security_policy,
+        router,
+    )
+}
+
+/// The exact Web Framework composition the served router uses, with the
+/// environment-derived profile and security policy supplied by the caller.
+///
+/// `wrap_router_with_web_framework` resolves both from the process environment;
+/// tests use this entry point to build the same stack without depending on (or
+/// mutating) deployment environment variables.
+pub fn wrap_router_with_web_framework_using<R>(
+    resolver: R,
+    route_manifest: HttpRouteManifest,
+    profile: WebRequestContextProfile,
+    security_policy: SecurityPolicy,
+    router: Router,
+) -> Router
+where
+    R: WebRequestContextResolver + Clone,
+{
     let layer = WebFrameworkLayer::new(resolver)
-        .with_profile(agent_web_request_context_profile(environment))
+        .with_profile(profile)
         .with_security_policy(security_policy)
         .with_route_manifest(route_manifest)
         .with_domain_injector(agent_request_context_injector());
     with_web_request_context(router, layer)
+}
+
+/// Browser-origin admission for the realtime device surface.
+///
+/// Reuses the deployment's CORS allowlist: a browser origin that cannot call
+/// the app-api over HTTP cannot open a realtime socket either. A deployment
+/// that never installs a policy keeps [`sdkwork_intelligence_agents_service::realtime::DenyBrowserOrigins`],
+/// which refuses every browser origin while still admitting native clients.
+pub fn agents_realtime_origin_policy() -> Arc<
+    dyn sdkwork_intelligence_agents_service::realtime::RealtimeOriginPolicy,
+> {
+    let environment = resolve_agents_web_environment_from_process_env();
+    Arc::new(
+        sdkwork_intelligence_agents_service::realtime::CorsOriginPolicy::new(
+            agents_service_security_policy(&environment),
+        ),
+    )
 }
 
 pub async fn wrap_router_with_web_framework_from_env(
@@ -298,6 +374,7 @@ async fn record_agents_request_metrics(request: Request<axum::body::Body>, next:
 pub async fn build_served_combined_router(
     state: sdkwork_intelligence_agents_service::AgentHttpState,
 ) -> Router {
+    let state = state.with_realtime_origin_policy(agents_realtime_origin_policy());
     let router = sdkwork_intelligence_agents_service::build_combined_routes().with_state(state);
     let router = router.layer(middleware::from_fn(record_agents_request_metrics));
     wrap_router_with_web_framework_from_env(combined_route_manifest(), router).await

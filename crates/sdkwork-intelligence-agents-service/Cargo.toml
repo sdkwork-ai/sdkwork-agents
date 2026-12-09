@@ -62,7 +62,7 @@ reqwest.workspace = true
 sdkwork-database-config = { workspace = true, optional = true }
 sdkwork-database-sqlx = { workspace = true, optional = true }
 sqlx = { workspace = true, optional = true }
-axum = { workspace = true, optional = true, features = ["json"] }
+axum = { workspace = true, optional = true, features = ["json", "ws"] }
 tokio = { workspace = true, optional = true }
 tokio-stream = { workspace = true, optional = true }
 tower = { workspace = true, optional = true }

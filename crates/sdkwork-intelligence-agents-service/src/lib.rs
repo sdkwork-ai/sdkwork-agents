@@ -31,6 +31,8 @@ mod project;
 mod provider_session_sync;
 mod provider_stream_items;
 #[cfg(feature = "http-axum")]
+pub mod realtime;
+#[cfg(feature = "http-axum")]
 pub mod response;
 mod runtime_execution_cursor;
 mod runtime_facade_bridge;
