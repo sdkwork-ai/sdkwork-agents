@@ -60,6 +60,12 @@
       "tokenSecret": "SDKWORK_RELEASE_TOKEN"
     },
     {
+      "id": "sdkwork-discovery",
+      "repository": "sdkwork-ai/sdkwork-discovery",
+      "refInput": "SDKWORK_DISCOVERY_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
       "id": "sdkwork-drive",
       "repository": "sdkwork-ai/sdkwork-drive",
       "refInput": "SDKWORK_DRIVE_REF",
@@ -153,6 +159,12 @@
       "id": "sdkwork-skills",
       "repository": "sdkwork-ai/sdkwork-skills",
       "refInput": "SDKWORK_SKILLS_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
+      "id": "sdkwork-mcp",
+      "repository": "sdkwork-ai/sdkwork-mcp",
+      "refInput": "SDKWORK_MCP_REF",
       "tokenSecret": "SDKWORK_RELEASE_TOKEN"
     },
     {

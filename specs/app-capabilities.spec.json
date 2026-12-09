@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.app-capabilities",
+  "application": "sdkwork-agents",
+  "authority": "APP_IDENTITY_SETTINGS_COMPOSITION_SPEC.md",
+  "note": "One cross-client block contract: sdkwork-iam owns identity, sdkwork-appbase owns the settings center. Statuses record the migration state per client root; every in-progress/platform-gap entry names its gap, owner, and target.",
+  "clients": {
+    "pc": {
+      "root": "apps/sdkwork-agents-pc",
+      "identity": {
+        "package": "@sdkwork/auth-pc-react",
+        "runtimePackage": "@sdkwork/auth-runtime-pc-react",
+        "status": "compliant"
+      },
+      "settings": {
+        "package": "@sdkwork/settings-pc-react",
+        "corePackage": "@sdkwork/settings-core",
+        "status": "compliant"
+      }
+    },
+    "h5": {
+      "root": "apps/sdkwork-agents-h5",
+      "identity": {
+        "package": "@sdkwork/iam-h5-auth",
+        "runtimePackage": "@sdkwork/iam-runtime",
+        "status": "compliant"
+      },
+      "settings": {
+        "package": "@sdkwork/settings-mobile-react",
+        "corePackage": "@sdkwork/settings-core",
+        "status": "compliant"
+      }
+    },
+    "miniProgram": {
+      "root": "apps/sdkwork-agents-mini-program",
+      "identity": {
+        "package": "@sdkwork/iam-mp-auth",
+        "status": "in-progress",
+        "gap": "Blocked by the platform: the current @sdkwork/iam-mp-auth package is a generated scaffold that only returns a screen inventory (login/register/forgot-password/oauth-callback/context-selection) and exposes no reusable login flow, service, or page template. The agents root cannot mount a platform identity surface until the IAM mini program flow ships.",
+        "owner": "sdkwork-iam platform team",
+        "targetMilestone": "iam-mp-auth flow GA"
+      },
+      "settings": {
+        "package": "@sdkwork/settings-mini-program",
+        "corePackage": "@sdkwork/settings-core",
+        "status": "compliant"
+      }
+    },
+    "flutter": {
+      "root": "apps/sdkwork-agents-flutter-mobile",
+      "identity": {
+        "package": "sdkwork_iam_flutter_mobile_auth",
+        "status": "in-progress",
+        "gap": "Blocked by the platform: sdkwork_iam_flutter_mobile_auth ships the auth screens, controllers, and service, but the app-api data source (IamAuthAppSdkDataSource over the generated IAM Dart SDK plus the IAM runtime/context store) exists only inside the sdkwork-iam Flutter app and is not published as a reusable package. Mounting the screens without re-implementing that transport adapter is not possible yet.",
+        "owner": "sdkwork-iam platform team",
+        "targetMilestone": "iam-flutter auth app-api data source package"
+      },
+      "settings": {
+        "package": "sdkwork_settings_flutter",
+        "status": "compliant"
+      }
+    },
+    "harmony": {
+      "root": "apps/sdkwork-agents-harmony-mobile",
+      "identity": {
+        "package": "sdkwork-iam-harmony-mobile-auth",
+        "status": "in-progress",
+        "gap": "The HarmonyOS root has no sdkwork-iam-harmony-mobile-auth dependency; unauthenticated state is shell-owned.",
+        "owner": "agents client team",
+        "targetMilestone": "M4"
+      },
+      "settings": {
+        "status": "platform-gap",
+        "gap": "sdkwork-appbase has no HarmonyOS settings renderer yet; the root keeps its interim settings surface isolated in the shell adapter until one exists.",
+        "owner": "platform team",
+        "expiry": "2027-06-30"
+      }
+    }
+  }
+}

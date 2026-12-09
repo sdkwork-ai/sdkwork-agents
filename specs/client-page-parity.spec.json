@@ -48,6 +48,7 @@
       "app.agents.inspiration.discover",
       "app.agents.creative.studio",
       "app.agents.assets.list",
+      "app.agents.discover.index",
       "app.agents.membership.catalog"
     ],
     "mobileBottomTabs": [
@@ -68,7 +69,7 @@
       "app.agents.conversation.list",
       "app.agents.settings.index"
     ],
-    "note": "Mobile bottom bar (APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md section 7.1, at most five destinations): 对话 / Agent / 生成 / 发现 / 我的. Agent is the second destination; 发现 is the WeChat-style hub that owns discovery entries (inspiration); the content library (assets) moved into 我的, which now occupies the fifth bar slot (`navigation.mobileAccountPlacement: \"tab\"`). The remaining PC pages stay reachable from 我的. Rollout: H5 implements this set; mini program, Flutter, and Harmony still render the previous five content tabs and must adopt 发现 + 我的 before their next release (recorded gap, owner: agents client team)."
+    "note": "Mobile bottom bar (APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md section 7.1, at most five destinations): 对话 / Agent / 生成 / 发现 / 我的. Agent is the second destination; 发现 is the WeChat-style hub that owns discovery entries (knowledge bases, experts, skills, connectors, inspiration); the content library (assets) moved into 我的, which occupies the fifth bar slot (`navigation.mobileAccountPlacement: \"tab\"`). PC renders the same 发现 hub as a workbench sidebar destination. The remaining PC pages stay reachable from 我的. Rollout: H5, PC, mini program, and Flutter all deliver the 发现 hub and the four discovery capability pages; Harmony remains a recorded gap owned by the agents client team."
   },
   "pages": [
     {
@@ -144,10 +145,50 @@
     {
       "id": "app.agents.discover.index",
       "titleKey": "agents.mobile.tab.discover",
-      "pc": null,
+      "pc": { "entry": "discover", "presentation": "tab" },
       "h5": { "presentation": "tab", "path": "/discover" },
-      "miniProgram": null,
-      "flutter": null,
+      "miniProgram": { "presentation": "page", "pagePath": "pages/discover/index" },
+      "flutter": { "presentation": "tab", "routeName": "/discover" },
+      "harmony": null,
+      "requiredFrom": "M3"
+    },
+    {
+      "id": "app.agents.knowledge.browse",
+      "titleKey": "agents.discover.knowledge.title",
+      "pc": { "entry": "discover", "presentation": "page" },
+      "h5": { "presentation": "stack", "path": "/discover/knowledge" },
+      "miniProgram": { "presentation": "page", "pagePath": "pages/discover/knowledge/index" },
+      "flutter": { "presentation": "route", "routeName": "/discover/knowledge" },
+      "harmony": null,
+      "requiredFrom": "M3"
+    },
+    {
+      "id": "app.agents.expert.browse",
+      "titleKey": "agents.discover.expert.title",
+      "pc": { "entry": "discover", "presentation": "page" },
+      "h5": { "presentation": "stack", "path": "/discover/experts" },
+      "miniProgram": { "presentation": "page", "pagePath": "pages/discover/expert/index" },
+      "flutter": { "presentation": "route", "routeName": "/discover/experts" },
+      "harmony": null,
+      "requiredFrom": "M3"
+    },
+    {
+      "id": "app.agents.skill.browse",
+      "titleKey": "agents.discover.skill.title",
+      "pc": { "entry": "discover", "presentation": "page" },
+      "h5": { "presentation": "stack", "path": "/discover/skills" },
+      "miniProgram": { "presentation": "page", "pagePath": "pages/discover/skill/index" },
+      "flutter": { "presentation": "route", "routeName": "/discover/skills" },
+      "harmony": null,
+      "requiredFrom": "M3"
+    },
+    {
+      "id": "app.agents.connector.browse",
+      "titleKey": "agents.discover.connector.title",
+      "pc": { "entry": "discover", "presentation": "page" },
+      "h5": { "presentation": "stack", "path": "/discover/connectors" },
+      "miniProgram": { "presentation": "page", "pagePath": "pages/discover/connector/index" },
+      "flutter": { "presentation": "route", "routeName": "/discover/connectors" },
       "harmony": null,
       "requiredFrom": "M3"
     },

@@ -170,6 +170,14 @@ on:
         description: 'SDKWORK_KNOWLEDGEBASE_REF dependency ref; blank falls back to the repository variable.'
         required: false
         default: ''
+      sdkwork_mcp_ref:
+        description: 'SDKWORK_MCP_REF dependency ref; blank falls back to the repository variable.'
+        required: false
+        default: ''
+      sdkwork_discovery_ref:
+        description: 'SDKWORK_DISCOVERY_REF dependency ref; blank falls back to the repository variable.'
+        required: false
+        default: ''
       sdkwork_membership_ref:
         description: 'SDKWORK_MEMBERSHIP_REF dependency ref; blank falls back to the repository variable.'
         required: false
@@ -265,6 +273,8 @@ jobs:
                     "SDKWORK_ID_REF": "${{ github.event.inputs.sdkwork_id_ref || vars.SDKWORK_ID_REF }}",
                     "SDKWORK_KERNEL_REF": "${{ github.event.inputs.sdkwork_kernel_ref || vars.SDKWORK_KERNEL_REF }}",
                     "SDKWORK_KNOWLEDGEBASE_REF": "${{ github.event.inputs.sdkwork_knowledgebase_ref || vars.SDKWORK_KNOWLEDGEBASE_REF }}",
+                    "SDKWORK_MCP_REF": "${{ github.event.inputs.sdkwork_mcp_ref || vars.SDKWORK_MCP_REF }}",
+                    "SDKWORK_DISCOVERY_REF": "${{ github.event.inputs.sdkwork_discovery_ref || vars.SDKWORK_DISCOVERY_REF }}",
                     "SDKWORK_MEMBERSHIP_REF": "${{ github.event.inputs.sdkwork_membership_ref || vars.SDKWORK_MEMBERSHIP_REF }}",
                     "SDKWORK_MEMORY_REF": "${{ github.event.inputs.sdkwork_memory_ref || vars.SDKWORK_MEMORY_REF }}",
                     "SDKWORK_MODELS_REF": "${{ github.event.inputs.sdkwork_models_ref || vars.SDKWORK_MODELS_REF }}",

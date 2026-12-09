@@ -1,0 +1,130 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.discovery-capabilities",
+  "application": "sdkwork-agents",
+  "authority": [
+    "APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md section 7",
+    "APP_SDK_INTEGRATION_SPEC.md",
+    "EXPERTS_CATALOG_SPEC.md"
+  ],
+  "description": "The 发现 hub is navigation composition only. Each discovery capability is implemented in its own capability package per client root and reads the capability's owning App SDK through a root-injected port.",
+  "hub": {
+    "routeId": "app.agents.discover.index",
+    "titleKey": "agents.mobile.tab.discover",
+    "inspirationEntry": {
+      "routeId": "app.agents.inspiration.discover",
+      "titleKey": "agents.mobile.tab.inspiration"
+    }
+  },
+  "capabilities": [
+    {
+      "key": "knowledge",
+      "routeId": "app.agents.knowledge.browse",
+      "titleKey": "agents.discover.knowledge.title",
+      "hintKey": "agents.discover.knowledge.hint",
+      "backend": "sdkwork-knowledgebase",
+      "apiAuthority": "sdkwork-knowledgebase-app-api",
+      "sdkFamily": "sdkwork-knowledgebase-app-sdk",
+      "sdkMethods": [
+        "knowledge.market.listings.list",
+        "knowledge.market.subscriptions.create",
+        "knowledge.market.subscriptions.delete"
+      ],
+      "actions": ["subscribe", "unsubscribe"],
+      "packages": {
+        "pc": "@sdkwork/agents-pc-knowledge",
+        "h5": "@sdkwork/agents-h5-knowledge",
+        "miniProgram": "@sdkwork/agents-mp-knowledge",
+        "flutter": "sdkwork_agents_flutter_mobile_knowledge"
+      },
+      "paths": {
+        "h5": "/discover/knowledge",
+        "miniProgram": "pages/discover/knowledge/index",
+        "flutter": "/discover/knowledge"
+      }
+    },
+    {
+      "key": "expert",
+      "routeId": "app.agents.expert.browse",
+      "titleKey": "agents.discover.expert.title",
+      "hintKey": "agents.discover.expert.hint",
+      "backend": "sdkwork-agents",
+      "apiAuthority": "sdkwork-agents-app-api",
+      "sdkFamily": "sdkwork-agents-app-sdk",
+      "sdkMethods": [
+        "ai.experts.divisions.list",
+        "ai.experts.list",
+        "ai.experts.retrieve"
+      ],
+      "actions": ["startChat"],
+      "packages": {
+        "pc": "@sdkwork/agents-pc-expert",
+        "h5": "@sdkwork/agents-h5-expert",
+        "miniProgram": "@sdkwork/agents-mp-expert",
+        "flutter": "sdkwork_agents_flutter_mobile_expert"
+      },
+      "paths": {
+        "h5": "/discover/experts",
+        "miniProgram": "pages/discover/expert/index",
+        "flutter": "/discover/experts"
+      }
+    },
+    {
+      "key": "skill",
+      "routeId": "app.agents.skill.browse",
+      "titleKey": "agents.discover.skill.title",
+      "hintKey": "agents.discover.skill.hint",
+      "backend": "sdkwork-skills",
+      "apiAuthority": "sdkwork-skills-app-api",
+      "sdkFamily": "sdkwork-skills-app-sdk",
+      "sdkMethods": [
+        "skills.marketplace.list",
+        "skills.skillCategories.list"
+      ],
+      "actions": [],
+      "packages": {
+        "pc": "@sdkwork/agents-pc-skill",
+        "h5": "@sdkwork/agents-h5-skill",
+        "miniProgram": "@sdkwork/agents-mp-skill",
+        "flutter": "sdkwork_agents_flutter_mobile_skill"
+      },
+      "paths": {
+        "h5": "/discover/skills",
+        "miniProgram": "pages/discover/skill/index",
+        "flutter": "/discover/skills"
+      }
+    },
+    {
+      "key": "connector",
+      "routeId": "app.agents.connector.browse",
+      "titleKey": "agents.discover.connector.title",
+      "hintKey": "agents.discover.connector.hint",
+      "backend": "sdkwork-mcp",
+      "apiAuthority": "sdkwork-mcp-app-api",
+      "sdkFamily": "sdkwork-mcp-app-sdk",
+      "sdkMethods": [
+        "mcp.listCategories",
+        "mcp.listCatalogEntries",
+        "mcp.getCatalogEntry"
+      ],
+      "actions": [],
+      "packages": {
+        "pc": "@sdkwork/agents-pc-connector",
+        "h5": "@sdkwork/agents-h5-connector",
+        "miniProgram": "@sdkwork/agents-mp-connector",
+        "flutter": "sdkwork_agents_flutter_mobile_connector"
+      },
+      "paths": {
+        "h5": "/discover/connectors",
+        "miniProgram": "pages/discover/connector/index",
+        "flutter": "/discover/connectors"
+      }
+    }
+  ],
+  "clientPorts": {
+    "h5": "apps/sdkwork-agents-h5/src/bootstrap/ports.ts",
+    "pc": "apps/sdkwork-agents-pc/src/bootstrap/discoverRuntime.ts",
+    "miniProgram": "apps/sdkwork-agents-mini-program/src/bootstrap/services.ts",
+    "flutter": "apps/sdkwork-agents-flutter-mobile/lib/bootstrap/services.dart"
+  }
+}
