@@ -64,6 +64,58 @@ After changing PC `*-core` SDK or session modules, sync H5:
 pnpm workflow:sync-agent-h5-from-pc
 ```
 
+## Online API debugging (`pnpm prod`)
+
+`pnpm prod` runs a live-reloading local renderer against the **deployed**
+production API instead of a local gateway. It is the governed development
+surface of `PNPM_SCRIPT_SPEC.md` §3.1: deployment profile `cloud`, environment
+`production`, client-only, no local database, gateway, worker, or migration.
+
+```powershell
+pnpm prod                                        # PC renderer on http://127.0.0.1:5324
+pnpm prod -- --architecture h5                   # H5 renderer on http://127.0.0.1:5325
+pnpm prod -- --architecture all                  # both renderers
+pnpm prod -- --api-origin https://api.birdcoder.com
+pnpm prod -- --browser-api-origin https://api.birdcoder.com
+pnpm prod -- --port 5324
+pnpm prod -- --dry-run                           # print the resolved plan only
+pnpm stop                                        # reclaim the session
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--architecture pc\|h5\|all` | browser surface to start (default `pc`); `--client-architecture` is an accepted alias |
+| `--api-origin <origin>` | confirms the fan-out edge; it must be one the `cloud.production` topology profile declares, otherwise the command fails closed |
+| `--browser-api-origin <origin>` | explicit cross-origin exception: the renderer calls the edge directly instead of through the dev server |
+| `--port <port>` | renderer port override; valid only with a single surface |
+| `--dry-run` | print the resolved plan (edge, mode, ports) without starting Vite |
+| `--allow-unreachable` | start the renderer even when `<edge>/healthz` does not answer |
+
+Declared surface, in `etc/topology/overrides/cloud.production.env`:
+
+- `SDKWORK_AGENTS_WEB_DEV_API_PROXY_TARGET` — default fan-out edge (`https://api.birdcoder.com`)
+- `SDKWORK_AGENTS_WEB_DEV_API_PROXY_TARGETS` — allow-list `--api-origin` / `--browser-api-origin` may confirm
+- `SDKWORK_AGENTS_PC_INTERNAL_DEV_PORT` / `SDKWORK_AGENTS_H5_INTERNAL_DEV_PORT` — renderer ports
+
+Behavior:
+
+- **Same-origin fan-out (default).** The renderer document stays on
+  `http://127.0.0.1:<port>` and every agent API prefix (`/app/v3/api`,
+  `/backend/v3/api`, `/agent/v3/api`, `/gateway/v3/api`, health endpoints) is
+  proxied server-side to the selected edge. No deployed CORS allow-list change is
+  needed.
+- **Cross-origin exception (`--browser-api-origin`).** The browser calls the edge
+  directly. The deployed gateway must then allow the local renderer origin,
+  otherwise every API call fails preflight; the runner prints a warning.
+- **Credential.** None is embedded, exactly like the deployed renderer
+  (`IAM_CREDENTIAL_ENTRY_SPEC.md` §4 only lets a *development* renderer receive a
+  bootstrap token). The surface boots to the login gate and you sign in
+  interactively against the online IAM; the session then carries the tokens the
+  deployed bundle would use.
+- **Fail closed.** An unavailable `<edge>/healthz` aborts startup (unless
+  `--allow-unreachable`), and an origin outside the declared set is rejected. The
+  dev surface never repoints a build or deploy profile.
+
 ## SDK boundary
 
 Generated app SDKs (`@sdkwork/agents-app-sdk`, `@sdkwork/knowledgebase-app-sdk`) are consumed only from `*-core/sdk` exports. Capability packages (`*-agents`) must not declare `@sdkwork/agents-app-sdk` directly. See [specs/README.md](../../specs/README.md).

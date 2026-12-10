@@ -35,7 +35,7 @@ function assertExactHttpOrigin(origin, message) {
   assert.doesNotMatch(origin, /\*/u, message);
   // Desktop shell and mini-program container origins are registered
   // non-HTTP(S) schemes; everything else must be an exact http(s) origin.
-  if (/^(?:app|tauri):\/\//u.test(origin)) {
+  if (/^(?:app|tauri|dsh-app):\/\//u.test(origin)) {
     assert.ok(origin.length > 0, message);
     return;
   }
@@ -96,7 +96,10 @@ test('PC development server exposes LAN access and same-origin API proxying', ()
 
   assert.match(vite, /host:\s*['"]0\.0\.0\.0['"]/u);
   assert.match(vite, /port:\s*5195/u);
-  assert.match(vite, /['"]\/app\/v3\/api['"]:\s*['"]http:\/\/127\.0\.0\.1:8095['"]/u);
+  // The same-origin fan-out table is shared with the H5 surface; without an
+  // SDKWORK_DEV_API_PROXY_TARGET override it keeps pointing at the loopback
+  // standalone gateway (covered by tests/contract/online-api-dev.contract.test.mjs).
+  assert.match(vite, /proxy:\s*createDevApiProxy\(\)/u);
   assert.match(runtimeConfig, /window\.location\.origin/u);
   assert.match(sdkClient, /window\.location\.origin/u);
 });
