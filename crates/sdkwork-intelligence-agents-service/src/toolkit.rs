@@ -138,21 +138,6 @@ pub fn resolve_effective_toolkit(
                     if !policy.tool_permitted(&external.name) {
                         continue;
                     }
-                    // The approval surface has no grant/replay path yet, so an
-                    // approval-gated tool would be advertised to the model and
-                    // then fail every call with `approval_required`. Skipping it
-                    // keeps the model from looping and names the reason in the
-                    // operator log; slot validation rejects the binding at write
-                    // time instead of silently storing an unusable tool.
-                    if external.requires_approval {
-                        tracing::warn!(
-                            target: "sdkwork_agents.toolkit",
-                            server = %slot.target_ref,
-                            tool = %external.name,
-                            "external MCP tool requires approval, but the approval replay surface is not implemented; the tool is not exposed to the model"
-                        );
-                        continue;
-                    }
                     let tool_id = format!("mcp__{}__{}", slot.target_ref, external.name);
                     if tools.iter().any(|tool| tool.tool_id == tool_id) {
                         continue;
@@ -162,7 +147,10 @@ pub fn resolve_effective_toolkit(
                         name: tool_id,
                         description: external.description.clone(),
                         input_schema: external.input_schema.clone(),
-                        requires_approval: false,
+                        // The turn loop suspends on this flag and the next
+                        // approved call is granted in
+                        // `AgentsService::pending_tool_approval_grants`.
+                        requires_approval: external.requires_approval,
                         policy_category: None,
                         timeout_ms: policy
                             .timeout_ms

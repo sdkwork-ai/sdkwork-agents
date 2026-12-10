@@ -14518,6 +14518,8 @@ struct AgentManifestSnapshot {
     version: String,
     domain: String,
     required_capabilities: Vec<String>,
+    /// Older expert catalog manifests omit this optional capability list.
+    #[serde(default)]
     optional_capabilities: Vec<String>,
     event_families: Vec<String>,
     owner_name: String,
@@ -16586,5 +16588,15 @@ mod tests {
                 .as_deref(),
             Some("engineering")
         );
+    }
+
+    #[test]
+    fn stored_manifest_defaults_missing_optional_capabilities() {
+        let manifest = super::manifest_from_json(
+            r#"{"schema_version":"1.0.0","manifest_type":"agent","agent_id":"agent.expert","name":"expert","display_name":"Expert","description":"d","version":"0.1.0","domain":"experts","required_capabilities":[],"event_families":[],"owner_name":"sdkwork","status":"active"}"#,
+        )
+        .expect("a legacy manifest without optional capabilities should be readable");
+
+        assert!(manifest.optional_capabilities.is_empty());
     }
 }

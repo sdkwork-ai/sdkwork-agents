@@ -148,12 +148,17 @@ Chat agents execute model-driven tool calls inside the durable Turn loop
   blocks keep their URI (binary blocks are summarized by MIME type instead of
   injecting base64). The authoritative MCP server registry remains
   `sdkwork-mcp`; agents slots carry the resolved orchestration snapshot only.
-- **Approval.** `requires_approval` tools are never executed inline; the loop
-  reports `approval_required` back to the model so it asks the user in
-  conversation (interaction-object approval is a follow-up surface). Because
-  no grant/replay path exists yet, an MCP binding whose policy declares
-  `requiresApproval: true` is rejected at slot write time, and an
-  already-stored approval-gated tool is not advertised to the model.
+- **Approval.** `requires_approval` tools are never executed inline. The turn
+  loop suspends the call (`approval_required` back to the model so it asks the
+  user in conversation), records an `approval` interaction carrying the tool
+  id and call id, and completes the turn. Resolving the interaction grants
+  **exactly the next execution** of that tool in the session
+  (`pending_tool_approval_grants`): the next turn clears the descriptor's
+  `requires_approval` for that tool, and the grant is marked consumed
+  (`resolution_json.consumedAt`) once the tool actually succeeds. Approval-gated
+  MCP tools stay bindable; no `requiresApproval` rejection exists at slot write
+  time. The chat surface approval card that resolves the interaction is the
+  remaining UI piece.
 - **Configuration.** `slotKind: tool` (enabled=false) trims default tools and
   keeps a trimmed built-in tool trimmed even when the same id is opt-in
   elsewhere; `slotKind: tool` (enabled=true) opts an agent back into a

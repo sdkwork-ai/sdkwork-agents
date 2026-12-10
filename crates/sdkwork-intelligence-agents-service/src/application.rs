@@ -992,6 +992,18 @@ pub(crate) enum ProviderSessionBindingClaim {
     AlreadyBoundByUserSession,
 }
 
+/// One resolved, not-yet-consumed user approval that authorizes exactly the
+/// next execution of a tool in one session.
+///
+/// The grant is stored on the approval interaction itself (`options_json`
+/// carries `toolId`, `resolution_json` gains `consumedAt` when it is used), so
+/// no additional durable state is introduced for single-call approvals.
+struct ToolApprovalGrant {
+    interaction_id: String,
+    tool_id: String,
+    session_id: String,
+}
+
 impl<R, A, P> AgentsService<R, A, P>
 where
     R: AgentRepository,
@@ -8542,6 +8554,183 @@ where
         Ok(updated)
     }
 
+    /// Loads unconsumed single-call tool approvals for one session.
+    ///
+    /// Resolution marks the user's decision; consumption marks that the grant
+    /// was actually exercised. A grant that was approved but never used stays
+    /// available for the next call.
+    fn pending_tool_approval_grants(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        session_id: &str,
+    ) -> KernelResult<Vec<ToolApprovalGrant>> {
+        let query = crate::ports::InteractionListQuery {
+            tenant_id,
+            organization_id,
+            session_id: session_id.to_string(),
+            kind: Some(AgentInteractionKind::Approval.as_str().to_string()),
+            status: Some(AgentInteractionStatus::Resolved.as_str().to_string()),
+            pagination: PaginationParams {
+                page_size: 200,
+                offset: 0,
+                page_token: None,
+            },
+            cursor: None,
+        };
+        Ok(self
+            .repository
+            .list_interactions(&query)?
+            .into_iter()
+            .filter_map(|interaction| {
+                let resolution = interaction
+                    .resolution_json
+                    .as_deref()
+                    .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok());
+                if resolution
+                    .as_ref()
+                    .and_then(|value| value.get("consumedAt"))
+                    .is_some()
+                {
+                    return None;
+                }
+                let tool_id = interaction
+                    .request_json
+                    .as_deref()
+                    .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok())
+                    .and_then(|value| {
+                        value
+                            .get("toolId")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_string)
+                    })?;
+                Some(ToolApprovalGrant {
+                    interaction_id: interaction.interaction_id,
+                    tool_id,
+                    session_id: interaction.session_id,
+                })
+            })
+            .collect())
+    }
+
+    /// Consumes exercised grants and records an approval interaction for every
+    /// tool call the loop suspended on.
+    ///
+    /// Runs after the turn is durably completed, so a bookkeeping failure is
+    /// reported by the caller as a warning instead of failing a completed turn.
+    fn apply_tool_approval_bookkeeping(
+        &self,
+        session: &AgentSessionRecord,
+        command: &CreateTurnCommand,
+        turn_id: &str,
+        events: &[crate::tool_calling::TurnToolEvent],
+        grants: &[ToolApprovalGrant],
+    ) -> KernelResult<()> {
+        for grant in grants {
+            let exercised = events.iter().any(|event| {
+                event.tool_id == grant.tool_id
+                    && event.status == "succeeded"
+                    && event.kind == crate::tool_calling::TurnToolEventKind::ToolResult
+            });
+            if !exercised {
+                continue;
+            }
+            let Some(mut interaction) = self.repository.get_interaction(
+                session.tenant_id,
+                session.organization_id,
+                &grant.session_id,
+                &grant.interaction_id,
+            )?
+            else {
+                continue;
+            };
+            let mut resolution = interaction
+                .resolution_json
+                .as_deref()
+                .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok())
+                .unwrap_or_else(|| serde_json::json!({}));
+            if let Some(object) = resolution.as_object_mut() {
+                object.insert(
+                    "consumedAt".to_string(),
+                    serde_json::Value::from(command.requested_at.clone()),
+                );
+            }
+            interaction.resolution_json = Some(resolution.to_string());
+            interaction.version = interaction.version.saturating_add(1);
+            interaction.updated_at = command.requested_at.clone();
+            self.repository.update_interaction(interaction)?;
+        }
+
+        let pending_query = crate::ports::InteractionListQuery {
+            tenant_id: session.tenant_id,
+            organization_id: session.organization_id,
+            session_id: session.session_id.clone(),
+            kind: Some(AgentInteractionKind::Approval.as_str().to_string()),
+            status: Some(AgentInteractionStatus::Pending.as_str().to_string()),
+            pagination: PaginationParams {
+                page_size: 200,
+                offset: 0,
+                page_token: None,
+            },
+            cursor: None,
+        };
+        let mut recorded: Vec<String> = self
+            .repository
+            .list_interactions(&pending_query)?
+            .into_iter()
+            .filter_map(|interaction| {
+                interaction
+                    .request_json
+                    .as_deref()
+                    .and_then(|json| serde_json::from_str::<serde_json::Value>(json).ok())
+                    .and_then(|value| {
+                        value
+                            .get("toolId")
+                            .and_then(serde_json::Value::as_str)
+                            .map(str::to_string)
+                    })
+            })
+            .collect();
+        for event in events.iter().filter(|event| {
+            event.kind == crate::tool_calling::TurnToolEventKind::ToolUse
+                && event.status == "approval_required"
+        }) {
+            if recorded.iter().any(|tool_id| tool_id == &event.tool_id) {
+                continue;
+            }
+            recorded.push(event.tool_id.clone());
+            let request = serde_json::json!({
+                "toolId": event.tool_id,
+                "toolCallId": event.tool_call_id,
+                "arguments": event.arguments_json,
+            });
+            self.create_interaction(CreateInteractionCommand {
+                tenant_id: session.tenant_id,
+                organization_id: session.organization_id,
+                session_id: session.session_id.clone(),
+                path_agent_id: command.agent_id.clone(),
+                interaction_id: String::new(),
+                turn_id: Some(turn_id.to_string()),
+                runtime_binding_id: None,
+                provider_interaction_id: Some(event.tool_call_id.clone()),
+                kind: AgentInteractionKind::Approval,
+                prompt: format!(
+                    "Allow tool `{}` to run? Approving authorizes this one execution.",
+                    event.tool_id
+                ),
+                // The wire `options` field is a `{value,label}` array, so the
+                // tool identity rides in the provider-neutral request envelope.
+                options_json: "[]".to_string(),
+                request_json: Some(request.to_string()),
+                retention_until: None,
+                owner_scope: command.owner_scope,
+                requested_by: command.requested_by.clone(),
+                requested_at: command.requested_at.clone(),
+            })?;
+        }
+        Ok(())
+    }
+
     /// Execute one turn and atomically persist its input, output and session counters.
     pub fn execute_turn(&self, command: CreateTurnCommand) -> KernelResult<TurnExecutionResult> {
         self.execute_turn_internal(command, None)
@@ -9503,10 +9692,29 @@ where
             None
         };
 
+        // Single-call approval: an approved, not-yet-consumed approval
+        // interaction authorizes exactly the next execution of that tool in
+        // this session. Clearing the descriptor flag here keeps the executor
+        // loop unchanged and makes the grant span only this turn.
+        let approval_grants = self.pending_tool_approval_grants(
+            command.tenant_id,
+            command.organization_id,
+            command.session_id.as_str(),
+        )?;
+        let mut effective_tools = toolkit.tools;
+        for tool in effective_tools.iter_mut() {
+            if approval_grants
+                .iter()
+                .any(|grant| grant.tool_id == tool.tool_id)
+            {
+                tool.requires_approval = false;
+            }
+        }
+
         let execution_input = TurnExecutionInput {
             session_inherited_route,
             agent_default_route,
-            effective_tools: toolkit.tools,
+            effective_tools,
             assembled_system_prompt: toolkit.assembled_system_prompt,
             knowledge_context,
             memory_context,
@@ -10039,6 +10247,25 @@ where
             session.organization_id,
             &completed_turn_id,
         );
+        // Approval bookkeeping runs only after the turn is durable: consume the
+        // grants this turn exercised and record an approval interaction for
+        // every call the loop suspended on. A bookkeeping failure must not turn
+        // an already-completed turn into an error, so it is reported as a
+        // warning and the user can still ask again.
+        if let Err(error) = self.apply_tool_approval_bookkeeping(
+            &session,
+            &command,
+            &completed_turn_id,
+            &completion.tool_events,
+            &approval_grants,
+        ) {
+            tracing::warn!(
+                error = %error,
+                session_id = %session.session_id,
+                turn_id = %completed_turn_id,
+                "tool approval bookkeeping failed after turn completion"
+            );
+        }
         let assistant_output_item = completed_items
             .last()
             .filter(|item| item.item_id == assistant_output_item.item_id)
@@ -12239,10 +12466,9 @@ fn validate_project_composition_slot_fields(
     if !policy.is_object() {
         return Err(KernelError::validation("policyJson must be a JSON object"));
     }
-    // The turn loop reports `approval_required` and never executes such a tool,
-    // and the grant/replay surface is not implemented yet. Storing the binding
-    // would silently ship an unusable tool, so refuse it at write time with an
-    // actionable message instead.
+    // Approval-gated tools stay bindable: the turn loop suspends on the first
+    // call, records an approval interaction, and a resolved interaction grants
+    // exactly the next execution of that tool in the session.
     if slot_kind == AgentCompositionSlotKind::Mcp {
         if let Some(endpoint_url) = policy
             .get("endpointUrl")
@@ -12258,24 +12484,6 @@ fn validate_project_composition_slot_fields(
                 crate::network_guard::mcp_private_network_allowed_from_env(),
             )
             .map_err(|message| KernelError::validation(message))?;
-        }
-        if let Some(tools) = policy.get("tools").and_then(serde_json::Value::as_array) {
-            for tool in tools {
-                if tool
-                    .get("requiresApproval")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false)
-                {
-                    let name = tool
-                        .get("name")
-                        .and_then(serde_json::Value::as_str)
-                        .unwrap_or("<unnamed>");
-                    return Err(KernelError::validation(format!(
-                        "MCP tool `{name}` requires approval, but the approval replay surface is \
-                         not implemented; set requiresApproval=false or remove the tool"
-                    )));
-                }
-            }
         }
     }
     Ok(())
