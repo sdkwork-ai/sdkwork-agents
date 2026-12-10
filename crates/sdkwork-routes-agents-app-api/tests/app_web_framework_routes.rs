@@ -303,8 +303,58 @@ fn remote_device_authority_is_reachable_through_the_app_api_pipeline() {
             "device.host.pipeline",
             items[0]["deviceId"].as_str().unwrap_or_default()
         );
+        assert_eq!(
+            "0.6.4",
+            items[0]["clientVersion"].as_str().unwrap_or_default()
+        );
+        assert_eq!(
+            "0.1.0-rc.8",
+            items[0]["harnessVersion"].as_str().unwrap_or_default()
+        );
+        assert_eq!(false, items[0]["online"].as_bool().unwrap_or(true));
         assert!(items[0].get("identityKey").is_none());
         assert!(listed["nextCursor"].is_null());
+
+        // The detail read is what a Client pins the Host identity key with; it
+        // is on the same dual-token app-api profile as the list.
+        let detailed = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/app/v3/api/ai/devices/device.host.pipeline")
+                    .header("Authorization", agents_auth_token_bearer("30001"))
+                    .header("Access-Token", agents_access_token("30001"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(detailed.status(), StatusCode::OK);
+        let detailed = json_body(detailed).await;
+        assert_eq!(
+            "u7Zq3l0jXb1kKk9wYy2m8Q",
+            detailed["identityKey"].as_str().unwrap_or_default()
+        );
+        assert_eq!(
+            "device.host.pipeline",
+            detailed["deviceId"].as_str().unwrap_or_default()
+        );
+
+        // The detail route carries the same dual-token profile: no session, no
+        // identity key.
+        let anonymous_detail = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("GET")
+                    .uri("/app/v3/api/ai/devices/device.host.pipeline")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(anonymous_detail.status(), StatusCode::UNAUTHORIZED);
 
         // Refresh carries the single-use refresh token in the body and needs no
         // IAM session at all.
@@ -360,6 +410,8 @@ fn device_descriptor() -> serde_json::Value {
         "role": "host",
         "name": "Pipeline workstation",
         "platform": "windows",
+        "clientVersion": "0.6.4",
+        "harnessVersion": "0.1.0-rc.8",
     })
 }
 

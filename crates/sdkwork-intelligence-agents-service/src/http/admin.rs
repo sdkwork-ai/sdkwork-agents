@@ -585,6 +585,8 @@ mod tests {
             role,
             name: "Studio workstation".to_owned(),
             platform: "windows".to_owned(),
+            client_version: Some("0.2.9".to_owned()),
+            harness_version: None,
         }
     }
 

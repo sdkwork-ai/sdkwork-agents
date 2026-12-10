@@ -11,6 +11,9 @@ use axum::body::{to_bytes, Body};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{Request, StatusCode};
 use axum::Extension;
+use sdkwork_intelligence_agents_service::realtime::{
+    ClientInstanceKey, ClientInstanceRecord, ConnectionId, RealtimeSurface, RealtimeTransport,
+};
 use sdkwork_intelligence_agents_service::testing::test_web_context;
 use sdkwork_intelligence_agents_service::{
     build_combined_routes, AgentHttpState, IamGatedPolicyProvider, InMemoryAgentAuditSink,
@@ -28,7 +31,8 @@ const REGISTER_PATH: &str = "/app/v3/api/ai/devices/register";
 const REFRESH_PATH: &str = "/app/v3/api/ai/devices/refresh";
 const LIST_PATH: &str = "/app/v3/api/ai/devices";
 
-fn delete_path(device_id: &str) -> String {
+/// The caller-scoped device resource path: `GET` reads it, `DELETE` revokes it.
+fn device_path(device_id: &str) -> String {
     format!("/app/v3/api/ai/devices/{device_id}")
 }
 
@@ -72,21 +76,21 @@ fn app_with_context(state: AgentHttpState, context: WebRequestContext) -> axum::
         .layer(Extension(context))
 }
 
-/// Mirrors the plugin payload, including the descriptor fields this authority
-/// does not store (`clientVersion`, `harnessVersion`).
+/// Mirrors the plugin payload: `clientVersion` always, `harnessVersion` for a
+/// Host only (a Client descriptor must omit it).
 fn register_body(device_id: &str, role: &str, identity_key: &str) -> Value {
-    json!({
-        "v": 1,
-        "device": {
-            "deviceId": device_id,
-            "identityKey": identity_key,
-            "role": role,
-            "name": "Studio workstation",
-            "platform": "windows",
-            "clientVersion": "0.1.0",
-            "harnessVersion": "0.1.0",
-        }
-    })
+    let mut device = json!({
+        "deviceId": device_id,
+        "identityKey": identity_key,
+        "role": role,
+        "name": "Studio workstation",
+        "platform": "windows",
+        "clientVersion": "0.6.4",
+    });
+    if role == "host" {
+        device["harnessVersion"] = json!("0.1.0-rc.8");
+    }
+    json!({ "v": 1, "device": device })
 }
 
 async fn send(
@@ -294,6 +298,167 @@ async fn listing_reports_only_the_callers_host_devices_without_identity_keys() {
 }
 
 #[tokio::test]
+async fn listing_reports_versions_and_ttl_derived_presence() {
+    let state = test_state();
+    let app = app_with_context(state.clone(), verified_session_context("user-1"));
+
+    register(&app, "device.host.1", "host", "ownerKeyAAAAAAAAAAAAAA").await;
+    register(&app, "device.host.2", "host", "ownerKeyCCCCCCCCCCCCCC").await;
+
+    // Only device.host.1 has a realtime instance inside the heartbeat TTL;
+    // device.host.2's instance fell outside it, so presence is derived, not
+    // assumed from the registry record.
+    let runtime = state.realtime_runtime();
+    let now = runtime.hub().now_ms();
+    runtime
+        .instances()
+        .register(instance_record("device.host.1", "instance.1", now));
+    runtime.instances().register(instance_record(
+        "device.host.2",
+        "instance.2",
+        now - runtime.instances().ttl_ms() - 1_000,
+    ));
+
+    let (status, body) = send(&app, "GET", LIST_PATH, None).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let items = body["items"].as_array().expect("items must be an array");
+    let host = items
+        .iter()
+        .find(|item| item["deviceId"] == "device.host.1")
+        .expect("online host");
+    assert_eq!(true, host["online"].as_bool().unwrap_or(false));
+    assert_eq!("0.6.4", host["clientVersion"].as_str().unwrap_or_default());
+    assert_eq!(
+        "0.1.0-rc.8",
+        host["harnessVersion"].as_str().unwrap_or_default()
+    );
+    assert_eq!("host", host["role"].as_str().unwrap_or_default());
+    assert_eq!(
+        "tenant:100001",
+        host["membershipId"].as_str().unwrap_or_default()
+    );
+    assert!(host.get("identityKey").is_none());
+
+    let offline = items
+        .iter()
+        .find(|item| item["deviceId"] == "device.host.2")
+        .expect("expired host");
+    assert_eq!(
+        false,
+        offline["online"].as_bool().unwrap_or(true),
+        "an instance past the TTL must read offline: {body}"
+    );
+    assert!(
+        offline.get("lastSeenAt").is_none(),
+        "a device that never authenticated has no lastSeenAt: {body}"
+    );
+}
+
+fn instance_record(
+    device_id: &str,
+    instance_id: &str,
+    last_heartbeat_at: i64,
+) -> ClientInstanceRecord {
+    ClientInstanceRecord {
+        key: ClientInstanceKey::new("100001", "user-1", device_id, instance_id),
+        role: Some(sdkwork_agents_remote_transport::DeviceRole::Host),
+        surface: RealtimeSurface::Host,
+        transport: RealtimeTransport::WebSocket,
+        connection_id: ConnectionId::new(format!("conn-{instance_id}")),
+        connected_at: last_heartbeat_at,
+        last_heartbeat_at,
+        subscriptions: Vec::new(),
+    }
+}
+
+#[tokio::test]
+async fn the_detail_read_publishes_the_identity_key_only_for_the_owning_caller() {
+    let state = test_state();
+    let owner = app_with_context(state.clone(), verified_session_context("user-1"));
+    let other = app_with_context(state, verified_session_context("user-2"));
+
+    register(&owner, "device.host.1", "host", "ownerKeyAAAAAAAAAAAAAA").await;
+    register(&other, "device.host.2", "host", "ownerKeyCCCCCCCCCCCCCC").await;
+
+    let (status, body) = send(&owner, "GET", &device_path("device.host.1"), None).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert_eq!(
+        "device.host.1",
+        body["deviceId"].as_str().unwrap_or_default()
+    );
+    assert_eq!("host", body["role"].as_str().unwrap_or_default());
+    assert_eq!(
+        "tenant:100001",
+        body["membershipId"].as_str().unwrap_or_default()
+    );
+    assert_eq!(
+        "ownerKeyAAAAAAAAAAAAAA",
+        body["identityKey"].as_str().unwrap_or_default(),
+        "the detail read is what a Client pins the Host key with"
+    );
+    assert_eq!("0.6.4", body["clientVersion"].as_str().unwrap_or_default());
+    assert_eq!(
+        "0.1.0-rc.8",
+        body["harnessVersion"].as_str().unwrap_or_default()
+    );
+    assert_eq!(false, body["online"].as_bool().unwrap_or(true));
+
+    // A foreign device, an unknown id and a revoked device all read as absent
+    // so the read cannot be used to probe for ids on the account.
+    for (app, device_id) in [
+        (&owner, "device.host.2"),
+        (&owner, "device.unknown"),
+        (&other, "device.host.1"),
+    ] {
+        let (status, body) = send(app, "GET", &device_path(device_id), None).await;
+        assert_eq!(
+            StatusCode::NOT_FOUND,
+            status,
+            "{device_id} must read as absent: {body}"
+        );
+        assert_dsh_error(&body, "DEVICE_NOT_FOUND", false);
+    }
+
+    let (status, _) = send(&owner, "DELETE", &device_path("device.host.1"), None).await;
+    assert_eq!(StatusCode::OK, status);
+    let (status, body) = send(&owner, "GET", &device_path("device.host.1"), None).await;
+    assert_eq!(
+        StatusCode::NOT_FOUND,
+        status,
+        "a revoked device must not be pinned: {body}"
+    );
+    assert_dsh_error(&body, "DEVICE_NOT_FOUND", false);
+}
+
+#[tokio::test]
+async fn descriptor_versions_are_validated() {
+    let app = app_with_context(test_state(), verified_session_context("user-1"));
+
+    // A Client must omit `harnessVersion`: the field describes a Host's
+    // runtime, which the Client cannot know yet.
+    let mut client = register_body("device.client.1", "client", "ownerKeyBBBBBBBBBBBBBB");
+    client["device"]["harnessVersion"] = json!("0.1.0-rc.8");
+    let (status, body) = send(&app, "POST", REGISTER_PATH, Some(client)).await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
+    assert_dsh_error(&body, "INVALID_MESSAGE", false);
+
+    // Versions are bounded to 1–64 UTF-8 bytes when present.
+    for path in ["clientVersion", "harnessVersion"] {
+        let mut too_long = register_body("device.host.1", "host", "u7Zq3l0jXb1kKk9wYy2m8Q");
+        too_long["device"][path] = json!("v".repeat(65));
+        let (status, body) = send(&app, "POST", REGISTER_PATH, Some(too_long)).await;
+        assert_eq!(StatusCode::BAD_REQUEST, status, "{path}: {body}");
+        assert_dsh_error(&body, "INVALID_MESSAGE", false);
+
+        let mut empty = register_body("device.host.1", "host", "u7Zq3l0jXb1kKk9wYy2m8Q");
+        empty["device"][path] = json!("");
+        let (status, body) = send(&app, "POST", REGISTER_PATH, Some(empty)).await;
+        assert_eq!(StatusCode::BAD_REQUEST, status, "{path}: {body}");
+        assert_dsh_error(&body, "INVALID_MESSAGE", false);
+    }
+}
+
+#[tokio::test]
 async fn deleting_enforces_device_ownership() {
     let state = test_state();
     let owner = app_with_context(state.clone(), verified_session_context("user-1"));
@@ -305,11 +470,11 @@ async fn deleting_enforces_device_ownership() {
     // A device that belongs to somebody else reads as absent, so the endpoint
     // cannot be used to probe foreign device ids.
     let (foreign_status, foreign_body) =
-        send(&owner, "DELETE", &delete_path("device.host.2"), None).await;
+        send(&owner, "DELETE", &device_path("device.host.2"), None).await;
     assert_eq!(StatusCode::NOT_FOUND, foreign_status);
     assert_dsh_error(&foreign_body, "DEVICE_NOT_FOUND", false);
 
-    let (status, body) = send(&owner, "DELETE", &delete_path("device.host.1"), None).await;
+    let (status, body) = send(&owner, "DELETE", &device_path("device.host.1"), None).await;
     assert_eq!(StatusCode::OK, status);
     assert_eq!("revoked", body["status"].as_str().unwrap_or_default());
 
@@ -322,7 +487,7 @@ async fn deleting_enforces_device_ownership() {
         .iter()
         .all(|item| item["deviceId"] != "device.host.1"));
     let (repeated_status, repeated_body) =
-        send(&owner, "DELETE", &delete_path("device.host.1"), None).await;
+        send(&owner, "DELETE", &device_path("device.host.1"), None).await;
     assert_eq!(StatusCode::FORBIDDEN, repeated_status);
     assert_dsh_error(&repeated_body, "DEVICE_REVOKED", false);
 }

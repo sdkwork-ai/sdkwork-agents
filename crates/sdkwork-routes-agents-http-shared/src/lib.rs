@@ -73,6 +73,12 @@ mod route_manifest_contracts {
                     RouteAuth::DualToken,
                 ),
                 (
+                    "GET",
+                    "/app/v3/api/ai/devices/device-1",
+                    "agents.devices.retrieve",
+                    RouteAuth::DualToken,
+                ),
+                (
                     "DELETE",
                     "/app/v3/api/ai/devices/device-1",
                     "agents.devices.delete",

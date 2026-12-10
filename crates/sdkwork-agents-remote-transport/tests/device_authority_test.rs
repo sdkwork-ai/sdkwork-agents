@@ -29,6 +29,8 @@ fn descriptor(id: &str) -> DeviceDescriptor {
         role: DeviceRole::Client,
         name: "Pixel".to_owned(),
         platform: "dsh-app-android".to_owned(),
+        client_version: Some("0.6.4".to_owned()),
+        harness_version: None,
     }
 }
 

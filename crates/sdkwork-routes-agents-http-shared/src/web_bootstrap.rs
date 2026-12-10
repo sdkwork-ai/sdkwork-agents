@@ -209,6 +209,16 @@ pub const REMOTE_ROUTES: &[sdkwork_web_contract::HttpRoute] = &[
         "remote-transport",
         "agents.devices.list",
     ),
+    // The detail read is what a DSH Client uses to pin the Host identity key;
+    // it is caller-scoped, so it carries the same dual-token profile as the
+    // list. It shares the `retrieve` operation id with the administration read
+    // of the same resource, like the mirrored expert-catalog reads do.
+    sdkwork_web_contract::HttpRoute::dual_token(
+        sdkwork_web_contract::HttpMethod::Get,
+        "/app/v3/api/ai/devices/{deviceId}",
+        "remote-transport",
+        "agents.devices.retrieve",
+    ),
     sdkwork_web_contract::HttpRoute::dual_token(
         sdkwork_web_contract::HttpMethod::Delete,
         "/app/v3/api/ai/devices/{deviceId}",

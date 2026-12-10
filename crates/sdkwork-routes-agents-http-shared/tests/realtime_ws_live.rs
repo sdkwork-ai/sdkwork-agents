@@ -183,6 +183,8 @@ fn device_registry() -> (Arc<Mutex<DeviceRegistry>>, DeviceTokenPair) {
                 role: DeviceRole::Host,
                 name: "Studio workstation".to_owned(),
                 platform: "windows".to_owned(),
+                client_version: Some("0.2.9".to_owned()),
+                harness_version: Some("0.1.0-rc.8".to_owned()),
             },
         )
         .expect("device registration");

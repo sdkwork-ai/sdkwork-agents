@@ -3057,6 +3057,11 @@ struct RemoteRefreshDeviceRequest {
 ///
 /// The identity key is deliberately absent: listing devices must not publish
 /// the end-to-end handshake key of every device on the account.
+///
+/// `online` is derived at read time from the realtime client-instance TTL; it is
+/// not a stored flag, so it cannot claim liveness no heartbeat proved. The
+/// version fields are the descriptor's optional discovery metadata and stay
+/// absent when the plugin never reported them.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RemoteDeviceSummary {
@@ -3065,8 +3070,36 @@ struct RemoteDeviceSummary {
     name: String,
     platform: String,
     membership_id: String,
+    online: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     last_seen_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    harness_version: Option<String>,
+}
+
+/// One device as `GET /app/v3/api/ai/devices/{deviceId}` reports it.
+///
+/// Same shape as [`RemoteDeviceSummary`] plus `identityKey`: the detail read is
+/// what a DSH Client uses to pin the Host identity before opening a tunnel, so
+/// it is caller-scoped and never lists another principal's device.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoteDeviceDetail {
+    device_id: String,
+    role: sdkwork_agents_remote_transport::DeviceRole,
+    name: String,
+    platform: String,
+    membership_id: String,
+    identity_key: String,
+    online: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_seen_at: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client_version: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    harness_version: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -3110,6 +3143,18 @@ fn remote_auth_invalid() -> Response {
         StatusCode::UNAUTHORIZED,
         "AUTH_INVALID",
         "a verified SDKWork IAM dual-token session is required",
+        false,
+    )
+}
+
+/// The caller-scoped "absent" answer: an unknown id, another principal's
+/// device, and a revoked device all read the same, so a caller cannot use the
+/// endpoint to probe which ids exist on the account.
+fn remote_device_absent() -> Response {
+    dsh_error_response(
+        StatusCode::NOT_FOUND,
+        "DEVICE_NOT_FOUND",
+        "device not found",
         false,
     )
 }
@@ -3183,6 +3228,30 @@ fn remote_devices(state: &AgentHttpState) -> std::sync::MutexGuard<'_, DeviceReg
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// The caller's device ids that an online realtime instance proves live.
+///
+/// Presence is derived from the client-instance store's heartbeat TTL, exactly
+/// like every other presence view: a device is online while any instance that
+/// carries its id is inside the TTL. A registry record that never connected is
+/// therefore offline, not "unknown", and no mutable flag is stored anywhere.
+fn remote_online_device_ids(
+    state: &AgentHttpState,
+    tenant_id: &str,
+    user_id: &str,
+) -> std::collections::BTreeSet<String> {
+    let runtime = state.realtime_runtime();
+    let now_ms = runtime.hub().now_ms();
+    let ttl_ms = runtime.instances().ttl_ms();
+    runtime
+        .instances()
+        .list_for_user(tenant_id, user_id)
+        .into_iter()
+        .filter(|record| !record.key.device_id.is_empty())
+        .filter(|record| record.is_online(now_ms, ttl_ms))
+        .map(|record| record.key.device_id)
+        .collect()
+}
+
 /// `POST /app/v3/api/ai/devices/register` — registers (or renews) the caller's device.
 async fn remote_register_device(
     State(state): State<AgentHttpState>,
@@ -3228,6 +3297,8 @@ async fn remote_refresh_device_token(
 ///
 /// Only Host devices are reported: the DSH Client resolves the Host it may
 /// connect to from this list, and a Client device is not a connectable Host.
+/// The identity key stays out of the list; the detail read is the one place
+/// that publishes it, to the owning caller only.
 async fn remote_list_devices(
     State(state): State<AgentHttpState>,
     principal: Result<sdkwork_web_core::RequireDualToken, sdkwork_web_core::WebFrameworkRejection>,
@@ -3236,6 +3307,7 @@ async fn remote_list_devices(
         Ok(caller) => caller,
         Err(response) => return response,
     };
+    let online_device_ids = remote_online_device_ids(&state, &caller.tenant_id, &caller.user_id);
     let registry = remote_devices(&state);
     let items = registry
         .list()
@@ -3244,18 +3316,71 @@ async fn remote_list_devices(
             device.principal == caller
                 && device.descriptor.role == sdkwork_agents_remote_transport::DeviceRole::Host
         })
-        .map(|device| RemoteDeviceSummary {
-            device_id: device.descriptor.device_id,
-            role: device.descriptor.role,
-            name: device.descriptor.name,
-            platform: device.descriptor.platform,
-            membership_id: device.principal.membership_id(),
-            last_seen_at: (device.last_seen_at > 0).then_some(device.last_seen_at),
+        .map(|device| {
+            let online = online_device_ids.contains(&device.descriptor.device_id);
+            RemoteDeviceSummary {
+                device_id: device.descriptor.device_id,
+                role: device.descriptor.role,
+                name: device.descriptor.name,
+                platform: device.descriptor.platform,
+                membership_id: device.principal.membership_id(),
+                online,
+                last_seen_at: (device.last_seen_at > 0).then_some(device.last_seen_at),
+                client_version: device.descriptor.client_version,
+                harness_version: device.descriptor.harness_version,
+            }
         })
         .collect();
     Json(RemoteDeviceListResponse {
         items,
         next_cursor: None,
+    })
+    .into_response()
+}
+
+/// `GET /app/v3/api/ai/devices/{deviceId}` — one device the caller owns.
+///
+/// This is the read the `ds-harness-remote` Client performs to pin the Host's
+/// Noise identity key before it opens a tunnel. It returns the list shape plus
+/// `identityKey`, and only for the caller's own device: an unknown id, another
+/// principal's device and a revoked device all answer 404 `DEVICE_NOT_FOUND`.
+async fn remote_get_device(
+    State(state): State<AgentHttpState>,
+    principal: Result<sdkwork_web_core::RequireDualToken, sdkwork_web_core::WebFrameworkRejection>,
+    device_id: Result<Path<String>, PathRejection>,
+) -> Response {
+    let (_, caller) = match remote_session_principal(principal) {
+        Ok(caller) => caller,
+        Err(response) => return response,
+    };
+    let Ok(Path(device_id)) = device_id else {
+        return remote_invalid_message("the request path does not name a device");
+    };
+    let online_device_ids = remote_online_device_ids(&state, &caller.tenant_id, &caller.user_id);
+    // `get` hides revoked devices, and the principal check hides foreign ones;
+    // both collapse into the same absent answer on purpose.
+    let device = {
+        let registry = remote_devices(&state);
+        registry
+            .get(&device_id)
+            .ok()
+            .filter(|device| device.principal == caller)
+    };
+    let Some(device) = device else {
+        return remote_device_absent();
+    };
+    let online = online_device_ids.contains(&device.descriptor.device_id);
+    Json(RemoteDeviceDetail {
+        device_id: device.descriptor.device_id,
+        role: device.descriptor.role,
+        name: device.descriptor.name,
+        platform: device.descriptor.platform,
+        membership_id: device.principal.membership_id(),
+        identity_key: device.descriptor.identity_key,
+        online,
+        last_seen_at: (device.last_seen_at > 0).then_some(device.last_seen_at),
+        client_version: device.descriptor.client_version,
+        harness_version: device.descriptor.harness_version,
     })
     .into_response()
 }
@@ -3278,14 +3403,7 @@ async fn remote_delete_device(
     // endpoint cannot be used to probe for foreign device ids.
     match registry.get(&device_id) {
         Ok(device) if device.principal == caller => {}
-        Ok(_) => {
-            return dsh_error_response(
-                StatusCode::NOT_FOUND,
-                "DEVICE_NOT_FOUND",
-                "device not found",
-                false,
-            )
-        }
+        Ok(_) => return remote_device_absent(),
         Err(error) => return remote_transport_error_response(error),
     }
     match registry.revoke(&device_id) {
@@ -3316,7 +3434,7 @@ pub fn build_app_routes() -> Router<AgentHttpState> {
         .route("/app/v3/api/ai/devices", get(remote_list_devices))
         .route(
             "/app/v3/api/ai/devices/{deviceId}",
-            delete(remote_delete_device),
+            get(remote_get_device).delete(remote_delete_device),
         )
         .route(
             "/app/v3/api/ai/workspaces",
