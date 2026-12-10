@@ -65,6 +65,9 @@ pub struct CreateAgentCommand {
     pub display_name: String,
     pub description: Option<String>,
     pub manifest: AgentManifest,
+    /// Authored manifest keys outside the kernel projection
+    /// (`agent_kind`, `runtime`, `distribution`, `category_code`, ...).
+    pub manifest_extension: crate::domain::AgentManifestExtension,
     /// Category authored by the request's management profile.
     ///
     /// Tri-state: `None` leaves the manifest category unset, `Some(None)`
@@ -94,6 +97,10 @@ pub struct UpdateAgentCommand {
     pub display_name: Option<String>,
     pub description: Option<String>,
     pub manifest: Option<AgentManifest>,
+    /// Authored manifest keys outside the kernel projection. Present whenever
+    /// [`Self::manifest`] is: the two are authored as one object, and a
+    /// replaced manifest may legitimately carry no extension keys.
+    pub manifest_extension: Option<crate::domain::AgentManifestExtension>,
     /// Category authored by this request's management profile; see
     /// [`CreateAgentCommand::profile_category_code`]. `None` leaves the stored
     /// category untouched, which is what a caller that sends no management

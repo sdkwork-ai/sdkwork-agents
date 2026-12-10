@@ -473,6 +473,7 @@ fn create_agent_cmd(
         display_name: display_name.to_string(),
         description: Some("live provider e2e".to_string()),
         manifest: sample_manifest(agent_id),
+        manifest_extension: Default::default(),
         profile_category_code: None,
         visibility: AgentVisibility::Organization,
         tags: vec!["starter".to_string()],

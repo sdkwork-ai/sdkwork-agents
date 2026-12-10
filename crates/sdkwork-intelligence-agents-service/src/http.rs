@@ -15033,16 +15033,15 @@ async fn execute_list(
         .map_err(ApiProblem::from_kernel_error)?;
     // The tenant switch only governs the public marketplace listing; an
     // owner-scoped console listing and the backend management view keep their
-    // full result set.
-    command.query.role_restriction_enabled = if market_scope {
-        with_service(&state, move |service| {
+    // explicit `role_codes` scope (the all-data view is still no role codes at
+    // all), because a caller that names a role is asking for that filter.
+    if market_scope {
+        let policy = with_service(&state, move |service| {
             service.get_visibility_policy(policy_tenant_id)
         })
-        .await?
-        .role_restriction_enabled
-    } else {
-        false
-    };
+        .await?;
+        command.query.role_restriction_enabled = policy.role_restriction_enabled;
+    }
     if market_scope {
         command.query.status = Some(crate::domain::AgentBusinessStatus::Active);
     }
@@ -15076,6 +15075,10 @@ async fn execute_create(
     scope: RequestScope,
     body: CreateAgentBody,
 ) -> ApiResult<ResourceData<AgentRecordResponse>> {
+    let manifest_extension = crate::persistence::manifest_extension_from_value(&body.manifest)
+        .map_err(ApiProblem::from_kernel_error)?;
+    crate::persistence::validate_manifest_extension(&manifest_extension)
+        .map_err(ApiProblem::from_kernel_error)?;
     let manifest = parse_manifest(body.manifest)?;
     let profile_category_code =
         management_profile_category_projection(body.management_profile.as_ref());
@@ -15096,6 +15099,7 @@ async fn execute_create(
         display_name: body.display_name,
         description: body.description,
         manifest,
+        manifest_extension,
         visibility: body.visibility,
         tags: body.tags.unwrap_or_default(),
         allowed_role_codes: body.allowed_role_codes.unwrap_or_default(),
@@ -15228,6 +15232,18 @@ async fn execute_update(
             .merge_into_default_code_task_intent(base_intent)
             .map_err(ApiProblem::from_kernel_error)?;
     }
+    // The manifest and its app-owned extension are authored as one object, so
+    // the extension is read before the manifest is moved into the request DTO.
+    let manifest_extension = body
+        .manifest
+        .as_ref()
+        .map(crate::persistence::manifest_extension_from_value)
+        .transpose()
+        .map_err(ApiProblem::from_kernel_error)?;
+    if let Some(extension) = manifest_extension.as_ref() {
+        crate::persistence::validate_manifest_extension(extension)
+            .map_err(ApiProblem::from_kernel_error)?;
+    }
     let mut command = UpdateAgentRequestDto {
         tenant_id: scope.tenant_id,
         agent_id,
@@ -15235,6 +15251,7 @@ async fn execute_update(
         display_name: body.display_name,
         description: body.description,
         manifest: body.manifest.map(parse_manifest).transpose()?,
+        manifest_extension,
         visibility: body.visibility,
         tags: body.tags,
         allowed_role_codes: body.allowed_role_codes,
@@ -15712,7 +15729,7 @@ fn parse_manifest(value: Value) -> Result<AgentManifest, ApiProblem> {
 }
 
 fn map_agent_record(record: &AgentRecordDto) -> Result<AgentRecordResponse, ApiProblem> {
-    let manifest_value = manifest_to_value(&record.manifest)?;
+    let manifest_value = manifest_to_value(record)?;
     let default_code_task_intent = record
         .default_code_task_intent
         .as_ref()
@@ -15812,26 +15829,31 @@ fn map_runtime_execution_record(
     })
 }
 
-fn manifest_to_value(manifest: &AgentManifest) -> Result<Value, ApiProblem> {
-    let value = json!({
-        "schema_version": manifest.schema_version,
-        "manifest_type": manifest.manifest_type,
-        "agent_id": manifest.agent_id,
-        "name": manifest.name,
-        "display_name": manifest.display_name,
-        "description": manifest.description,
-        "version": manifest.version,
-        "domain": manifest.domain,
-        "required_capabilities": manifest.required_capabilities,
-        "optional_capabilities": manifest.optional_capabilities,
-        "event_families": manifest.event_families,
-        "owner": {
-            "name": manifest.owner_name,
-        },
-        "status": manifest.status,
-    });
-    serde_json::from_value(value)
-        .map_err(|error| ApiProblem::internal(format!("manifest json decode failed: {error}")))
+/// Wire manifest of a managed agent.
+///
+/// The response keeps the historical projection (`owner` as an object, no
+/// snapshot bookkeeping keys) and adds the app-owned extension keys the
+/// delivery shape depends on — `agent_kind`, `runtime`, `distribution`,
+/// `category_code` and any other authored key. Dropping them would make a
+/// local-execution record read back as a conversation agent without its
+/// archive (`AGENTS_AGENT_KIND_AND_RUNTIME_SPEC.md` §2, §3, §6).
+fn manifest_to_value(record: &AgentRecordDto) -> Result<Value, ApiProblem> {
+    let mut value = crate::persistence::manifest_value_with_extension(
+        &record.manifest,
+        &record.manifest_extension,
+        record.category_code.as_deref(),
+    )
+    .map_err(ApiProblem::from_kernel_error)?;
+    if let Some(object) = value.as_object_mut() {
+        object.remove("implementation_provider_id");
+        object.remove("implementation_kind");
+        if let Some(owner_name) = object.remove("owner_name") {
+            let mut owner = serde_json::Map::new();
+            owner.insert("name".to_string(), owner_name);
+            object.insert("owner".to_string(), Value::Object(owner));
+        }
+    }
+    Ok(value)
 }
 
 fn intent_to_value(intent: &CodeTaskIntent) -> Value {
@@ -17168,6 +17190,7 @@ mod tests {
                 display_name: "visibility".to_string(),
                 description: None,
                 manifest: parse_manifest(test_manifest()).expect("test manifest should parse"),
+                manifest_extension: crate::domain::AgentManifestExtension::new(),
                 category_code: None,
                 default_code_task_intent: None,
                 implementation_provider_id: None,
@@ -18590,6 +18613,225 @@ mod tests {
         assert_eq!(body_json["data"]["item"]["agentId"], "agent.alpha");
     }
 
+    /// Manifest fields the kernel projection does not model must survive the
+    /// whole write/read cycle. They are what `ai_agent.agent_kind`,
+    /// `runtime_family`, `distribution_*` and `category_code` derive from, and
+    /// what the console uses to render a local-execution agent as a local agent
+    /// with its archive (`AGENTS_AGENT_KIND_AND_RUNTIME_SPEC.md` §2, §3, §6).
+    #[tokio::test]
+    async fn app_create_round_trips_the_authored_manifest_extension() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let app = build_test_router(state);
+
+        let mut manifest = test_manifest();
+        manifest["agent_id"] = json!("agent.local");
+        manifest["agent_kind"] = json!("local-execution");
+        manifest["runtime"] = json!({
+            "family": "harness",
+            "engine": "openclaw",
+            "protocol": "harness.agent.runtime.v1",
+            "implementation_kind": "process-adapter",
+            "implementation_type": "custom",
+            "provider_id": "provider.harness.local"
+        });
+        manifest["distribution"] = json!({
+            "kind": "archive",
+            "format": "zip",
+            "archiveRef": "archive.sdkwork.openclaw",
+            "version": "1.0.0",
+            "entrypoint": "openclaw/manifest.json",
+            "installMode": "extract",
+            "checksum": null
+        });
+        manifest["category_code"] = json!("engineering");
+        manifest["authored_by"] = json!("console");
+        let create_body = json!({
+            "agentId": "agent.local",
+            "code": "agent.local",
+            "displayName": "Local",
+            "manifest": manifest,
+            "managementProfile": { "categoryId": "engineering" },
+            "implementationProviderId": "provider.harness.local",
+            "implementationKind": "process-adapter",
+            "implementationType": "custom",
+            "visibility": "private",
+            "tags": ["engineering"],
+            "requestedAt": "2026-06-01T00:00:00Z"
+        });
+        let request = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(create_body.to_string()))
+            .expect("create request should be built");
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("create request should succeed");
+        assert_eq!(response.status(), StatusCode::CREATED);
+        let created: Value = serde_json::from_slice(
+            &to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("create body should be readable"),
+        )
+        .expect("create body should be json");
+        let item = created["data"]["item"].clone();
+        assert_eq!(item["manifest"]["agent_kind"], "local-execution");
+        assert_eq!(item["manifest"]["runtime"]["family"], "harness");
+        assert_eq!(
+            item["manifest"]["distribution"]["archiveRef"],
+            "archive.sdkwork.openclaw"
+        );
+        assert_eq!(item["manifest"]["category_code"], "engineering");
+        assert_eq!(item["manifest"]["authored_by"], "console");
+
+        // Retrieve and list read the same stored manifest back.
+        let request = Request::builder()
+            .method("GET")
+            .uri("/app/v3/api/ai/agents/agent.local")
+            .body(Body::empty())
+            .expect("retrieve request should be built");
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("retrieve request should succeed");
+        assert_eq!(response.status(), StatusCode::OK);
+        let retrieved: Value = serde_json::from_slice(
+            &to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("retrieve body should be readable"),
+        )
+        .expect("retrieve body should be json");
+        assert_eq!(
+            retrieved["data"]["item"]["manifest"]["agent_kind"],
+            "local-execution"
+        );
+
+        let request = Request::builder()
+            .method("GET")
+            .uri("/app/v3/api/ai/agents?page_size=50&scope=mine")
+            .body(Body::empty())
+            .expect("list request should be built");
+        let response = app
+            .oneshot(request)
+            .await
+            .expect("list request should succeed");
+        let listed: Value = serde_json::from_slice(
+            &to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("list body should be readable"),
+        )
+        .expect("list body should be json");
+        assert_eq!(
+            listed["data"]["items"][0]["manifest"]["agent_kind"],
+            "local-execution"
+        );
+    }
+
+    #[tokio::test]
+    async fn app_update_keeps_the_manifest_extension_and_replaces_the_archive_locator() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let app = build_test_router(state);
+        create_app_agent(&app, "agent.patch", "agent.patch").await;
+
+        let mut manifest = test_manifest();
+        manifest["agent_id"] = json!("agent.patch");
+        manifest["agent_kind"] = json!("local-execution");
+        manifest["runtime"] = json!({
+            "family": "harness",
+            "engine": "workbuddy",
+            "protocol": "harness.agent.runtime.v1",
+            "implementation_kind": "process-adapter",
+            "implementation_type": "custom",
+            "provider_id": "provider.harness.local"
+        });
+        manifest["distribution"] = json!({
+            "kind": "archive",
+            "format": "zip",
+            "driveUri": "drive://archive.uploaded",
+            "fileName": "workbuddy.zip",
+            "sizeBytes": "2048",
+            "checksum": "f".repeat(64),
+            "entrypoint": "workbuddy/manifest.json",
+            "installMode": "extract"
+        });
+        manifest["category_code"] = json!("office");
+        let update_body = json!({
+            "manifest": manifest,
+            "managementProfile": { "categoryId": "office" },
+            "expectedVersion": "1",
+            "requestedAt": "2026-06-01T00:05:00Z"
+        });
+        let request = Request::builder()
+            .method("PATCH")
+            .uri("/app/v3/api/ai/agents/agent.patch")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(update_body.to_string()))
+            .expect("update request should be built");
+        let response = app
+            .oneshot(request)
+            .await
+            .expect("update request should succeed");
+        assert_eq!(response.status(), StatusCode::OK);
+        let updated: Value = serde_json::from_slice(
+            &to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("update body should be readable"),
+        )
+        .expect("update body should be json");
+        let item = &updated["data"]["item"];
+        assert_eq!(item["manifest"]["agent_kind"], "local-execution");
+        assert_eq!(item["manifest"]["runtime"]["engine"], "workbuddy");
+        assert_eq!(
+            item["manifest"]["distribution"]["driveUri"],
+            "drive://archive.uploaded"
+        );
+        assert_eq!(item["manifest"]["category_code"], "office");
+    }
+
+    #[tokio::test]
+    async fn app_create_rejects_a_local_agent_without_an_archive() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let app = build_test_router(state);
+
+        let mut manifest = test_manifest();
+        manifest["agent_id"] = json!("agent.broken");
+        manifest["agent_kind"] = json!("local-execution");
+        let create_body = json!({
+            "agentId": "agent.broken",
+            "code": "agent.broken",
+            "displayName": "Broken",
+            "manifest": manifest,
+            "visibility": "private",
+            "requestedAt": "2026-06-01T00:00:00Z"
+        });
+        let request = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(create_body.to_string()))
+            .expect("create request should be built");
+        let response = app
+            .oneshot(request)
+            .await
+            .expect("create request should be answered");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
     #[tokio::test]
     async fn open_api_create_and_retrieve_agent_should_work() {
         let state = AgentHttpState::new(
@@ -19125,6 +19367,169 @@ mod tests {
             .await
             .expect("response body should be readable");
         assert!(body_bytes.is_empty());
+    }
+
+    /// The editor attaches memory through one fixed composition slot, reads it
+    /// back from the slot list, and only detaches it when the user switches
+    /// long-term memory off. That contract is what `agentMemoryModel` and
+    /// `CompositionSlotSyncService` in the PC client implement, so the backend
+    /// must round-trip the slot and honour the tri-state.
+    #[tokio::test]
+    async fn app_memory_slot_round_trips_and_detaches_only_when_memory_is_off() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let app = build_test_router(state);
+        create_app_agent(&app, "agent.memory", "agent.memory").await;
+
+        let slot_body = json!({
+            "slotId": "slot.agent.memory",
+            "slotKind": "memory",
+            "targetModule": "memory",
+            "targetRef": "4242",
+            "priority": 1,
+            "enabled": true,
+            "policyJson": "{}",
+            "requestedAt": "2026-06-01T00:04:00Z"
+        });
+        let request = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents/agent.memory/composition_slots")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(slot_body.to_string()))
+            .expect("slot create request should be built");
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("slot create request should succeed");
+        assert_eq!(response.status(), StatusCode::CREATED);
+
+        async fn memory_slots(app: axum::Router) -> Vec<Value> {
+            let request = Request::builder()
+                .method("GET")
+                .uri("/app/v3/api/ai/agents/agent.memory/composition_slots?page_size=50")
+                .body(Body::empty())
+                .expect("slot list request should be built");
+            let response = app
+                .oneshot(request)
+                .await
+                .expect("slot list request should succeed");
+            assert_eq!(response.status(), StatusCode::OK);
+            let body: Value = serde_json::from_slice(
+                &to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .expect("slot list body should be readable"),
+            )
+            .expect("slot list body should be json");
+            body["data"]["items"]
+                .as_array()
+                .expect("slot list items")
+                .iter()
+                .filter(|item| item["slotKind"] == "memory")
+                .cloned()
+                .collect::<Vec<Value>>()
+        }
+
+        let slots = memory_slots(app.clone()).await;
+        assert_eq!(slots.len(), 1);
+        assert_eq!(slots[0]["targetRef"], "4242");
+        assert_eq!(slots[0]["targetModule"], "memory");
+
+        // A save that reports long-term memory on leaves the attachment alone.
+        let update_body = json!({
+            "managementProfile": { "memoryEnabled": true },
+            "expectedVersion": "1",
+            "requestedAt": "2026-06-01T00:05:00Z"
+        });
+        let request = Request::builder()
+            .method("PATCH")
+            .uri("/app/v3/api/ai/agents/agent.memory")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(update_body.to_string()))
+            .expect("update request should be built");
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("update request should succeed");
+        assert_eq!(response.status(), StatusCode::OK);
+        let request = Request::builder()
+            .method("GET")
+            .uri("/app/v3/api/ai/agents/agent.memory")
+            .body(Body::empty())
+            .expect("retrieve request should be built");
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("retrieve request should succeed");
+        let body: Value = serde_json::from_slice(
+            &to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("retrieve body should be readable"),
+        )
+        .expect("retrieve body should be json");
+        assert_eq!(
+            body["data"]["item"]["managementProfile"]["memoryEnabled"],
+            true
+        );
+        assert_eq!(memory_slots(app.clone()).await.len(), 1);
+
+        // Switching it off detaches every memory slot of the agent.
+        let update_body = json!({
+            "managementProfile": { "memoryEnabled": false },
+            "expectedVersion": "2",
+            "requestedAt": "2026-06-01T00:06:00Z"
+        });
+        let request = Request::builder()
+            .method("PATCH")
+            .uri("/app/v3/api/ai/agents/agent.memory")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(update_body.to_string()))
+            .expect("update request should be built");
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("update request should succeed");
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(memory_slots(app).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn app_memory_slot_rejects_a_non_memory_target_module() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let app = build_test_router(state);
+        create_app_agent(&app, "agent.memory-pair", "agent.memory-pair").await;
+
+        let slot_body = json!({
+            "slotId": "slot.agent.memory",
+            "slotKind": "memory",
+            "targetModule": "drive",
+            "targetRef": "4242",
+            "priority": 1,
+            "enabled": true,
+            "policyJson": "{}",
+            "requestedAt": "2026-06-01T00:04:00Z"
+        });
+        let request = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents/agent.memory-pair/composition_slots")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(slot_body.to_string()))
+            .expect("slot create request should be built");
+        let response = app
+            .oneshot(request)
+            .await
+            .expect("slot create request should be answered");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

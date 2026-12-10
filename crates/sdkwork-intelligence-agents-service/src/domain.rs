@@ -748,6 +748,17 @@ impl AgentImplementationType {
     }
 }
 
+/// App-owned manifest fields the kernel [`AgentManifest`] does not model.
+///
+/// `manifest.agent_kind`, `manifest.runtime`, `manifest.distribution`,
+/// `manifest.category_code` and any future authored key are the authority the
+/// `ai_agent` generated columns project from
+/// (`AGENTS_AGENT_KIND_AND_RUNTIME_SPEC.md` §6), and both the console and the
+/// admin surface read them back from `manifest`. The kernel manifest is a
+/// lossy projection of those fields, so the owning service carries them
+/// alongside it instead of rebuilding the stored JSON from the projection.
+pub type AgentManifestExtension = serde_json::Map<String, serde_json::Value>;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentBusinessRecord {
     pub id: u64,
@@ -759,6 +770,10 @@ pub struct AgentBusinessRecord {
     pub display_name: String,
     pub description: Option<String>,
     pub manifest: AgentManifest,
+    /// Authored manifest keys outside the kernel projection; the stored
+    /// `manifest_json` keeps them so a create/update round-trip never drops
+    /// the delivery shape. See [`AgentManifestExtension`].
+    pub manifest_extension: AgentManifestExtension,
     /// Category registry code derived from `manifest_json ->> 'category_code'`
     /// (`ai_agent.category_code`). The category registry owns the definition;
     /// this is only the reference the listing filters on.

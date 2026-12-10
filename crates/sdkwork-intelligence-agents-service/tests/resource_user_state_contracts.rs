@@ -48,6 +48,7 @@ fn create_agent(service: &TestService, agent_id: &str) {
             display_name: "User State Agent".to_string(),
             description: None,
             manifest: manifest(agent_id),
+            manifest_extension: Default::default(),
             profile_category_code: None,
             visibility: AgentVisibility::Private,
             tags: Vec::new(),

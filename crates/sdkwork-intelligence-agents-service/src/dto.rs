@@ -94,6 +94,10 @@ pub struct CreateAgentRequestDto {
     pub display_name: String,
     pub description: Option<String>,
     pub manifest: AgentManifest,
+    /// Authored manifest keys the kernel manifest does not model; persisted
+    /// verbatim so `ai_agent.agent_kind`, `runtime_family`,
+    /// `distribution_*` and the console/admin round-trip stay aligned.
+    pub manifest_extension: crate::domain::AgentManifestExtension,
     pub visibility: String,
     pub tags: Vec<String>,
     pub allowed_role_codes: Vec<String>,
@@ -116,6 +120,7 @@ impl CreateAgentRequestDto {
             display_name: self.display_name,
             description: self.description,
             manifest: self.manifest,
+            manifest_extension: self.manifest_extension,
             // The HTTP boundary owns the management-profile projection; a DTO
             // built without one (imports, tests, internal callers) leaves the
             // manifest category untouched.
@@ -269,6 +274,9 @@ pub struct UpdateAgentRequestDto {
     pub display_name: Option<String>,
     pub description: Option<String>,
     pub manifest: Option<AgentManifest>,
+    /// Authored manifest keys outside the kernel projection; `Some` exactly
+    /// when [`Self::manifest`] is.
+    pub manifest_extension: Option<crate::domain::AgentManifestExtension>,
     pub visibility: Option<String>,
     pub tags: Option<Vec<String>>,
     pub allowed_role_codes: Option<Vec<String>>,
@@ -299,6 +307,7 @@ impl UpdateAgentRequestDto {
             display_name: self.display_name,
             description: self.description,
             manifest: self.manifest,
+            manifest_extension: self.manifest_extension,
             // The HTTP boundary owns the management-profile projection; a DTO
             // built without one leaves the stored category untouched.
             profile_category_code: None,
@@ -436,6 +445,12 @@ pub struct AgentRecordDto {
     pub display_name: String,
     pub description: Option<String>,
     pub manifest: AgentManifest,
+    /// Authored manifest keys outside the kernel projection, echoed back to
+    /// clients on every create/update/retrieve/list response.
+    pub manifest_extension: crate::domain::AgentManifestExtension,
+    /// Stored category projection (`ai_agent.category_code`); re-injected into
+    /// the response manifest.
+    pub category_code: Option<String>,
     pub default_code_task_intent: Option<CodeTaskIntent>,
     pub management_profile: Option<AgentManagementProfileDto>,
     pub implementation_provider_id: Option<String>,
@@ -463,6 +478,8 @@ impl AgentRecordDto {
             display_name: record.display_name.clone(),
             description: record.description.clone(),
             manifest: record.manifest.clone(),
+            manifest_extension: record.manifest_extension.clone(),
+            category_code: record.category_code.clone(),
             default_code_task_intent: record.default_code_task_intent.clone(),
             management_profile: AgentManagementProfileDto::from_default_code_task_intent(
                 record.default_code_task_intent.as_ref(),
@@ -3762,6 +3779,7 @@ mod tests {
             display_name: "Alpha".to_string(),
             description: Some("alpha".to_string()),
             manifest: sample_manifest("agent.alpha"),
+            manifest_extension: crate::domain::AgentManifestExtension::new(),
             visibility: "organization".to_string(),
             tags: vec!["starter".to_string()],
             allowed_role_codes: Vec::new(),
@@ -3992,6 +4010,7 @@ mod tests {
             display_name: "Alpha".to_string(),
             description: Some("alpha".to_string()),
             manifest: sample_manifest("agent.alpha"),
+            manifest_extension: crate::domain::AgentManifestExtension::new(),
             visibility: "organization".to_string(),
             tags: vec!["starter".to_string()],
             allowed_role_codes: Vec::new(),
@@ -4035,6 +4054,7 @@ mod tests {
             display_name: None,
             description: None,
             manifest: None,
+            manifest_extension: None,
             visibility: None,
             tags: None,
             allowed_role_codes: None,
@@ -4066,6 +4086,7 @@ mod tests {
             display_name: "Alpha".to_string(),
             description: Some("alpha".to_string()),
             manifest: sample_manifest("agent.alpha"),
+            manifest_extension: crate::domain::AgentManifestExtension::new(),
             visibility: "organization".to_string(),
             tags: vec!["starter".to_string()],
             allowed_role_codes: vec!["org_admin".to_string()],
@@ -4098,6 +4119,7 @@ mod tests {
             display_name: "Alpha".to_string(),
             description: None,
             manifest: sample_manifest("agent.alpha"),
+            manifest_extension: crate::domain::AgentManifestExtension::new(),
             category_code: None,
             default_code_task_intent: None,
             implementation_provider_id: None,
@@ -4136,6 +4158,7 @@ mod tests {
             display_name: "Alpha".to_string(),
             description: None,
             manifest: sample_manifest("agent.alpha"),
+            manifest_extension: crate::domain::AgentManifestExtension::new(),
             category_code: None,
             default_code_task_intent: Some(
                 CodeTaskIntent::new("Answer from approved knowledge only.")

@@ -12,14 +12,14 @@ use crate::domain::{
     AgentExecutionPlacementRecord, AgentExecutionPlacementStatus, AgentExecutionPlacementTarget,
     AgentImplementationKind, AgentImplementationType, AgentInteractionKind, AgentInteractionRecord,
     AgentInteractionStatus, AgentItemDriveRefRecord, AgentItemFeedbackRating,
-    AgentItemFeedbackRecord, AgentItemResourceRole, AgentProviderBindingRecord, AgentResourceType,
-    AgentResourceUserStateRecord, AgentRuntimeExecutionOperation, AgentRuntimeExecutionRecord,
-    AgentRuntimeExecutionStatus, AgentSessionCheckpointRecord, AgentSessionCheckpointStatus,
-    AgentSessionEntrySurface, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus,
-    AgentSessionKind, AgentSessionRecord, AgentSessionRuntimeBindingRecord,
-    AgentSessionRuntimeBindingStatus, AgentSessionStatus, AgentSessionTitleSource, AgentTaskRecord,
-    AgentTaskStatus, AgentToolAssetRecord, AgentToolConfigurationRecord, AgentVersionRecord,
-    AgentVisibility,
+    AgentItemFeedbackRecord, AgentItemResourceRole, AgentManifestExtension,
+    AgentProviderBindingRecord, AgentResourceType, AgentResourceUserStateRecord,
+    AgentRuntimeExecutionOperation, AgentRuntimeExecutionRecord, AgentRuntimeExecutionStatus,
+    AgentSessionCheckpointRecord, AgentSessionCheckpointStatus, AgentSessionEntrySurface,
+    AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionKind,
+    AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentSessionRuntimeBindingStatus,
+    AgentSessionStatus, AgentSessionTitleSource, AgentTaskRecord, AgentTaskStatus,
+    AgentToolAssetRecord, AgentToolConfigurationRecord, AgentVersionRecord, AgentVisibility,
 };
 use crate::ports::{
     validate_completed_turn_items, AgentAuditSink, AgentListQuery, AgentRepository,
@@ -266,8 +266,9 @@ impl AgentBusinessRow {
             code: record.code.clone(),
             display_name: record.display_name.clone(),
             description: record.description.clone(),
-            manifest_json: manifest_to_json_with_category(
+            manifest_json: manifest_to_json(
                 &record.manifest,
+                &record.manifest_extension,
                 record.category_code.as_deref(),
             )?,
             default_code_task_intent_json: intent_to_json(
@@ -300,6 +301,7 @@ impl AgentBusinessRow {
             display_name: self.display_name,
             description: self.description,
             manifest: manifest_from_json(&self.manifest_json)?,
+            manifest_extension: manifest_extension_from_json(&self.manifest_json)?,
             category_code: manifest_category_code(&self.manifest_json),
             default_code_task_intent: intent_from_json(
                 self.default_code_task_intent_json.as_deref(),
@@ -14613,28 +14615,242 @@ struct AuditPayloadSnapshot {
     payload: String,
 }
 
-pub(crate) fn manifest_to_json(manifest: &AgentManifest) -> KernelResult<String> {
-    manifest_to_json_with_category(manifest, None)
+/// Manifest keys the kernel [`AgentManifest`] owns and re-emits on every
+/// response.
+///
+/// Every other authored key is the service's extension and is persisted
+/// verbatim: `ai_agent` derives `agent_kind`, `runtime_family`,
+/// `category_code` and the archive distribution from `manifest_json`
+/// (`AGENTS_AGENT_KIND_AND_RUNTIME_SPEC.md` §6), and both the console and the
+/// admin surface read those keys back from the response `manifest`.
+const KERNEL_MANIFEST_KEYS: &[&str] = &[
+    "schema_version",
+    "manifest_type",
+    "agent_id",
+    "name",
+    "display_name",
+    "description",
+    "version",
+    "domain",
+    "required_capabilities",
+    "optional_capabilities",
+    "event_families",
+    "owner",
+    "owner_name",
+    "status",
+    // Re-projected from the record's stored category, never duplicated.
+    "category_code",
+    // Snapshot bookkeeping fields a client never authors.
+    "implementation_provider_id",
+    "implementation_kind",
+];
+
+/// Extracts the app-owned manifest keys from an authored manifest object.
+///
+/// The kernel manifest is a lossy projection; dropping the remaining keys
+/// would silently turn a `local-execution` agent into a conversation agent and
+/// erase its archive locator on the first write.
+pub(crate) fn manifest_extension_from_value(
+    value: &serde_json::Value,
+) -> KernelResult<AgentManifestExtension> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| KernelError::validation("manifest must be a JSON object"))?;
+    let mut extension = AgentManifestExtension::new();
+    for (key, entry) in object {
+        if KERNEL_MANIFEST_KEYS
+            .iter()
+            .any(|known| *known == key.as_str())
+        {
+            continue;
+        }
+        extension.insert(key.clone(), entry.clone());
+    }
+    Ok(extension)
 }
 
-/// Serializes a manifest, carrying the stored agent category back into
-/// `manifest_json` so an update cannot erase `ai_agent.category_code`.
-fn manifest_to_json_with_category(
-    manifest: &AgentManifest,
-    category_code: Option<&str>,
-) -> KernelResult<String> {
-    let mut snapshot = AgentManifestSnapshot::from(manifest);
-    snapshot.category_code = category_code
+/// Extracts the app-owned manifest keys from a stored `manifest_json` string.
+pub(crate) fn manifest_extension_from_json(input: &str) -> KernelResult<AgentManifestExtension> {
+    let value: serde_json::Value = serde_json::from_str(input)
+        .map_err(|error| KernelError::validation(format!("invalid manifest json: {error}")))?;
+    manifest_extension_from_value(&value)
+}
+
+/// Validates the app-owned manifest keys that the database constraints also
+/// enforce, so an invalid delivery shape is a typed `400` instead of a store
+/// failure.
+///
+/// Mirrors `ck_ai_agent_agent_kind`, `ck_ai_agent_kind_distribution` and
+/// `ck_ai_agent_archive_distribution` in
+/// `database/ddl/baseline/postgres/0001_agents_baseline.sql`.
+pub(crate) fn validate_manifest_extension(extension: &AgentManifestExtension) -> KernelResult<()> {
+    let agent_kind = match extension.get("agent_kind") {
+        None => "conversation",
+        Some(serde_json::Value::String(kind)) => kind.trim(),
+        Some(_) => {
+            return Err(KernelError::validation(
+                "manifest.agent_kind must be a string",
+            ))
+        }
+    };
+    match agent_kind {
+        "" => Err(KernelError::validation(
+            "manifest.agent_kind must not be blank",
+        )),
+        "conversation" => {
+            if let Some(distribution) = extension.get("distribution") {
+                if !distribution.is_null() {
+                    let kind = distribution
+                        .get("kind")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("manifest");
+                    if kind != "manifest" {
+                        return Err(KernelError::validation(
+                            "manifest.distribution of a conversation agent must not be an archive",
+                        ));
+                    }
+                }
+            }
+            Ok(())
+        }
+        "local-execution" => {
+            let runtime = extension
+                .get("runtime")
+                .and_then(serde_json::Value::as_object)
+                .ok_or_else(|| {
+                    KernelError::validation(
+                        "manifest.runtime is required for a local-execution agent",
+                    )
+                })?;
+            if runtime.get("family").and_then(serde_json::Value::as_str) != Some("harness") {
+                return Err(KernelError::validation(
+                    "manifest.runtime.family must be harness for a local-execution agent",
+                ));
+            }
+            if runtime.get("protocol").and_then(serde_json::Value::as_str)
+                != Some("harness.agent.runtime.v1")
+            {
+                return Err(KernelError::validation(
+                    "manifest.runtime.protocol must be harness.agent.runtime.v1 for a local-execution agent",
+                ));
+            }
+            let distribution = extension
+                .get("distribution")
+                .and_then(serde_json::Value::as_object)
+                .ok_or_else(|| {
+                    KernelError::validation(
+                        "manifest.distribution is required for a local-execution agent",
+                    )
+                })?;
+            if distribution.get("kind").and_then(serde_json::Value::as_str) != Some("archive")
+                || distribution
+                    .get("format")
+                    .and_then(serde_json::Value::as_str)
+                    != Some("zip")
+            {
+                return Err(KernelError::validation(
+                    "manifest.distribution of a local-execution agent must be a zip archive",
+                ));
+            }
+            let entrypoint = distribution
+                .get("entrypoint")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            if entrypoint.trim().is_empty() {
+                return Err(KernelError::validation(
+                    "manifest.distribution.entrypoint is required",
+                ));
+            }
+            let has_locator = ["archiveRef", "driveUri"].iter().any(|key| {
+                distribution
+                    .get(*key)
+                    .and_then(serde_json::Value::as_str)
+                    .is_some_and(|value| !value.trim().is_empty())
+            });
+            if !has_locator {
+                return Err(KernelError::validation(
+                    "manifest.distribution must name an archiveRef or a driveUri",
+                ));
+            }
+            let encoded_len = serde_json::to_string(distribution)
+                .map(|encoded| encoded.len())
+                .unwrap_or(usize::MAX);
+            if encoded_len > 16_384 {
+                return Err(KernelError::validation(
+                    "manifest.distribution is too large (max 16384 bytes)",
+                ));
+            }
+            Ok(())
+        }
+        other => Err(KernelError::validation(format!(
+            "manifest.agent_kind is invalid: {other}"
+        ))),
+    }
+}
+
+fn normalize_manifest_category(category_code: Option<&str>) -> Option<String> {
+    category_code
         .map(str::trim)
         .filter(|code| !code.is_empty())
-        .map(str::to_string);
-    serde_json::to_string(&snapshot)
+        .map(str::to_string)
+}
+
+fn manifest_snapshot_value(
+    manifest: &AgentManifest,
+    category_code: Option<&str>,
+) -> KernelResult<serde_json::Value> {
+    let mut snapshot = AgentManifestSnapshot::from(manifest);
+    snapshot.category_code = normalize_manifest_category(category_code);
+    serde_json::to_value(&snapshot)
+        .map_err(|error| KernelError::validation(format!("invalid manifest json: {error}")))
+}
+
+/// Builds the wire manifest: the kernel projection plus every app-owned key.
+pub(crate) fn manifest_value_with_extension(
+    manifest: &AgentManifest,
+    extension: &AgentManifestExtension,
+    category_code: Option<&str>,
+) -> KernelResult<serde_json::Value> {
+    let mut value = manifest_snapshot_value(manifest, category_code)?;
+    let object = value.as_object_mut().ok_or_else(|| {
+        KernelError::validation("manifest snapshot must serialize to a JSON object")
+    })?;
+    for (key, entry) in extension {
+        if KERNEL_MANIFEST_KEYS
+            .iter()
+            .any(|known| *known == key.as_str())
+        {
+            continue;
+        }
+        object.insert(key.clone(), entry.clone());
+    }
+    match normalize_manifest_category(category_code) {
+        Some(code) => {
+            object.insert("category_code".to_string(), serde_json::Value::String(code));
+        }
+        None => {
+            object.remove("category_code");
+        }
+    }
+    Ok(value)
+}
+
+/// Serializes a manifest, carrying the app-owned keys and the stored agent
+/// category back into `manifest_json` so an update cannot erase
+/// `ai_agent.category_code`.
+pub(crate) fn manifest_to_json(
+    manifest: &AgentManifest,
+    extension: &AgentManifestExtension,
+    category_code: Option<&str>,
+) -> KernelResult<String> {
+    let value = manifest_value_with_extension(manifest, extension, category_code)?;
+    serde_json::to_string(&value)
         .map_err(|error| KernelError::validation(format!("invalid manifest json: {error}")))
 }
 
 /// Reads the category registry reference out of a stored `manifest_json`, the
 /// same expression the generated `ai_agent.category_code` column derives.
-fn manifest_category_code(manifest_json: &str) -> Option<String> {
+pub(crate) fn manifest_category_code(manifest_json: &str) -> Option<String> {
     let manifest: serde_json::Value = serde_json::from_str(manifest_json).ok()?;
     manifest
         .get("category_code")

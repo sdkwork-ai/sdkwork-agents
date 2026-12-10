@@ -226,6 +226,40 @@ fn agent_engine_runtime_manifest(engine_key: &str, agent_id: &str) -> AgentManif
     }
 }
 
+/// Category projection of a create request.
+///
+/// The management profile owns the category on the console path. A caller that
+/// authors only the manifest still projects its `category_code`, because
+/// `manifest_json` is the authored authority the generated
+/// `ai_agent.category_code` column derives from
+/// (`AGENTS_AGENT_KIND_AND_RUNTIME_SPEC.md` §5 and §6).
+fn resolve_created_category_code(
+    profile_category_code: Option<Option<String>>,
+    manifest_extension: &crate::domain::AgentManifestExtension,
+) -> Option<String> {
+    let candidate = match profile_category_code {
+        Some(profile_category) => profile_category,
+        None => manifest_category_from_extension(manifest_extension),
+    };
+    normalize_agent_category_code(candidate)
+}
+
+/// Reads the authored `manifest.category_code` out of an extension.
+fn manifest_category_from_extension(
+    manifest_extension: &crate::domain::AgentManifestExtension,
+) -> Option<String> {
+    manifest_extension
+        .get("category_code")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+}
+
+fn normalize_agent_category_code(category_code: Option<String>) -> Option<String> {
+    category_code
+        .map(|code| code.trim().to_ascii_lowercase())
+        .filter(|code| !code.is_empty())
+}
+
 fn validate_runtime_token(value: &str, field_name: &str, max_bytes: usize) -> KernelResult<()> {
     require_non_blank(value, field_name)?;
     if value.len() > max_bytes
@@ -1418,6 +1452,13 @@ where
             command.visibility
         };
 
+        // The management profile owns the category on the console path; a
+        // caller that authors only the manifest still projects its
+        // `category_code`, because the manifest is the authored authority.
+        let category_code = resolve_created_category_code(
+            command.profile_category_code,
+            &command.manifest_extension,
+        );
         let mut record = AgentBusinessRecord {
             id: self.repository.next_id()?,
             agent_id: command.agent_id,
@@ -1428,11 +1469,8 @@ where
             display_name: command.display_name,
             description: command.description,
             manifest: command.manifest,
-            category_code: command
-                .profile_category_code
-                .flatten()
-                .map(|code| code.trim().to_ascii_lowercase())
-                .filter(|code| !code.is_empty()),
+            manifest_extension: command.manifest_extension,
+            category_code,
             default_code_task_intent: command.default_code_task_intent,
             implementation_provider_id: command.implementation_provider_id,
             implementation_kind: command.implementation_kind,
@@ -1506,6 +1544,7 @@ where
                     display_name: engine_key.to_string(),
                     description: Some("Canonical local agent-engine runtime identity".to_string()),
                     manifest: agent_engine_runtime_manifest(engine_key, agent_id),
+                    manifest_extension: crate::domain::AgentManifestExtension::new(),
                     category_code: None,
                     default_code_task_intent: None,
                     implementation_provider_id: Some(provider_id.to_string()),
@@ -2727,7 +2766,11 @@ where
             agent_id: agent_id.to_string(),
             version_id,
             version_number: next_version_number,
-            manifest_json: crate::persistence::manifest_to_json(&record.manifest)?,
+            manifest_json: crate::persistence::manifest_to_json(
+                &record.manifest,
+                &record.manifest_extension,
+                record.category_code.as_deref(),
+            )?,
             default_code_task_intent_json: crate::persistence::intent_to_json(
                 record.default_code_task_intent.as_ref(),
             )?,
@@ -2860,6 +2903,9 @@ where
             ));
         }
         record.manifest = crate::persistence::manifest_from_json(&version.manifest_json)?;
+        record.manifest_extension =
+            crate::persistence::manifest_extension_from_json(&version.manifest_json)?;
+        record.category_code = crate::persistence::manifest_category_code(&version.manifest_json);
         record.updated_at = occurred_at.to_string();
         record.version = record.version.saturating_add(1);
         self.repository.update(record.clone())?;
@@ -3500,6 +3546,20 @@ where
         }
         if let Some(manifest) = command.manifest {
             record.manifest = manifest;
+            // A replaced manifest is authored as a whole object, so its
+            // extension replaces the stored one instead of merging: a key the
+            // caller removed must disappear from `manifest_json` too, which is
+            // what keeps the generated `agent_kind` / `distribution_*` columns
+            // and the reported delivery shape in step.
+            record.manifest_extension = command.manifest_extension.clone().unwrap_or_default();
+            // A request that replaces the manifest without a management
+            // profile still carries its category in the manifest, and that is
+            // the authored authority for `ai_agent.category_code`.
+            if command.profile_category_code.is_none() {
+                record.category_code = normalize_agent_category_code(
+                    manifest_category_from_extension(&record.manifest_extension),
+                );
+            }
         }
         if let Some(visibility) = command.visibility {
             record.visibility = visibility;
@@ -3519,9 +3579,7 @@ where
         // command distinguishes "no profile in this request" (leave untouched)
         // from "profile cleared the category" (clear the projection).
         if let Some(profile_category) = command.profile_category_code {
-            record.category_code = profile_category
-                .map(|code| code.trim().to_ascii_lowercase())
-                .filter(|code| !code.is_empty());
+            record.category_code = normalize_agent_category_code(profile_category);
         }
         if let Some(provider_id) = command.implementation_provider_id {
             if let Some(provider_id) = provider_id.as_deref() {
@@ -12905,6 +12963,7 @@ mod task_tests {
             display_name: display_name.to_string(),
             description: None,
             manifest: sample_manifest(agent_id),
+            manifest_extension: crate::domain::AgentManifestExtension::new(),
             profile_category_code: None,
             visibility: AgentVisibility::Private,
             tags: Vec::new(),
@@ -15384,6 +15443,7 @@ mod agent_ownership_tests {
             display_name: Some("Renamed".to_string()),
             description: None,
             manifest: None,
+            manifest_extension: None,
             profile_category_code: None,
             visibility: None,
             tags: None,

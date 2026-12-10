@@ -1,6 +1,6 @@
 # Agent Turn Knowledge And Memory Grounding
 
-- Status: implemented (knowledge); memory port implemented, adapter pending
+- Status: implemented (knowledge and memory)
 - Owner: sdkwork-agents
 - Updated: 2026-10-19
 - Related:

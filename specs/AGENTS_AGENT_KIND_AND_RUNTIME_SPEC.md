@@ -1,6 +1,6 @@
 # Agents Agent Kind And Runtime Specification
 
-- Version: `1.0.0`
+- Version: `1.0.1`
 - Status: active
 - Domain: `intelligence`
 - Capability: `agents`
@@ -143,6 +143,14 @@ Writers must not insert or update these columns directly; PostgreSQL rejects
 that. Update the manifest and the projection follows in the same statement.
 A manifest without a runtime descriptor is never labeled `rig` unless its
 implementation type is `rig-rust`.
+
+The API round-trips the authored manifest. `create`, `update`, `retrieve`,
+`list`, and version responses carry `agent_kind`, `runtime`, `distribution`,
+`category_code`, and any other authored key verbatim; the kernel manifest is a
+lossy projection and MUST NOT be the only thing persisted. Rebuilding
+`manifest_json` from the projection alone would relabel a `local-execution`
+agent as `conversation` and erase its archive locator on the next write, so the
+service persists the non-kernel keys alongside the projection.
 
 Migration: `database/migrations/postgres/0006_agent_kind_runtime_and_category`,
 the `0007_agent_runtime_family_from_implementation` correction, and
