@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "51d463cc04b0732345e5fa1082b2d4c95e3b379867856125ed6f461f72bf0b61"
+      "sha256": "a8167bd4c1b379dfb5894db886ee2e066aafeb27f8faef17d0218a12712726da"
     },
     {
       "path": "src/api/base.ts",
@@ -431,6 +431,18 @@
       "sha256": "b9a5b325388e9feca195f74b8df2ce7304deb5b4174d651610af5d67337fdc43"
     },
     {
+      "path": "src/types/backend-agent-usage-export-request.ts",
+      "sha256": "a109c4ef657e2d031e1363b6b8c7aa72fe32b5b412fbc7e865970a964096f5b9"
+    },
+    {
+      "path": "src/types/backend-agent-usage-export-response.ts",
+      "sha256": "6a95d14a434c09aa3d5e5b14f50618f8a6f9d616daf6910aa01530f39e441537"
+    },
+    {
+      "path": "src/types/backend-agent-usage-export.ts",
+      "sha256": "c48b022d29bbcea983c0ebf26177bd0e1e74a0e4bc14d591a909556fbe91ccac"
+    },
+    {
       "path": "src/types/backend-agent-usage-group.ts",
       "sha256": "f82729e8e53543476ca0965b410134b95f1e7fc78d529f2264e727f494256d1c"
     },
@@ -640,7 +652,7 @@
     },
     {
       "path": "src/types/index.ts",
-      "sha256": "7c965a418c43f2aec22e022c5389cb948730ec3efef931c242912ad8afe30d47"
+      "sha256": "bab491e7582df0a9159500093d2a749b99eec6983a112ef1de7309d633a15c65"
     },
     {
       "path": "src/types/int64-string.ts",

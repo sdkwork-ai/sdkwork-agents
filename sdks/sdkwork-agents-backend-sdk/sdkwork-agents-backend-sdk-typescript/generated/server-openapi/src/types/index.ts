@@ -27,6 +27,9 @@ export type { BackendAgentUsageSummaryResponse } from './backend-agent-usage-sum
 export type { BackendAgentUsageSummary } from './backend-agent-usage-summary';
 export type { BackendAgentUsageGroup } from './backend-agent-usage-group';
 export type { BackendAgentUsageRecordListResponse } from './backend-agent-usage-record-list-response';
+export type { BackendAgentUsageExportRequest } from './backend-agent-usage-export-request';
+export type { BackendAgentUsageExport } from './backend-agent-usage-export';
+export type { BackendAgentUsageExportResponse } from './backend-agent-usage-export-response';
 export type { BackendAgentUsageRecord } from './backend-agent-usage-record';
 export type { AgentListResponse } from './agent-list-response';
 export type { AgentCategoryRecord } from './agent-category-record';

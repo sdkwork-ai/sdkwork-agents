@@ -4208,6 +4208,10 @@ pub fn build_backend_routes() -> Router<AgentHttpState> {
             get(backend_list_usage_records),
         )
         .route(
+            "/backend/v3/api/ai/usage/exports",
+            post(backend_create_usage_export),
+        )
+        .route(
             "/backend/v3/api/ai/tools",
             get(backend_list_media_tools),
         )
@@ -6201,6 +6205,17 @@ struct BackendAgentUsageSummaryResponse {
 /// `applicationId` is the Agents-owned application identity (the managed agent
 /// definition id). `departmentId` is omitted because no department attribution
 /// exists; its absence is the honest "unattributed" state, never a placeholder.
+/// Backend-admin audited usage export: CSV document plus coverage facts.
+/// `truncated` is explicit when the hard row cap cut the result set.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackendAgentUsageExportResponse {
+    csv: String,
+    #[serde(with = "sdkwork_utils_rust::serde_int64")]
+    row_count: i64,
+    truncated: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BackendAgentUsageRecordResponse {
@@ -8151,6 +8166,22 @@ struct BackendUsageQueryParams {
     group_by: Option<String>,
 }
 
+/// Backend-admin usage export filters (POST body mirrors the record filters
+/// without pagination: the export walks the whole filtered window up to the
+/// service-side hard cap and reports truncation explicitly).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BackendUsageExportBody {
+    agent_id: Option<String>,
+    session_id: Option<String>,
+    model_id: Option<String>,
+    user_id: Option<String>,
+    department_id: Option<String>,
+    application_id: Option<String>,
+    from: Option<String>,
+    to: Option<String>,
+}
+
 /// Backend-admin usage record filters: the summary filters plus cursor
 /// pagination.
 #[derive(Debug, Deserialize)]
@@ -8853,6 +8884,44 @@ async fn backend_list_usage_records(
                 records.next_page_token,
                 records.has_more,
             ),
+        })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+async fn backend_create_usage_export(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<sdkwork_web_core::WebRequestContext>,
+    body: Result<Json<BackendUsageExportBody>, JsonRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<BackendAgentUsageExportResponse>> = async {
+        let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
+        let filters = crate::usage::UsageFilterSet {
+            agent_id: body.agent_id,
+            session_id: body.session_id,
+            model_id: body.model_id,
+            user_id: body.user_id,
+            department_id: body.department_id,
+            application_id: body.application_id,
+            from: body.from,
+            to: body.to,
+        };
+        let export = with_service(&state, move |service| {
+            service.export_usage_records(
+                tenant_id,
+                organization_id,
+                filters,
+                scope.subject,
+            )
+        })
+        .await?;
+        Ok(ResourceData {
+            item: map_backend_usage_export(&export),
         })
     }
     .await;
@@ -15606,6 +15675,16 @@ fn map_backend_usage_record(
         cached_tokens: usage_int64(record.cached_tokens),
         created_at: record.created_at.clone(),
         completed_at: record.completed_at.clone(),
+    }
+}
+
+fn map_backend_usage_export(
+    export: &crate::usage::AgentUsageExport,
+) -> BackendAgentUsageExportResponse {
+    BackendAgentUsageExportResponse {
+        csv: export.csv.clone(),
+        row_count: usage_int64(export.row_count as u64),
+        truncated: export.truncated,
     }
 }
 

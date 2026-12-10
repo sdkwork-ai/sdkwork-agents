@@ -2542,6 +2542,137 @@ where
         Ok(PaginatedResult::new(items, next_page_token, None))
     }
 
+    /// `agents.usage.exports.create` — audited, bounded CSV export of the same
+    /// turn-level usage facts as `agents.usage.records`. Walks the record feed
+    /// with the scope-bound cursor until the hard row cap
+    /// ([`crate::usage::USAGE_EXPORT_MAX_ROWS`]); `truncated` is set explicitly
+    /// when more rows matched than the cap allowed. Every successful export
+    /// emits an audit event carrying the row count and truncation flag; an
+    /// audit failure fails the export (fail-closed).
+    pub fn export_usage_records(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        filters: crate::usage::UsageFilterSet,
+        requested_by: PolicySubject,
+    ) -> KernelResult<crate::usage::AgentUsageExport> {
+        self.authorize(
+            "agent.business.usage.export",
+            requested_by.clone(),
+            "agent.business.usage",
+            "usage.export",
+        )?;
+        let normalized = normalize_usage_filters(filters)?;
+        let scope_fingerprint = crate::usage::usage_list_scope_fingerprint(
+            tenant_id,
+            organization_id,
+            normalized.agent_id.as_deref(),
+            normalized.session_id.as_deref(),
+            normalized.model_id.as_deref(),
+            normalized.user_id,
+            normalized.department_id.as_deref(),
+            normalized.application_id.as_deref(),
+            normalized.from.as_deref(),
+            normalized.to.as_deref(),
+        );
+        let mut records: Vec<crate::usage::AgentUsageRecord> = Vec::new();
+        let mut cursor: Option<crate::list_cursors::CreatedAtListCursor> = None;
+        let mut truncated = false;
+        loop {
+            let page_size = crate::usage::USAGE_EXPORT_PAGE_SIZE;
+            let base_query = usage_record_query(
+                tenant_id,
+                organization_id,
+                normalized.clone(),
+                PaginationParams {
+                    page_size,
+                    ..PaginationParams::default()
+                },
+            )
+            .validated()?;
+            let query = match &cursor {
+                Some(cursor) => base_query.with_cursor(cursor.clone()),
+                None => base_query,
+            };
+            let mut items = self.repository.list_usage_records(&query)?;
+            let has_more = items.len() > page_size;
+            items.truncate(page_size);
+            let reached_cap = records.len() + items.len() >= crate::usage::USAGE_EXPORT_MAX_ROWS;
+            if reached_cap {
+                let keep = crate::usage::USAGE_EXPORT_MAX_ROWS - records.len();
+                truncated = has_more || items.len() > keep;
+                items.truncate(keep);
+                records.extend(items);
+                break;
+            }
+            let exhausted = items.is_empty() || !has_more;
+            if let Some(last) = items.last() {
+                cursor = Some(crate::list_cursors::CreatedAtListCursor {
+                    created_at: last.created_at.clone(),
+                    internal_id: last.internal_id,
+                    scope_fingerprint: scope_fingerprint.clone(),
+                });
+            }
+            records.extend(items);
+            if exhausted {
+                break;
+            }
+        }
+        let row_count = records.len();
+        let export = crate::usage::AgentUsageExport {
+            csv: crate::usage::render_usage_records_csv(&records),
+            row_count,
+            truncated,
+        };
+        self.emit_usage_export_audit_event(
+            tenant_id,
+            organization_id,
+            &requested_by,
+            row_count,
+            truncated,
+        )?;
+        Ok(export)
+    }
+
+    fn emit_usage_export_audit_event(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        subject: &PolicySubject,
+        row_count: usize,
+        truncated: bool,
+    ) -> KernelResult<()> {
+        let occurred_at = format_utc_seconds(OffsetDateTime::now_utc());
+        let payload = serde_json::json!({
+            "rowCount": row_count,
+            "truncated": truncated,
+            "maxRows": crate::usage::USAGE_EXPORT_MAX_ROWS,
+        });
+        let event = KernelEvent::new(
+            format!(
+                "agent_usage_export_{}_{}_{}",
+                tenant_id, organization_id, row_count
+            ),
+            "agent.usage.export",
+            KernelEventSeverity::Info,
+            payload.to_string(),
+        )
+        .from_source(KernelEventSource::Runtime)
+        .with_redaction(KernelEventRedaction::TenantSensitive)
+        .with_context("tenant_id", tenant_id.to_string().as_str())
+        .with_context("organization_id", organization_id.to_string().as_str())
+        .with_context("subject_id", subject.subject_id.as_str())
+        .with_context("aggregate_type", "usage_export")
+        .with_context(
+            "aggregate_id",
+            format!("{tenant_id}:{organization_id}").as_str(),
+        )
+        .with_context("audit_action", "usage.export")
+        .occurred_at(occurred_at)
+        .with_payload_schema("sdkwork.agent.business.usage_export.v1");
+        self.record_audit_event(event)
+    }
+
     /// `agents.versions.create` — snapshots the current agent definition as
     /// a new immutable version. The version number increases monotonically;
     /// replaying a `versionId` is a conflict.
@@ -12124,6 +12255,7 @@ fn validate_audit_aggregate_context(event: &KernelEvent) -> KernelResult<()> {
             | "checkpoint"
             | "task"
             | "share_link"
+            | "usage_export"
     ) {
         return Err(KernelError::validation(format!(
             "unsupported audit aggregate_type context: {aggregate_type}"

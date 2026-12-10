@@ -1,7 +1,7 @@
 import { backendApiPath } from './paths';
 import type { ApiRequestOptions, HttpClient } from '../http/client';
 
-import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AgentVisibilityPolicy, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, BackendAgentUsageRecord, BackendAgentUsageSummary, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, ExpertCollectionRecord, ExpertDetailRecord, ExpertDivisionRecord, ExpertFeaturedShelfRecord, ExpertPersonaRecord, ExpertRecord, ExpertTeamRecord, ExpertTeamRolesUpdateRequest, ExpertTeamUpsertRequest, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest, UpdateAgentVisibilityPolicyRequest, UpsertFeaturedShelfCommand } from '../types';
+import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AgentVisibilityPolicy, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, BackendAgentUsageExport, BackendAgentUsageExportRequest, BackendAgentUsageRecord, BackendAgentUsageSummary, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, ExpertCollectionRecord, ExpertDetailRecord, ExpertDivisionRecord, ExpertFeaturedShelfRecord, ExpertPersonaRecord, ExpertRecord, ExpertTeamRecord, ExpertTeamRolesUpdateRequest, ExpertTeamUpsertRequest, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest, UpdateAgentVisibilityPolicyRequest, UpsertFeaturedShelfCommand } from '../types';
 
 
 export interface AiAgentCategoriesListParams {
@@ -325,6 +325,20 @@ export class AiAgentsExpertsApi {
   }
 }
 
+export class AiAgentsUsageExportsApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** Create an audited bounded CSV export of turn-level AI usage records */
+  async create(body: BackendAgentUsageExportRequest, requestOptions?: ApiRequestOptions): Promise<BackendAgentUsageExport> {
+    return this.client.request<BackendAgentUsageExport>(backendApiPath(`/ai/usage/exports`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
+  }
+}
+
 export interface AiAgentsUsageRecordsListParams {
   agentId?: string;
   sessionId?: string;
@@ -404,10 +418,12 @@ export class AiAgentsUsageSummaryApi {
 export class AiAgentsUsageApi {
   public readonly summary: AiAgentsUsageSummaryApi;
   public readonly records: AiAgentsUsageRecordsApi;
+  public readonly exports: AiAgentsUsageExportsApi;
 
   constructor(client: HttpClient) {
     this.summary = new AiAgentsUsageSummaryApi(client);
     this.records = new AiAgentsUsageRecordsApi(client);
+    this.exports = new AiAgentsUsageExportsApi(client);
   }
 
 }

@@ -2718,6 +2718,48 @@ paths:
                 $ref: '#/components/schemas/ProblemDetail'
         default:
           $ref: '#/components/responses/Problem'
+  /backend/v3/api/ai/usage/exports:
+    post:
+      tags:
+      - ai
+      summary: Create an audited bounded CSV export of turn-level AI usage records
+      description: >-
+        Audited export of the same turn-level usage facts as the records list,
+        over the same filters. The export walks the scoped record feed to a
+        hard service-side row cap and reports `truncated: true` explicitly when
+        more rows matched than the cap allowed; it never returns silent partial
+        data. A `department_id` filter is rejected with a validation problem
+        because agent turn facts carry no durable department attribution. Every
+        successful export emits an audit event.
+      operationId: agents.usage.exports.create
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agents.usage
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BackendAgentUsageExportRequest'
+      responses:
+        '200':
+          description: Usage export response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackendAgentUsageExportResponse'
+        '400':
+          description: Invalid usage filter (for example an unattributable department_id)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          $ref: '#/components/responses/Problem'
   /backend/v3/api/ai/expert_divisions:
     get:
       tags:
@@ -4349,6 +4391,85 @@ components:
                   type: array
                   items:
                     $ref: '#/components/schemas/BackendAgentUsageRecord'
+    BackendAgentUsageExportRequest:
+      description: Filters for the audited usage export. Mirrors the usage
+        record filters without pagination; the service-side hard row cap and
+        explicit truncation flag bound the result.
+      type: object
+      additionalProperties: false
+      properties:
+        agentId:
+          type: string
+          minLength: 1
+        sessionId:
+          type: string
+          minLength: 1
+        modelId:
+          type: string
+          minLength: 1
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 20
+          pattern: '^[0-9]+$'
+          description: Member dimension filter (decimal int64 string).
+        departmentId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Department dimension filter. Rejected with a validation
+            problem because agent turn facts carry no durable department
+            attribution.
+        applicationId:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Application dimension filter (managed agent definition id).
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+    BackendAgentUsageExport:
+      description: Audited bounded usage export document plus coverage facts.
+      type: object
+      additionalProperties: false
+      required:
+      - csv
+      - rowCount
+      - truncated
+      properties:
+        csv:
+          type: string
+          description: RFC 4180 CSV document with a header row; always present,
+            even for an empty export.
+        rowCount:
+          type: string
+          format: int64
+          pattern: '^-?[0-9]+$'
+          x-sdkwork-int64-string: true
+        truncated:
+          type: boolean
+          description: True when more rows matched the filters than the hard
+            service-side row cap allowed.
+    BackendAgentUsageExportResponse:
+      description: Usage export response following SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/BackendAgentUsageExport'
     BackendAgentUsageRecord:
       description: One turn-level usage fact with the backend-admin reporting
         dimensions. `applicationId` is the Agents-owned application identity (the

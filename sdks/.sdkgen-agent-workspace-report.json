@@ -4,7 +4,7 @@
   "mode": "apply",
   "standardProfile": "sdkwork-v3",
   "sdkgenPath": "sdkwork-sdk-generator/bin/sdkgen.js",
-  "startedAt": "2026-12-06T18:41:32.191Z",
+  "startedAt": "2026-12-10T12:06:36.983Z",
   "families": [
     {
       "key": "backend",
@@ -32,12 +32,12 @@
         }
       ],
       "version": "0.1.0",
-      "fingerprint": "ef17012e1596126f655302d6056824136404f2dafd6c16a2eb4b0843aaf81d7b",
+      "fingerprint": "b37b1bfd4c8dee10fae4a4401aca29048001138ff847f822b55a6189e62bf35e",
       "fingerprints": {
-        "typescript": "ef17012e1596126f655302d6056824136404f2dafd6c16a2eb4b0843aaf81d7b"
+        "typescript": "b37b1bfd4c8dee10fae4a4401aca29048001138ff847f822b55a6189e62bf35e"
       },
       "hasChanges": false,
-      "riskLevel": "high",
+      "riskLevel": "medium",
       "generated": true,
       "languages": [
         {
@@ -46,13 +46,13 @@
           "output": "sdks/sdkwork-agents-backend-sdk/sdkwork-agents-backend-sdk-typescript/generated/server-openapi",
           "packageName": "@sdkwork/agents-backend-sdk",
           "version": "0.1.0",
-          "fingerprint": "ef17012e1596126f655302d6056824136404f2dafd6c16a2eb4b0843aaf81d7b",
+          "fingerprint": "b37b1bfd4c8dee10fae4a4401aca29048001138ff847f822b55a6189e62bf35e",
           "hasChanges": false,
-          "riskLevel": "high",
+          "riskLevel": "medium",
           "generated": true
         }
       ]
     }
   ],
-  "finishedAt": "2026-12-06T18:41:33.816Z"
+  "finishedAt": "2026-12-10T12:06:37.651Z"
 }

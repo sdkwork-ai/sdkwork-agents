@@ -6607,12 +6607,13 @@ const IAM_ADMIN_ROLE_CODES: &[&str] = &["org_admin", "org_operations"];
 const READ_ONLY_POLICY_OPERATIONS: &[&str] = &["list", "read", "retrieve"];
 
 /// Read-only usage metering actions. Their trailing operation is `summary` /
-/// `records`, which are not generic read verbs, so they are classified exactly:
-/// reading already-computed provider/turn facts is an `ai.agents.read`
-/// capability (matching the `x-sdkwork-permission: ai.agents.read` declared by
-/// both the app and backend usage authorities) and never requires the
-/// management capability.
-const READ_ONLY_USAGE_POLICY_ACTIONS: &[&str] = &["usage.summary", "usage.records"];
+/// `records` / `export`, which are not generic read verbs, so they are classified
+/// exactly: reading (or exporting a bounded CSV of) already-computed
+/// provider/turn facts is an `ai.agents.read` capability (matching the
+/// `x-sdkwork-permission: ai.agents.read` declared by the app and backend usage
+/// authorities) and never requires the management capability. The export is
+/// audited at the application layer.
+const READ_ONLY_USAGE_POLICY_ACTIONS: &[&str] = &["usage.summary", "usage.records", "usage.export"];
 
 /// Owner-scoped and runtime mutations available to ordinary app users. This
 /// list is intentionally exact so future actions remain manage-only until
@@ -7555,6 +7556,69 @@ mod tests {
             .expect("records");
         assert!(department_records.is_empty());
     }
+
+    #[test]
+    fn usage_export_walks_records_and_rejects_department_and_unprivileged() {
+        let repository = InMemoryAgentRepository::new();
+        {
+            let mut map = repository.turns.recovering_write();
+            for turn in [
+                usage_turn(1, "turn.e.1", "session.e.1", "agent.usage.demo", Some("model.a"), 100, 20, "2026-09-01T10:00:00.000Z"),
+                usage_turn(2, "turn.e.2", "session.e.1", "agent.usage.demo", Some("model.a"), 50, 10, "2026-09-01T11:00:00.000Z"),
+                usage_turn(3, "turn.e.3", "session.e.2", "agent.usage.other", Some("model.b"), 7, 3, "2026-09-02T09:00:00.000Z"),
+            ] {
+                map.insert(
+                    (turn.tenant_id, turn.organization_id, turn.turn_id.clone()),
+                    turn,
+                );
+            }
+        }
+        let service = crate::application::AgentsService::new(
+            repository,
+            InMemoryAgentAuditSink::default(),
+            IamGatedPolicyProvider::default(),
+        );
+        let subject = PolicySubject::new("user.exporter", "100001").with_role("ai.agents.read");
+        let export = service
+            .export_usage_records(
+                100001,
+                0,
+                crate::usage::UsageFilterSet::default(),
+                subject.clone(),
+            )
+            .expect("export");
+        assert_eq!(export.row_count, 3);
+        assert!(!export.truncated);
+        assert!(export.csv.contains("turn.e.1"));
+        assert!(export.csv.contains("turn.e.3"));
+
+        // Department filtering stays rejected (no durable attribution).
+        assert!(
+            service
+                .export_usage_records(
+                    100001,
+                    0,
+                    crate::usage::UsageFilterSet {
+                        department_id: Some("dept.engineering".to_string()),
+                        ..crate::usage::UsageFilterSet::default()
+                    },
+                    subject.clone(),
+                )
+                .is_err()
+        );
+        // A subject without the agents read capability is denied.
+        let denied = PolicySubject::new("user.nobody", "100001").with_role("ai.unrelated.read");
+        assert!(
+            service
+                .export_usage_records(
+                    100001,
+                    0,
+                    crate::usage::UsageFilterSet::default(),
+                    denied,
+                )
+                .is_err()
+        );
+    }
     use crate::domain::{
         AgentBusinessStatus, AgentImplementationKind, AgentImplementationType,
         AgentProviderBindingRecord, AgentSessionEntrySurface, AgentSessionKind, AgentSessionStatus,
@@ -8236,7 +8300,7 @@ mod tests {
     #[test]
     fn iam_gated_provider_allows_usage_reads_with_read_permission() {
         let provider = IamGatedPolicyProvider::default();
-        for action in ["usage.summary", "usage.records"] {
+        for action in ["usage.summary", "usage.records", "usage.export"] {
             let request = policy_request_with_action_and_roles(action, &["ai.agents.read"]);
             let decision = provider.evaluate(request).expect("evaluate should succeed");
             assert_eq!(

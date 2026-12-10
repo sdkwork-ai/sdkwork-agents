@@ -1584,6 +1584,12 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         operation_id: "agents.usage.records.list",
     },
     ApiOperation {
+        method: "POST",
+        path: "/backend/v3/api/ai/usage/exports",
+        tag: "ai",
+        operation_id: "agents.usage.exports.create",
+    },
+    ApiOperation {
         method: "GET",
         path: "/backend/v3/api/ai/expert_divisions",
         tag: "ai",
@@ -1612,6 +1618,30 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         path: "/backend/v3/api/ai/expert_teams/{teamId}",
         tag: "ai",
         operation_id: "agents.expertTeams.retrieve",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/backend/v3/api/ai/expert_teams",
+        tag: "ai",
+        operation_id: "agents.expertTeams.create",
+    },
+    ApiOperation {
+        method: "PUT",
+        path: "/backend/v3/api/ai/expert_teams/{teamId}",
+        tag: "ai",
+        operation_id: "agents.expertTeams.update",
+    },
+    ApiOperation {
+        method: "DELETE",
+        path: "/backend/v3/api/ai/expert_teams/{teamId}",
+        tag: "ai",
+        operation_id: "agents.expertTeams.delete",
+    },
+    ApiOperation {
+        method: "PUT",
+        path: "/backend/v3/api/ai/expert_teams/{teamId}/roles",
+        tag: "ai",
+        operation_id: "agents.expertTeamRoles.update",
     },
     ApiOperation {
         method: "GET",
@@ -1919,6 +1949,18 @@ mod tests {
                 crate::infrastructure::IAM_PERMISSION_AGENTS_READ,
             );
         }
+        assert_operation(
+            AGENT_BACKEND_API_OPERATIONS,
+            "POST",
+            "/backend/v3/api/ai/usage/exports",
+            "agents.usage.exports.create",
+        );
+        assert_openapi_permission(
+            backend_openapi,
+            "post",
+            "/backend/v3/api/ai/usage/exports",
+            crate::infrastructure::IAM_PERMISSION_AGENTS_READ,
+        );
     }
 
     #[test]
@@ -2155,7 +2197,7 @@ mod tests {
 
         assert_eq!(AGENT_OPEN_API_OPERATIONS.len(), 56);
         assert_eq!(AGENT_APP_API_OPERATIONS.len(), 134);
-        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 81);
+        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 86);
 
         assert_eq!(
             AGENT_OPEN_API_OPERATIONS.len(),

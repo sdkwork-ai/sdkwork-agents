@@ -514,6 +514,71 @@ pub(crate) fn decode_usage_record_cursor(value: &str) -> KernelResult<CreatedAtL
     decode_created_at_cursor(value, USAGE_CURSOR_KIND)
 }
 
+/// Hard row cap for the audited usage export (`agents.usage.exports.create`).
+/// Exports beyond the cap are truncated explicitly in the response — never
+/// silently partial — and the caller must narrow the filter window.
+pub const USAGE_EXPORT_MAX_ROWS: usize = 10_000;
+
+/// Repository page size used while walking records for an export.
+pub const USAGE_EXPORT_PAGE_SIZE: usize = 200;
+
+/// Audited usage export result: CSV document plus its coverage facts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentUsageExport {
+    pub csv: String,
+    pub row_count: usize,
+    /// True when more rows matched the filters than the hard cap allowed.
+    pub truncated: bool,
+}
+
+/// Renders usage fact rows as CSV. Fields are escaped per RFC 4180 (quote when
+/// the value contains a comma, quote, or line break; inner quotes double).
+/// The header row is always emitted, even for an empty export.
+pub fn render_usage_records_csv(records: &[AgentUsageRecord]) -> String {
+    let mut out = String::from(
+        "turn_id,session_id,agent_id,application_id,user_id,status,model_id,provider_id,input_tokens,output_tokens,cached_tokens,total_tokens,created_at,completed_at\n",
+    );
+    for record in records {
+        let total_tokens = record
+            .input_tokens
+            .saturating_add(record.output_tokens);
+        let fields: [String; 14] = [
+            record.turn_id.clone(),
+            record.session_id.clone(),
+            record.agent_id.clone(),
+            record.application_id().to_string(),
+            record.user_id(),
+            record.status.clone(),
+            record.model_id.clone().unwrap_or_default(),
+            record.provider_id.clone().unwrap_or_default(),
+            record.input_tokens.to_string(),
+            record.output_tokens.to_string(),
+            record.cached_tokens.to_string(),
+            total_tokens.to_string(),
+            record.created_at.clone(),
+            record.completed_at.clone().unwrap_or_default(),
+        ];
+        out.push_str(
+            &fields
+                .iter()
+                .map(|field| csv_escape(field))
+                .collect::<Vec<_>>()
+                .join(","),
+        );
+        out.push('\n');
+    }
+    out
+}
+
+fn csv_escape(field: &str) -> String {
+    if field.contains(',') || field.contains('"') || field.contains('\n') || field.contains('\r') {
+        format!("\"{}\"", field.replace('"', "\"\""))
+    } else {
+        field.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -660,6 +725,33 @@ mod tests {
             turn_group_key(UsageGroupBy::Application, 100, "agent.chat.default"),
             "agent.chat.default"
         );
+    }
+
+    #[test]
+    fn usage_csv_export_escapes_fields_and_always_emits_header() {
+        let header = "turn_id,session_id,agent_id,application_id,user_id,status,model_id,provider_id,input_tokens,output_tokens,cached_tokens,total_tokens,created_at,completed_at\n";
+        assert_eq!(render_usage_records_csv(&[]), header);
+        let record = AgentUsageRecord {
+            internal_id: 1,
+            turn_id: "turn,1".to_string(),
+            session_id: "session-1".to_string(),
+            agent_id: "agent-1".to_string(),
+            owner_user_id: 42,
+            status: "succeeded".to_string(),
+            model_id: Some("gpt \"x\"".to_string()),
+            provider_id: None,
+            input_tokens: 10,
+            output_tokens: 5,
+            cached_tokens: 2,
+            created_at: "2026-12-10T00:00:00Z".to_string(),
+            completed_at: None,
+        };
+        let csv = render_usage_records_csv(&[record]);
+        assert!(csv.starts_with(header));
+        assert!(csv.contains("\"turn,1\""));
+        assert!(csv.contains("\"gpt \"\"x\"\"\""));
+        assert!(csv.contains("agent-1,agent-1,42,succeeded"));
+        assert!(csv.contains(",15,2026-12-10T00:00:00Z,\n"));
     }
 
     #[test]
