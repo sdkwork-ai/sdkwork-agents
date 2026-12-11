@@ -1987,6 +1987,7 @@ pub struct AgentTurnRow {
     pub session_id: String,
     pub agent_id: String,
     pub owner_user_id: u64,
+    pub department_id: Option<String>,
     pub runtime_binding_id: Option<String>,
     pub client_request_id: Option<String>,
     pub idempotency_key: String,
@@ -2035,6 +2036,7 @@ impl AgentTurnRow {
             session_id: record.session_id.clone(),
             agent_id: record.agent_id.clone(),
             owner_user_id: record.owner_user_id,
+            department_id: record.department_id.clone(),
             runtime_binding_id: record.runtime_binding_id.clone(),
             client_request_id: record.client_request_id.clone(),
             idempotency_key: record.idempotency_key.clone(),
@@ -2082,6 +2084,7 @@ impl AgentTurnRow {
             session_id: self.session_id,
             agent_id: self.agent_id,
             owner_user_id: self.owner_user_id,
+            department_id: self.department_id,
             runtime_binding_id: self.runtime_binding_id,
             client_request_id: self.client_request_id,
             idempotency_key: self.idempotency_key,
@@ -6005,6 +6008,7 @@ async fn insert_turn_in_transaction(
         .bind(&turn.cancel_requested_at)
         .bind(&turn.cancelled_at)
         .bind(&turn.retention_until)
+        .bind(&turn.department_id)
         .execute(&mut **tx)
         .await?
         .rows_affected();
@@ -6414,19 +6418,9 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
             .map(|value| u64_to_i64(value, "user_id"))
             .transpose()?;
         let group_by = query.group_by;
-        let department_scope = query.has_department_filter();
         let application_id = query.application_id.as_deref();
+        let department_id = query.department_id.as_deref();
         self.with_pool(|pool| {
-            if department_scope {
-                // No durable department attribution exists on the turn facts:
-                // answer with an empty aggregate instead of the unfiltered
-                // totals. The service layer already rejects this filter; the
-                // guard keeps a future caller from widening silently.
-                return Ok(crate::usage::AgentUsageSummary {
-                    groups: group_by.map(|_| Vec::new()),
-                    ..crate::usage::AgentUsageSummary::empty()
-                });
-            }
             let row = pg_query_optional!(
                 pool,
                 SQL_SUMMARIZE_AGENT_USAGE,
@@ -6438,7 +6432,8 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 query.from.as_deref(),
                 query.to.as_deref(),
                 user_id,
-                application_id
+                application_id,
+                department_id
             )?;
             let row = row.ok_or_else(|| KernelError::Internal {
                 message: "usage summary aggregation returned no row".to_string(),
@@ -6471,7 +6466,8 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                         query.from.as_deref(),
                         query.to.as_deref(),
                         user_id,
-                        application_id
+                        application_id,
+                        department_id
                     )?;
                     let mut groups = rows
                         .iter()
@@ -6515,12 +6511,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
             .map(|value| u64_to_i64(value, "user_id"))
             .transpose()?;
         let application_id = query.application_id.as_deref();
-        // A department filter can never match: the turn facts carry no
-        // department attribution. Return the empty page instead of the
-        // unfiltered feed (the service layer rejects the filter first).
-        if query.has_department_filter() {
-            return Ok(Vec::new());
-        }
+        let department_id = query.department_id.as_deref();
         self.with_pool(|pool| {
             let rows = pg_query!(
                 pool,
@@ -6536,7 +6527,8 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 cursor_internal_id,
                 store_limit,
                 user_id,
-                application_id
+                application_id,
+                department_id
             )?;
             rows.iter()
                 .map(|row| {
@@ -6559,6 +6551,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                                 .map_err(map_sqlx_error)?,
                             "owner_user_id",
                         )?,
+                        department_id: row.try_get("department_id").map_err(map_sqlx_error)?,
                         status: status.as_str().to_string(),
                         model_id: row.try_get("model_id").map_err(map_sqlx_error)?,
                         provider_id: row.try_get("provider_id").map_err(map_sqlx_error)?,
@@ -15956,6 +15949,7 @@ fn pg_row_to_agent_turn_row(row: PgRow) -> KernelResult<AgentTurnRow> {
             row.try_get("owner_user_id").map_err(map_sqlx_error)?,
             "owner_user_id",
         )?,
+        department_id: row.try_get("department_id").map_err(map_sqlx_error)?,
         runtime_binding_id: row.try_get("runtime_binding_id").map_err(map_sqlx_error)?,
         client_request_id: row.try_get("client_request_id").map_err(map_sqlx_error)?,
         idempotency_key: row.try_get("idempotency_key").map_err(map_sqlx_error)?,

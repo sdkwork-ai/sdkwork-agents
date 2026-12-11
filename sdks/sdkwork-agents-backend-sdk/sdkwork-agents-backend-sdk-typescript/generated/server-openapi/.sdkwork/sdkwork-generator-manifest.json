@@ -432,7 +432,7 @@
     },
     {
       "path": "src/types/backend-agent-usage-export-request.ts",
-      "sha256": "a109c4ef657e2d031e1363b6b8c7aa72fe32b5b412fbc7e865970a964096f5b9"
+      "sha256": "33b81883cfc65037af1940a3a9a900b805ffa13cff7f1bafb5e2184418ad2cb1"
     },
     {
       "path": "src/types/backend-agent-usage-export-response.ts",
@@ -460,7 +460,7 @@
     },
     {
       "path": "src/types/backend-agent-usage-summary.ts",
-      "sha256": "3aed584f790fa9a21c70e912840166586d794a89ce59cec8fe2bc4080a52e431"
+      "sha256": "155abc30a4e6a082d8a45a7e64ed75608cad6c5e8deb50003bbbd4dd738d29a6"
     },
     {
       "path": "src/types/cancel-agent-task-request.ts",

@@ -1056,6 +1056,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_turn (
     session_id VARCHAR(128) NOT NULL,
     agent_id VARCHAR(128) NOT NULL,
     owner_user_id BIGINT NOT NULL,
+    department_id TEXT,
     runtime_binding_id VARCHAR(128),
     client_request_id VARCHAR(128),
     idempotency_key VARCHAR(256) NOT NULL,
@@ -1163,6 +1164,9 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_turn_usage_timeline
     ON ai_agent_turn (tenant_id, organization_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_agent_turn_usage_agent_timeline
     ON ai_agent_turn (tenant_id, organization_id, agent_id, created_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_agent_turn_department
+    ON ai_agent_turn (tenant_id, organization_id, department_id, created_at DESC)
+    WHERE department_id IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS uk_ai_agent_turn_active_session
     ON ai_agent_turn (tenant_id, organization_id, session_id)

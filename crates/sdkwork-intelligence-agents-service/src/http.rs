@@ -1936,6 +1936,16 @@ impl AgentHttpState {
         self
     }
 
+    /// Installs the turn department snapshot resolver on the shared service.
+    /// Composition roots wire an IAM-backed resolver here; without it, new
+    /// turns stay department-unattributed (the honest default).
+    pub fn set_turn_department_resolver(
+        &self,
+        resolver: Option<Arc<dyn crate::ports::TurnDepartmentResolver>>,
+    ) {
+        self.service.set_turn_department_resolver(resolver);
+    }
+
     pub fn with_model_configuration_providers(
         mut self,
         secret_provider: Box<dyn SecretProvider>,
@@ -6200,11 +6210,6 @@ struct BackendAgentUsageSummaryResponse {
     groups: Option<Vec<BackendAgentUsageGroupResponse>>,
 }
 
-/// Backend-admin turn-level usage fact with the reporting dimensions.
-///
-/// `applicationId` is the Agents-owned application identity (the managed agent
-/// definition id). `departmentId` is omitted because no department attribution
-/// exists; its absence is the honest "unattributed" state, never a placeholder.
 /// Backend-admin audited usage export: CSV document plus coverage facts.
 /// `truncated` is explicit when the hard row cap cut the result set.
 #[derive(Debug, Clone, Serialize)]
@@ -6216,6 +6221,12 @@ struct BackendAgentUsageExportResponse {
     truncated: bool,
 }
 
+/// Backend-admin turn-level usage fact with the reporting dimensions.
+///
+/// `applicationId` is the Agents-owned application identity (the managed agent
+/// definition id). `departmentId` is the owner's primary-department snapshot
+/// from turn creation; its absence is the honest "unattributed" state for rows
+/// created before the snapshot existed, never a placeholder.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BackendAgentUsageRecordResponse {
@@ -15681,9 +15692,9 @@ fn map_backend_usage_record(
         application_id: record.application_id().to_string(),
         user_id,
         owner_user_id: user_id,
-        // No durable department attribution exists on the turn facts; the field
-        // stays absent (the honest unattributed state) until attribution lands.
-        department_id: None,
+        // Creation-time department snapshot; absent (None) for rows created
+        // before the snapshot existed — the honest unattributed state.
+        department_id: record.department_id.clone(),
         status: record.status.clone(),
         model_id: record.model_id.clone(),
         provider_id: record.provider_id.clone(),

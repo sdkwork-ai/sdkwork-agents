@@ -9,6 +9,6 @@ export interface BackendAgentUsageSummary {
   cachedTokens: string;
   /** inputTokens + outputTokens. Cached tokens are a subset of the input tokens and are not added again. */
   totalTokens: string;
-  /** Present only when the request supplied `group_by`; ordered by totalTokens descending, then turnCount descending, then key ascending. A `department` grouping reports the single `unattributed` group because no durable department attribution exists. */
+  /** Present only when the request supplied `group_by`; ordered by totalTokens descending, then turnCount descending, then key ascending. A `department` grouping reports snapshot groups plus the single `unattributed` group for snapshot-less rows. */
   groups?: BackendAgentUsageGroup[];
 }

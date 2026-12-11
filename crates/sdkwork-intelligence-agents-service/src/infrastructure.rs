@@ -908,15 +908,17 @@ fn runtime_execution_primary_key(
 }
 
 /// Shared filter predicate for the usage feeds: conjunctive tenant scope,
-/// optional agent/session/model/member/application filters and an inclusive
-/// `from` / exclusive `to` window over `created_at`.
+/// optional agent/session/model/member/department/application filters and an
+/// inclusive `from` / exclusive `to` window over `created_at`.
 ///
-/// A department filter can never match: the durable turn facts carry no
-/// department attribution, and returning the unfiltered aggregate would state a
-/// department total the module cannot actually prove.
+/// A department filter matches only turns whose creation-time department
+/// snapshot equals it; snapshot-less rows never match (they stay visible in
+/// unfiltered feeds as unattributed, never silently widened into a total).
 fn usage_turn_matches(turn: &AgentTurnRecord, query: &crate::usage::UsageSummaryQuery) -> bool {
-    if query.has_department_filter() {
-        return false;
+    if let Some(department_id) = query.department_id.as_deref() {
+        if turn.department_id.as_deref() != Some(department_id) {
+            return false;
+        }
     }
     if turn.tenant_id != query.tenant_id || turn.organization_id != query.organization_id {
         return false;
@@ -991,6 +993,7 @@ fn usage_record_from_turn(turn: &AgentTurnRecord) -> crate::usage::AgentUsageRec
         session_id: turn.session_id.clone(),
         agent_id: turn.agent_id.clone(),
         owner_user_id: turn.owner_user_id,
+        department_id: turn.department_id.clone(),
         status: turn.status.as_str().to_string(),
         model_id: turn.model_id.clone(),
         provider_id: turn.provider_id.clone(),
@@ -5074,6 +5077,7 @@ impl AgentRepository for InMemoryAgentRepository {
                     group_by,
                     turn.owner_user_id,
                     turn.agent_id.as_str(),
+                    turn.department_id.as_deref(),
                 );
                 grouped.entry(key).or_default().accumulate(turn);
             }
@@ -7247,6 +7251,7 @@ mod tests {
             session_id: session_id.to_string(),
             agent_id: agent_id.to_string(),
             owner_user_id: 100,
+            department_id: None,
             runtime_binding_id: None,
             client_request_id: None,
             idempotency_key: format!("idem.{turn_id}"),
@@ -7558,7 +7563,7 @@ mod tests {
     }
 
     #[test]
-    fn usage_export_walks_records_and_rejects_department_and_unprivileged() {
+    fn usage_export_walks_records_and_rejects_unprivileged() {
         let repository = InMemoryAgentRepository::new();
         {
             let mut map = repository.turns.recovering_write();
@@ -7592,20 +7597,21 @@ mod tests {
         assert!(export.csv.contains("turn.e.1"));
         assert!(export.csv.contains("turn.e.3"));
 
-        // Department filtering stays rejected (no durable attribution).
-        assert!(
-            service
-                .export_usage_records(
-                    100001,
-                    0,
-                    crate::usage::UsageFilterSet {
-                        department_id: Some("dept.engineering".to_string()),
-                        ..crate::usage::UsageFilterSet::default()
-                    },
-                    subject.clone(),
-                )
-                .is_err()
-        );
+        // Department filtering matches the snapshot only: the fixture turns
+        // carry no snapshot, so the export is legitimately empty (header only).
+        let department_export = service
+            .export_usage_records(
+                100001,
+                0,
+                crate::usage::UsageFilterSet {
+                    department_id: Some("dept.engineering".to_string()),
+                    ..crate::usage::UsageFilterSet::default()
+                },
+                subject.clone(),
+            )
+            .expect("department-filtered export");
+        assert_eq!(department_export.row_count, 0);
+        assert!(!department_export.truncated);
         // A subject without the agents read capability is denied.
         let denied = PolicySubject::new("user.nobody", "100001").with_role("ai.unrelated.read");
         assert!(
@@ -7618,6 +7624,80 @@ mod tests {
                 )
                 .is_err()
         );
+    }
+
+    #[test]
+    fn usage_department_snapshot_groups_and_filters() {
+        let repository = InMemoryAgentRepository::new();
+        let mut snapped = usage_turn(
+            1,
+            "turn.d.1",
+            "session.d.1",
+            "agent.usage.demo",
+            Some("model.a"),
+            100,
+            20,
+            "2026-09-01T10:00:00.000Z",
+        );
+        snapped.department_id = Some("dept.engineering".to_string());
+        let plain = usage_turn(
+            2,
+            "turn.d.2",
+            "session.d.1",
+            "agent.usage.demo",
+            Some("model.a"),
+            50,
+            10,
+            "2026-09-01T11:00:00.000Z",
+        );
+        {
+            let mut map = repository.turns.recovering_write();
+            for turn in [snapped, plain] {
+                map.insert(
+                    (turn.tenant_id, turn.organization_id, turn.turn_id.clone()),
+                    turn,
+                );
+            }
+        }
+
+        let grouped = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 0)
+                    .with_group_by(crate::usage::UsageGroupBy::Department)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("summary");
+        let groups = grouped.groups.expect("grouped totals");
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].key, "dept.engineering");
+        assert_eq!(groups[0].label, "dept.engineering");
+        assert_eq!(groups[0].turn_count, 1);
+        assert_eq!(groups[1].key, crate::usage::USAGE_UNATTRIBUTED_GROUP_KEY);
+        assert_eq!(groups[1].label, crate::usage::USAGE_UNATTRIBUTED_GROUP_LABEL);
+        assert_eq!(groups[1].turn_count, 1);
+
+        let filtered = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 0)
+                    .with_department("dept.engineering")
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("summary");
+        assert_eq!(filtered.turn_count, 1);
+        assert_eq!(filtered.input_tokens, 100);
+
+        let records = repository
+            .list_usage_records(
+                &crate::usage::UsageRecordListQuery::for_tenant(100001, 0)
+                    .with_department("dept.engineering")
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("records");
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].department_id.as_deref(), Some("dept.engineering"));
     }
     use crate::domain::{
         AgentBusinessStatus, AgentImplementationKind, AgentImplementationType,
@@ -8775,6 +8855,7 @@ mod tests {
             session_id: "session.activity.turn-order".to_string(),
             agent_id: "agent.activity".to_string(),
             owner_user_id: 30,
+            department_id: None,
             runtime_binding_id: None,
             client_request_id: None,
             idempotency_key: format!("idempotency.{turn_id}"),
@@ -9321,6 +9402,7 @@ mod tests {
             session_id: session.session_id.clone(),
             agent_id: session.agent_id.clone(),
             owner_user_id: session.owner_user_id,
+            department_id: None,
             runtime_binding_id: None,
             client_request_id: None,
             idempotency_key: "idem.promote".to_string(),

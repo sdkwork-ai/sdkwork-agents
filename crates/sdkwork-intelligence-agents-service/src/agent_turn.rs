@@ -115,6 +115,10 @@ pub struct AgentTurnRecord {
     pub session_id: String,
     pub agent_id: String,
     pub owner_user_id: u64,
+    /// Primary-department snapshot of the owner at turn creation, resolved
+    /// through the turn department resolver (IAM remains the membership
+    /// authority). `None` means unresolved/unattributed — never fabricated.
+    pub department_id: Option<String>,
     pub runtime_binding_id: Option<String>,
     pub client_request_id: Option<String>,
     pub idempotency_key: String,

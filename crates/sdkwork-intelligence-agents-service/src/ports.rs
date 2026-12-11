@@ -189,6 +189,24 @@ pub fn offset_paginated_result<T>(
     }
 }
 
+/// Resolves the primary department of a turn owner at turn creation time so
+/// the turn fact can snapshot durable department attribution for usage
+/// reporting. Departments and memberships stay owned by `sdkwork-iam`; Agents
+/// stores only the snapshot id on the turn row and never joins IAM tables.
+///
+/// Implementations are best-effort by contract: returning `Ok(None)` or an
+/// error leaves the turn unattributed (the honest state) instead of failing
+/// turn creation. Wired by the composition root over the IAM generated SDK;
+/// without a resolver every turn stays department-unattributed.
+pub trait TurnDepartmentResolver: Send + Sync {
+    fn resolve_turn_department(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        owner_user_id: u64,
+    ) -> KernelResult<Option<String>>;
+}
+
 /// Pagination parameters for list queries.
 /// Implements DATABASE_SPEC §16 requirements for mandatory pagination.
 #[derive(Debug, Clone, PartialEq, Eq)]

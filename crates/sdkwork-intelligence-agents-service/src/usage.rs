@@ -20,17 +20,15 @@
 //!   turn belongs to exactly one agent, so per-application usage is per-agent
 //!   usage; `application_id` is the documented alias of `agent_id` on this
 //!   surface and never invents a value.
-//! - **department** (`department_id`) — NOT durable. Departments
-//!   (`iam_department` / `iam_department_assignment`) are owned by
-//!   `sdkwork-iam`; Agents stores no department attribution on turns, sessions,
-//!   projects, or agents, and cross-module table joins are forbidden. This
-//!   module therefore cannot report usage "by department". The contract keeps
-//!   the parameter and the grouping enumerator so the gap is explicit, and:
-//!   - `group_by=department` groups every row under the single `unattributed`
-//!     key (truthful: nothing is attributed);
-//!   - a `department_id` filter is rejected by the service layer with a
-//!     validation error instead of silently returning an empty or, worse, an
-//!     unfiltered total.
+//! - **department** (`department_id`) — durable from 2026-12-10 as a turn
+//!   snapshot: `ai_agent_turn.department_id` records the owner's primary
+//!   department resolved at turn creation through the turn department
+//!   resolver port (IAM remains the membership authority; no cross-module
+//!   join happens at read time). Rows created before the snapshot existed, or
+//!   while no resolver was wired, carry no snapshot:
+//!   - `group_by=department` groups snapshot rows by department and every
+//!     snapshot-less row under the single `unattributed` key (truthful);
+//!   - a `department_id` filter matches only rows whose snapshot equals it.
 //!
 //! Display names are intentionally not joined into these responses: member
 //! display names are owned by `sdkwork-iam` and agent display names are a
@@ -58,8 +56,8 @@ pub const USAGE_UNATTRIBUTED_GROUP_KEY: &str = "unattributed";
 pub const USAGE_UNATTRIBUTED_GROUP_LABEL: &str = "Unattributed";
 
 /// Dimension a usage summary may be grouped by. `user` and `application` are
-/// durable dimensions; `department` currently yields the single unattributed
-/// bucket (see the module documentation).
+/// durable dimensions; `department` groups by the turn snapshot, with
+/// snapshot-less rows under the single unattributed bucket (see module docs).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UsageGroupBy {
@@ -183,6 +181,9 @@ pub struct AgentUsageRecord {
     pub session_id: String,
     pub agent_id: String,
     pub owner_user_id: u64,
+    /// Primary-department snapshot from turn creation; `None` for rows created
+    /// before the snapshot existed or while no resolver was wired.
+    pub department_id: Option<String>,
     pub status: String,
     pub model_id: Option<String>,
     pub provider_id: Option<String>,
@@ -321,9 +322,9 @@ impl UsageSummaryQuery {
         Ok(self)
     }
 
-    /// True when a department attribution was requested. The durable turn
-    /// facts carry no department attribution, so repositories must answer as an
-    /// empty result set instead of widening the aggregate.
+    /// True when a department snapshot filter was requested. Repositories match
+    /// it against the turn's creation-time `department_id` snapshot; rows
+    /// without a snapshot never match (historical rows stay unattributed).
     pub fn has_department_filter(&self) -> bool {
         self.department_id.is_some()
     }
@@ -473,24 +474,37 @@ pub(crate) fn usage_list_scope_fingerprint(
 
 /// Group key for one turn fact under the requested dimension.
 ///
-/// Member and application are durable columns on `ai_agent_turn`; the
-/// department dimension has no durable attribution, so every row groups under
-/// the single unattributed key.
-pub(crate) fn turn_group_key(group_by: UsageGroupBy, owner_user_id: u64, agent_id: &str) -> String {
+/// Member and application are durable columns on `ai_agent_turn`; department
+/// uses the turn's creation-time snapshot, falling back to the single
+/// unattributed key for snapshot-less rows.
+pub(crate) fn turn_group_key(
+    group_by: UsageGroupBy,
+    owner_user_id: u64,
+    agent_id: &str,
+    department_id: Option<&str>,
+) -> String {
     match group_by {
         UsageGroupBy::User => AgentUsageGroup::member_key(owner_user_id),
         UsageGroupBy::Application => AgentUsageGroup::application_key(agent_id),
-        UsageGroupBy::Department => USAGE_UNATTRIBUTED_GROUP_KEY.to_string(),
+        UsageGroupBy::Department => department_id
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or(USAGE_UNATTRIBUTED_GROUP_KEY)
+            .to_string(),
     }
 }
 
 /// Display label for a group key. Labels currently mirror the key because
-/// member names are owned by `sdkwork-iam` and agent names are a console
-/// presentation concern; a fabricated name is never produced here.
+/// member and department names are owned by `sdkwork-iam` and agent names are
+/// a console presentation concern; a fabricated name is never produced here.
+/// The unattributed bucket keeps its explicit label.
 pub(crate) fn turn_group_label(group_by: UsageGroupBy, key: &str) -> String {
     match group_by {
-        UsageGroupBy::Department => USAGE_UNATTRIBUTED_GROUP_LABEL.to_string(),
-        UsageGroupBy::User | UsageGroupBy::Application => key.to_string(),
+        UsageGroupBy::Department if key == USAGE_UNATTRIBUTED_GROUP_KEY => {
+            USAGE_UNATTRIBUTED_GROUP_LABEL.to_string()
+        }
+        UsageGroupBy::User | UsageGroupBy::Application | UsageGroupBy::Department => {
+            key.to_string()
+        }
     }
 }
 
@@ -537,18 +551,19 @@ pub struct AgentUsageExport {
 /// The header row is always emitted, even for an empty export.
 pub fn render_usage_records_csv(records: &[AgentUsageRecord]) -> String {
     let mut out = String::from(
-        "turn_id,session_id,agent_id,application_id,user_id,status,model_id,provider_id,input_tokens,output_tokens,cached_tokens,total_tokens,created_at,completed_at\n",
+        "turn_id,session_id,agent_id,application_id,user_id,department_id,status,model_id,provider_id,input_tokens,output_tokens,cached_tokens,total_tokens,created_at,completed_at\n",
     );
     for record in records {
         let total_tokens = record
             .input_tokens
             .saturating_add(record.output_tokens);
-        let fields: [String; 14] = [
+        let fields: [String; 15] = [
             record.turn_id.clone(),
             record.session_id.clone(),
             record.agent_id.clone(),
             record.application_id().to_string(),
             record.user_id(),
+            record.department_id.clone().unwrap_or_default(),
             record.status.clone(),
             record.model_id.clone().unwrap_or_default(),
             record.provider_id.clone().unwrap_or_default(),
@@ -714,22 +729,31 @@ mod tests {
             "agent.chat.default"
         );
         assert_eq!(
-            turn_group_key(UsageGroupBy::Department, 100, "agent.chat.default"),
+            turn_group_key(UsageGroupBy::Department, 100, "agent.chat.default", None),
             USAGE_UNATTRIBUTED_GROUP_KEY
         );
         assert_eq!(
-            turn_group_key(UsageGroupBy::User, 100, "agent.chat.default"),
+            turn_group_key(
+                UsageGroupBy::Department,
+                100,
+                "agent.chat.default",
+                Some("dept.engineering")
+            ),
+            "dept.engineering"
+        );
+        assert_eq!(
+            turn_group_key(UsageGroupBy::User, 100, "agent.chat.default", None),
             "100"
         );
         assert_eq!(
-            turn_group_key(UsageGroupBy::Application, 100, "agent.chat.default"),
+            turn_group_key(UsageGroupBy::Application, 100, "agent.chat.default", None),
             "agent.chat.default"
         );
     }
 
     #[test]
     fn usage_csv_export_escapes_fields_and_always_emits_header() {
-        let header = "turn_id,session_id,agent_id,application_id,user_id,status,model_id,provider_id,input_tokens,output_tokens,cached_tokens,total_tokens,created_at,completed_at\n";
+        let header = "turn_id,session_id,agent_id,application_id,user_id,department_id,status,model_id,provider_id,input_tokens,output_tokens,cached_tokens,total_tokens,created_at,completed_at\n";
         assert_eq!(render_usage_records_csv(&[]), header);
         let record = AgentUsageRecord {
             internal_id: 1,
@@ -737,6 +761,7 @@ mod tests {
             session_id: "session-1".to_string(),
             agent_id: "agent-1".to_string(),
             owner_user_id: 42,
+            department_id: Some("dept.engineering".to_string()),
             status: "succeeded".to_string(),
             model_id: Some("gpt \"x\"".to_string()),
             provider_id: None,
@@ -750,7 +775,7 @@ mod tests {
         assert!(csv.starts_with(header));
         assert!(csv.contains("\"turn,1\""));
         assert!(csv.contains("\"gpt \"\"x\"\"\""));
-        assert!(csv.contains("agent-1,agent-1,42,succeeded"));
+        assert!(csv.contains("agent-1,agent-1,42,dept.engineering,succeeded"));
         assert!(csv.contains(",15,2026-12-10T00:00:00Z,\n"));
     }
 

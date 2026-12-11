@@ -5,7 +5,7 @@ export interface BackendAgentUsageExportRequest {
   modelId?: string;
   /** Member dimension filter (decimal int64 string). */
   userId?: string;
-  /** Department dimension filter. Rejected with a validation problem because agent turn facts carry no durable department attribution. */
+  /** Department dimension filter. Matches the turn creation-time department snapshot; snapshot-less rows never match. */
   departmentId?: string;
   /** Application dimension filter (managed agent definition id). */
   applicationId?: string;

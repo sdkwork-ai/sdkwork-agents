@@ -1008,6 +1008,8 @@ where
         std::sync::RwLock<Option<Arc<dyn crate::context_grounding::KnowledgeGroundingResolver>>>,
     memory_grounding_resolver:
         std::sync::RwLock<Option<Arc<dyn crate::context_grounding::MemoryGroundingResolver>>>,
+    turn_department_resolver:
+        std::sync::RwLock<Option<Arc<dyn crate::ports::TurnDepartmentResolver>>>,
 }
 
 /// Outcome of claiming a provider Session identity for the canonical
@@ -1053,6 +1055,50 @@ where
             toolkit_config: std::sync::RwLock::new(None),
             knowledge_grounding_resolver: std::sync::RwLock::new(None),
             memory_grounding_resolver: std::sync::RwLock::new(None),
+            turn_department_resolver: std::sync::RwLock::new(None),
+        }
+    }
+
+    /// Registers the turn department snapshot resolver (see
+    /// [`crate::ports::TurnDepartmentResolver`]). Without it, turns are
+    /// created department-unattributed and usage department grouping reports
+    /// the single honest `unattributed` bucket for those rows.
+    pub fn with_turn_department_resolver(
+        self,
+        resolver: Option<Arc<dyn crate::ports::TurnDepartmentResolver>>,
+    ) -> Self {
+        self.set_turn_department_resolver(resolver);
+        self
+    }
+
+    /// Replaces the turn department resolver on a shared (Arc) service instance.
+    pub fn set_turn_department_resolver(
+        &self,
+        resolver: Option<Arc<dyn crate::ports::TurnDepartmentResolver>>,
+    ) {
+        *self
+            .turn_department_resolver
+            .write()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = resolver;
+    }
+
+    /// Best-effort department snapshot for a new turn. Resolver absence or
+    /// failure yields `None` (unattributed) — attribution metadata must never
+    /// fail turn creation.
+    fn resolve_turn_department_id(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        owner_user_id: u64,
+    ) -> Option<String> {
+        let resolver = self
+            .turn_department_resolver
+            .read()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone()?;
+        match resolver.resolve_turn_department(tenant_id, organization_id, owner_user_id) {
+            Ok(value) => value.filter(|department| !department.trim().is_empty()),
+            Err(_) => None,
         }
     }
 
@@ -9321,6 +9367,11 @@ where
             None => format!("{ID_PREFIX_TURN}{}", self.repository.next_id()?),
         };
         let user_input_item_id = format!("{ID_PREFIX_ITEM}{}", self.repository.next_id()?);
+        let department_id = self.resolve_turn_department_id(
+            command.tenant_id,
+            session.organization_id,
+            session.owner_user_id,
+        );
         let turn = AgentTurnRecord {
             id: self.repository.next_id()?,
             turn_id: turn_id.clone(),
@@ -9329,6 +9380,7 @@ where
             session_id: command.session_id.clone(),
             agent_id: command.agent_id.clone(),
             owner_user_id: session.owner_user_id,
+            department_id,
             runtime_binding_id: session_runtime_binding
                 .as_ref()
                 .map(|binding| binding.runtime_binding_id.clone()),
@@ -12434,12 +12486,12 @@ fn normalize_usage_filters(
     if let Some(application_id) = application_id.as_deref() {
         validate_agent_id(application_id)?;
     }
+    // Department filtering matches the turn's department snapshot (resolved at
+    // turn creation through the turn department resolver; IAM stays the
+    // membership authority). Rows created before the snapshot existed, or
+    // without a wired resolver, carry no snapshot and simply never match a
+    // department filter — they remain visible unfiltered as unattributed.
     let department_id = normalize_usage_filter(filters.department_id, "departmentId")?;
-    if department_id.is_some() {
-        return Err(KernelError::validation(
-            "department_id filtering is unavailable: agent turn facts carry no department attribution; departments are owned by sdkwork-iam",
-        ));
-    }
     let user_id = match normalize_usage_filter(filters.user_id, "userId")? {
         Some(value) => Some(crate::validation::parse_int64_string_field(
             value.as_str(),
@@ -13001,6 +13053,58 @@ mod task_tests {
                 retrieval_method: Some("hybrid".to_string()),
             }])
         }
+    }
+
+    struct StaticDepartmentResolver;
+
+    impl crate::ports::TurnDepartmentResolver for StaticDepartmentResolver {
+        fn resolve_turn_department(
+            &self,
+            tenant_id: u64,
+            organization_id: u64,
+            owner_user_id: u64,
+        ) -> KernelResult<Option<String>> {
+            assert_eq!(tenant_id, 100_001);
+            assert_eq!(organization_id, 0);
+            assert_eq!(owner_user_id, 700);
+            Ok(Some("dept.engineering".to_string()))
+        }
+    }
+
+    struct FailingDepartmentResolver;
+
+    impl crate::ports::TurnDepartmentResolver for FailingDepartmentResolver {
+        fn resolve_turn_department(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _owner_user_id: u64,
+        ) -> KernelResult<Option<String>> {
+            Err(KernelError::Internal {
+                message: "iam directory unavailable".to_string(),
+            })
+        }
+    }
+
+    #[test]
+    fn turn_department_snapshot_resolves_and_degrades_to_unattributed() {
+        let service = AgentsService::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        // No resolver wired: honest unattributed snapshot.
+        assert_eq!(service.resolve_turn_department_id(100_001, 0, 700), None);
+
+        let service = service.with_turn_department_resolver(Some(Arc::new(StaticDepartmentResolver)));
+        assert_eq!(
+            service.resolve_turn_department_id(100_001, 0, 700),
+            Some("dept.engineering".to_string())
+        );
+
+        // Resolver failure degrades to unattributed instead of failing creation.
+        let service = service.with_turn_department_resolver(Some(Arc::new(FailingDepartmentResolver)));
+        assert_eq!(service.resolve_turn_department_id(100_001, 0, 700), None);
     }
 
     #[test]

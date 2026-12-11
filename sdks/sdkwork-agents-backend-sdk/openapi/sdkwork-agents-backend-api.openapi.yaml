@@ -2656,10 +2656,10 @@ paths:
         attribution. The `application_id` dimension is the Agents-owned
         application identity, which is the managed agent definition id, so
         per-application usage is per-agent usage. Departments are owned by
-        `sdkwork-iam`; no durable department attribution exists on agent turn
-        facts, so a `department_id` filter is rejected with a validation
-        problem instead of silently widening or narrowing the aggregate, and
-        `group_by=department` reports the single `unattributed` group.
+        `sdkwork-iam`; turns snapshot the owner's primary department at
+        creation, so a `department_id` filter matches that snapshot (rows
+        without one never match), and `group_by=department` groups by snapshot
+        with snapshot-less rows under the single `unattributed` group.
 
         When `group_by` is set the response adds a `groups` array of
         per-dimension totals ordered by total tokens descending; the top-level
@@ -2738,9 +2738,9 @@ paths:
       - name: group_by
         in: query
         required: false
-        description: Reporting dimension for the grouped totals. `department` reports
-          the single `unattributed` group because no durable department
-          attribution exists.
+        description: Reporting dimension for the grouped totals. `department` groups by the
+          turn creation-time department snapshot, with snapshot-less rows under
+          the single `unattributed` group.
         schema:
           type: string
           enum:
@@ -2774,8 +2774,8 @@ paths:
         opaque scope-bound cursor. Supports the same filters as the summary
         aggregation, including the member (`user_id`) and application
         (`application_id`, the managed agent definition id) dimensions. A
-        `department_id` filter is rejected with a validation problem because
-        agent turn facts carry no durable department attribution.
+        `department_id` filter matches the turn creation-time department
+        snapshot; snapshot-less rows never match.
       operationId: agents.usage.records.list
       x-sdkwork-pagination-mode: cursor
       security:
@@ -2817,8 +2817,8 @@ paths:
       - name: department_id
         in: query
         required: false
-        description: Department dimension filter. Rejected with a validation problem
-          because agent turn facts carry no durable department attribution.
+        description: Department dimension filter. Matches the turn creation-time
+          department snapshot; snapshot-less rows never match.
         schema:
           type: string
           minLength: 1
@@ -2873,9 +2873,8 @@ paths:
         over the same filters. The export walks the scoped record feed to a
         hard service-side row cap and reports `truncated: true` explicitly when
         more rows matched than the cap allowed; it never returns silent partial
-        data. A `department_id` filter is rejected with a validation problem
-        because agent turn facts carry no durable department attribution. Every
-        successful export emits an audit event.
+        data. A `department_id` filter matches the turn creation-time
+        department snapshot. Every successful export emits an audit event.
       operationId: agents.usage.exports.create
       security:
       - AuthToken: []
@@ -4486,8 +4485,8 @@ components:
         groups:
           description: Present only when the request supplied `group_by`; ordered by
             totalTokens descending, then turnCount descending, then key ascending.
-            A `department` grouping reports the single `unattributed` group because
-            no durable department attribution exists.
+            A `department` grouping reports snapshot groups plus the single
+            `unattributed` group for snapshot-less rows.
           type: array
           items:
             $ref: '#/components/schemas/BackendAgentUsageGroup'
@@ -4590,9 +4589,8 @@ components:
           type: string
           minLength: 1
           maxLength: 128
-          description: Department dimension filter. Rejected with a validation
-            problem because agent turn facts carry no durable department
-            attribution.
+          description: Department dimension filter. Matches the turn creation-time
+            department snapshot; snapshot-less rows never match.
         applicationId:
           type: string
           minLength: 1
