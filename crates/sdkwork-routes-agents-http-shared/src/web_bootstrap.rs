@@ -285,13 +285,10 @@ pub const ADMIN_ROUTES: &[sdkwork_web_contract::HttpRoute] = &[
         "agents.delete",
     )
     .with_required_permission("ai.agents.manage"),
-    sdkwork_web_contract::HttpRoute::dual_token(
-        sdkwork_web_contract::HttpMethod::Post,
-        "/backend/v3/api/ai/agents/bulk_status",
-        "ai",
-        "agents.bulkStatus.update",
-    )
-    .with_required_permission("ai.agents.manage"),
+    // `agents.bulkStatus.update` is intentionally not declared here: it is part
+    // of the authored backend OpenAPI, so the generated BACKEND_ROUTES (and the
+    // combined manifest built from it) already carry it. Declaring it in both
+    // places collided at gateway composition time.
     sdkwork_web_contract::HttpRoute::dual_token(
         sdkwork_web_contract::HttpMethod::Get,
         "/backend/v3/api/ai/devices",
