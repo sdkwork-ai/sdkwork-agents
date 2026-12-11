@@ -21,6 +21,7 @@
 | Agent session domain decision | [ADR-20260722-agent-session-domain-unification.md](architecture/decisions/ADR-20260722-agent-session-domain-unification.md) |
 | API reference index | [architecture/tech/TECH-api-reference.md](architecture/tech/TECH-api-reference.md) |
 | Pre-launch checklist | [pre-launch-verification.md](runbooks/pre-launch-verification.md) |
+| Browser access contract | [browser-access-contract.md](browser-access-contract.md) |
 | Monitoring / alerting | [runbooks/monitoring.md](runbooks/monitoring.md) |
 | Live smoke test | [runbooks/smoke-test.md](runbooks/smoke-test.md) |
 | Incident / rollback | [runbooks/incident-rollback.md](runbooks/incident-rollback.md) |
