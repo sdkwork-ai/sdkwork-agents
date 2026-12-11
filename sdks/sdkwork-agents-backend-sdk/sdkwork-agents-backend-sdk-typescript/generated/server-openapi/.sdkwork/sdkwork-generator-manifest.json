@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "a8167bd4c1b379dfb5894db886ee2e066aafeb27f8faef17d0218a12712726da"
+      "sha256": "d9135337202b39dd831e699b3f25da438555c2302669acd9b10f94fb5a304c33"
     },
     {
       "path": "src/api/base.ts",
@@ -97,6 +97,18 @@
     {
       "path": "src/types/agent-audit-event.ts",
       "sha256": "91b34e9a9a0a968e7e1f3e4eb498f6c77d432be17e33e81c7911af0846242ce7"
+    },
+    {
+      "path": "src/types/agent-category-bulk-status-request.ts",
+      "sha256": "3e66aa5ed7c8b1f51e63a8409b47c04783964e5f89c9bcedabf275b0248f9210"
+    },
+    {
+      "path": "src/types/agent-category-bulk-status-response.ts",
+      "sha256": "29e8381e11e94a3c20c4650b3c4f615a2a471fe7e7f35dd41029574027d775dc"
+    },
+    {
+      "path": "src/types/agent-category-bulk-status-result.ts",
+      "sha256": "dadc9cbc07e948b2fadbe9adad3d8acdabcbffd162580a241de67699078089c9"
     },
     {
       "path": "src/types/agent-category-command-response.ts",
@@ -463,6 +475,26 @@
       "sha256": "155abc30a4e6a082d8a45a7e64ed75608cad6c5e8deb50003bbbd4dd738d29a6"
     },
     {
+      "path": "src/types/bulk-agent-status-failure.ts",
+      "sha256": "3befdadd6fdd033411ce235356606aa3402fba2a7c6b81e11d386d1a51958d82"
+    },
+    {
+      "path": "src/types/bulk-agent-status-item.ts",
+      "sha256": "543b510d0d798ddda622ff2c603eb602e449cd70acdf854f9d04652c5bd11aee"
+    },
+    {
+      "path": "src/types/bulk-agent-status-request.ts",
+      "sha256": "98f8d21946e7077d72cf1be8950c4bcf0d188dc3b17b24abe1b61994160093a5"
+    },
+    {
+      "path": "src/types/bulk-agent-status-response.ts",
+      "sha256": "001584981883d1f73e23e94e9b4ceda135ad7aeea0798148a90eb6557b3743c7"
+    },
+    {
+      "path": "src/types/bulk-agent-status-result.ts",
+      "sha256": "de0174e29bf23987f757f1ab8d75658f0ce21a27d245610c0873fc576401e57b"
+    },
+    {
       "path": "src/types/cancel-agent-task-request.ts",
       "sha256": "d2124fe27baf80624d8e2748a17799045f5296678f9169f4ca848f72b81a20b2"
     },
@@ -652,7 +684,7 @@
     },
     {
       "path": "src/types/index.ts",
-      "sha256": "bab491e7582df0a9159500093d2a749b99eec6983a112ef1de7309d633a15c65"
+      "sha256": "fee577e212c4494f0727123d8772d237c69a04c20810bd610789cd44f56211c3"
     },
     {
       "path": "src/types/int64-string.ts",

@@ -45,6 +45,37 @@ pub struct AgentCategoryListQuery {
     pub page_size: Option<i64>,
     #[serde(default)]
     pub q: Option<String>,
+    /// Backend-admin lifecycle narrowing (`draft|active|disabled|archived`).
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+/// Bulk category status command body (`POST .../agent_categories/bulk_status`).
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentCategoryBulkStatusRequest {
+    pub target_status: AgentCategoryStatus,
+}
+
+/// Outcome of a bulk category status flip.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AgentCategoryBulkStatusResponse {
+    updated_count: u64,
+    source_status: AgentCategoryStatus,
+    target_status: AgentCategoryStatus,
+}
+
+fn parse_category_status(raw: &str) -> Result<AgentCategoryStatus, ApiProblem> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "draft" => Ok(AgentCategoryStatus::Draft),
+        "active" => Ok(AgentCategoryStatus::Active),
+        "disabled" => Ok(AgentCategoryStatus::Disabled),
+        "archived" => Ok(AgentCategoryStatus::Archived),
+        _ => Err(ApiProblem::validation(format!(
+            "status must be one of draft, active, disabled, archived; got {raw}"
+        ))),
+    }
 }
 
 /// Upsert body for the category identified by the path code.
@@ -106,6 +137,10 @@ pub(crate) fn routes() -> Router<AgentHttpState> {
             "/backend/v3/api/ai/agent_categories/{categoryCode}/move",
             post(backend_move_agent_category),
         )
+        .route(
+            "/backend/v3/api/ai/agent_categories/bulk_status",
+            post(backend_bulk_agent_category_status),
+        )
 }
 
 async fn backend_list_agent_categories(
@@ -125,6 +160,10 @@ async fn backend_list_agent_categories(
             .map_err(ApiProblem::from_kernel_error)?;
         if let Some(keyword) = normalize_keyword(query.q.as_deref()) {
             items.retain(|record| category_matches(record, &keyword));
+        }
+        if let Some(raw_status) = query.status.as_deref() {
+            let status = parse_category_status(raw_status)?;
+            items.retain(|record| record.lifecycle_status == status);
         }
         Ok(paginate(items, &query))
     }
@@ -312,6 +351,44 @@ async fn backend_move_agent_category(
     finish_api_json(&web_ctx, result)
 }
 
+/// `POST /backend/v3/api/ai/agent_categories/bulk_status` — tenant-wide bulk
+/// category enable/disable in one statement. Only the `active`/`disabled`
+/// pair is accepted; drafts and archived categories never move.
+async fn backend_bulk_agent_category_status(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    body: Result<Json<AgentCategoryBulkStatusRequest>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let result: ApiResult<AgentCategoryBulkStatusResponse> = async {
+        let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let source_status = body.target_status.bulk_source_status().ok_or_else(|| {
+            ApiProblem::validation("targetStatus must be active or disabled")
+        })?;
+        let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
+        let scope = RequestScope::from_context(context);
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
+        let updated_count = state
+            .agent_category_store
+            .set_categories_status(
+                tenant_id,
+                organization_id,
+                operator_id,
+                source_status,
+                body.target_status,
+            )
+            .map_err(ApiProblem::from_kernel_error)?;
+        Ok(AgentCategoryBulkStatusResponse {
+            updated_count,
+            source_status,
+            target_status: body.target_status,
+        })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
 fn descendant_ids(categories: &[AgentCategoryRecord], root_id: i64) -> Vec<i64> {
     let mut descendants = Vec::new();
     let mut frontier = vec![root_id];
@@ -425,6 +502,7 @@ mod tests {
                 page: Some(2),
                 page_size: Some(2),
                 q: None,
+                status: None,
             },
         );
         assert_eq!(data.items.len(), 1);

@@ -5266,6 +5266,10 @@ struct ListMcpServersQueryParams {
 struct ListAgentsQueryParams {
     scope: Option<String>,
     include_deleted: Option<bool>,
+    /// Backend-admin lifecycle narrowing. The app query struct deliberately
+    /// has no such field (and rejects unknown fields), so the storefront
+    /// active-only gate cannot be widened from the app surface.
+    status: Option<String>,
     q: Option<String>,
     /// Category selector: blank or `all` keeps every category.
     ///
@@ -5943,7 +5947,15 @@ struct DeleteAgentQueryParams {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BulkAgentStatusBody {
-    agent_ids: Vec<String>,
+    /// Explicit id list (bounded by [`MAX_BULK_AGENT_STATUS_IDS`]). Omitted
+    /// or empty selects the tenant-wide mode: every agent at the source
+    /// status paired with `target_status`, optionally narrowed by
+    /// `categoryCode`.
+    #[serde(default)]
+    agent_ids: Option<Vec<String>>,
+    /// Optional category narrowing for the tenant-wide mode.
+    #[serde(default)]
+    category_code: Option<String>,
     target_status: String,
     /// Per-agent optimistic-concurrency tokens, keyed by agent id.
     #[serde(default)]
@@ -7081,6 +7093,9 @@ async fn app_list_agents(
         let query = ListAgentsQueryParams {
             scope: query.scope,
             include_deleted: query.include_deleted,
+            // The app surface has no status narrowing: its storefront and
+            // owner scopes already decide visibility server-side.
+            status: None,
             q: query.q,
             category_code: query.category_code,
             role_codes: query.role_codes,
@@ -7596,6 +7611,12 @@ async fn backend_restore_agent(
 /// an unbounded id list would let one request pin the service worker pool.
 const MAX_BULK_AGENT_STATUS_IDS: usize = 100;
 
+/// Upper bound of the tenant-wide bulk mode's resolved id set. The flip runs
+/// through the per-agent status command (transition table, optimistic
+/// concurrency, audit), so the bound keeps one request from pinning the
+/// service worker; an operator above it narrows with `categoryCode`.
+const MAX_BULK_ALL_AGENT_STATUS_IDS: usize = 2_000;
+
 /// `DELETE /backend/v3/api/ai/agents/{agentId}` — soft-deletes one managed
 /// agent.
 ///
@@ -7646,6 +7667,12 @@ async fn backend_delete_agent(
 /// (unknown target status, malformed version, bad timestamp) is validated
 /// before the first mutation so a bad request cannot half-apply.
 ///
+/// Omitting `agentIds` selects the tenant-wide mode: every agent at the
+/// source status paired with the target (`active`/`disabled` only) moves,
+/// optionally narrowed by `categoryCode`, resolved through the same paged
+/// list the admin page reads and capped at
+/// [`MAX_BULK_ALL_AGENT_STATUS_IDS`] resolved ids.
+///
 /// The existing status command requires `expectedVersion`. When the caller
 /// omits one for an agent, the handler reads the current version first and
 /// passes it, so the command's transition table and audit trail still apply;
@@ -7659,24 +7686,84 @@ async fn backend_bulk_update_agent_status(
     let result: ApiResult<BulkAgentStatusResponse> = async {
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
         let scope = RequestScope::from_context(context);
-        if crate::domain::AgentBusinessStatus::from_code(body.target_status.as_str()).is_none() {
-            return Err(ApiProblem::validation(
-                "targetStatus must be one of draft, active, disabled, archived, deleted",
-            ));
+        let target = crate::domain::AgentBusinessStatus::from_code(body.target_status.as_str())
+            .ok_or_else(|| {
+                ApiProblem::validation(
+                    "targetStatus must be one of draft, active, disabled, archived, deleted",
+                )
+            })?;
+        let explicit_ids = body.agent_ids.clone().unwrap_or_default();
+        // Tenant-wide mode: no ids named, so every agent at the source status
+        // paired with the target moves. Resolution pages the managed list
+        // (status-narrowed, optionally category-narrowed) and reuses the
+        // per-agent path below unchanged — transition table, optimistic
+        // concurrency and audit apply exactly as for an explicit list.
+        let (agent_ids, resolved_versions) = if explicit_ids.is_empty() {
+            let source = target.bulk_source_status().ok_or_else(|| {
+                ApiProblem::validation(
+                    "tenant-wide bulk status requires targetStatus active or disabled",
+                )
+            })?;
+            let mut resolved: Vec<(String, String)> = Vec::new();
+            let mut page_number = 1_usize;
+            loop {
+                let dto = ListAgentsRequestDto {
+                    tenant_id: scope.tenant_id.clone(),
+                    organization_id: Some(scope.organization_id.clone()),
+                    owner_user_id: None,
+                    include_deleted: false,
+                    search_query: None,
+                    visibility: None,
+                    category_code: body.category_code.clone(),
+                    role_codes: None,
+                    pagination: PaginationParams::default()
+                        .with_page_size(200)
+                        .with_page(page_number),
+                };
+                let mut command = dto
+                    .into_command(scope.subject.clone())
+                    .map_err(ApiProblem::from_kernel_error)?;
+                command.query.status = Some(source);
+                let result = with_service(&state, move |service| service.list_agents(command))
+                    .await?;
+                let has_more = result.has_more;
+                for record in &result.items {
+                    resolved.push((record.agent_id.clone(), record.version.to_string()));
+                    if resolved.len() > MAX_BULK_ALL_AGENT_STATUS_IDS {
+                        return Err(ApiProblem::validation(format!(
+                            "tenant-wide bulk status matches more than {MAX_BULK_ALL_AGENT_STATUS_IDS} agents; narrow it with categoryCode"
+                        )));
+                    }
+                }
+                if !has_more {
+                    break;
+                }
+                page_number += 1;
+            }
+            let versions = resolved
+                .iter()
+                .map(|(agent_id, version)| (agent_id.clone(), version.clone()))
+                .collect::<std::collections::BTreeMap<_, _>>();
+            (
+                resolved.into_iter().map(|(agent_id, _)| agent_id).collect(),
+                versions,
+            )
+        } else {
+            if explicit_ids.len() > MAX_BULK_AGENT_STATUS_IDS {
+                return Err(ApiProblem::validation(format!(
+                    "agentIds must not contain more than {MAX_BULK_AGENT_STATUS_IDS} entries"
+                )));
+            }
+            (explicit_ids, std::collections::BTreeMap::new())
+        };
+        let mut expected_versions = body.expected_versions.unwrap_or_default();
+        for (agent_id, version) in resolved_versions {
+            expected_versions.entry(agent_id).or_insert(version);
         }
-        if body.agent_ids.is_empty() {
-            return Err(ApiProblem::validation("agentIds must not be empty"));
-        }
-        if body.agent_ids.len() > MAX_BULK_AGENT_STATUS_IDS {
-            return Err(ApiProblem::validation(format!(
-                "agentIds must not contain more than {MAX_BULK_AGENT_STATUS_IDS} entries"
-            )));
-        }
-        let expected_versions = body.expected_versions.unwrap_or_default();
         let requested_at = body.requested_at.unwrap_or_else(server_requested_at);
         let mut seen = std::collections::BTreeSet::new();
-        let mut requested = Vec::with_capacity(body.agent_ids.len());
-        for agent_id in body.agent_ids {
+        let mut requested = Vec::with_capacity(agent_ids.len());
+        for agent_id in agent_ids {
             let agent_id = agent_id.trim();
             if agent_id.is_empty() {
                 return Err(ApiProblem::validation(
@@ -15055,6 +15142,13 @@ async fn execute_list(
     }
     if market_scope {
         command.query.status = Some(crate::domain::AgentBusinessStatus::Active);
+    } else if let Some(raw_status) = query.status.as_deref() {
+        let parsed = crate::domain::AgentBusinessStatus::from_code(raw_status).ok_or_else(|| {
+            ApiProblem::validation(format!(
+                "status must be one of draft, active, disabled, archived, deleted; got {raw_status}"
+            ))
+        })?;
+        command.query.status = Some(parsed);
     }
 
     let result = with_service(&state, move |service| service.list_agents(command)).await?;
@@ -15145,6 +15239,16 @@ fn app_caller_may_read_agent(
     // tenant-level sentinel `0` compared like any other value.
     let caller_org = scope.organization_id.parse::<u64>().unwrap_or_default();
     let caller_user = scope.owner_evidence().unwrap_or_default();
+    // Lifecycle gate: a disabled agent is closed — unreadable to everyone
+    // but its owner, who keeps managing it from the console. Disable wins
+    // over visibility scope, the same order the expert catalog applies.
+    // Drafts keep their existing visibility-matrix semantics (the market
+    // list already pins active-only; this gate closes the by-key reads).
+    if record.status == crate::domain::AgentBusinessStatus::Disabled
+        && record.owner_user_id != caller_user
+    {
+        return false;
+    }
     match record.visibility {
         AgentVisibility::Private => record.owner_user_id == caller_user,
         AgentVisibility::Organization => record.organization_id == caller_org,
@@ -19875,12 +19979,14 @@ mod tests {
             assert_eq!(status, StatusCode::NOT_FOUND, "{agent_id}");
         }
 
-        // Envelope validation happens before any mutation.
+        // Envelope validation happens before any mutation. An empty id list
+        // is the tenant-wide mode, which only accepts the active/disabled
+        // pair — `deleted` stays an explicit-ids-only target.
         let (status, body) = admin_send_json(
             &app,
             "POST",
             "/backend/v3/api/ai/agents/bulk_status",
-            Some(json!({"agentIds": [], "targetStatus": "active"})),
+            Some(json!({"agentIds": [], "targetStatus": "deleted"})),
         )
         .await;
         assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");

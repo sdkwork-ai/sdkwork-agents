@@ -1219,6 +1219,12 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
     },
     ApiOperation {
         method: "POST",
+        path: "/backend/v3/api/ai/agents/bulk_status",
+        tag: "ai",
+        operation_id: "agents.bulkStatus.update",
+    },
+    ApiOperation {
+        method: "POST",
         path: "/backend/v3/api/ai/agents/{agentId}/restore",
         tag: "ai",
         operation_id: "agents.restore",
@@ -1570,6 +1576,12 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         path: "/backend/v3/api/ai/agent_categories/{categoryCode}/move",
         tag: "ai",
         operation_id: "agentCategories.move",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/backend/v3/api/ai/agent_categories/bulk_status",
+        tag: "ai",
+        operation_id: "agentCategories.bulkStatus.update",
     },
     ApiOperation {
         method: "GET",
@@ -2197,7 +2209,7 @@ mod tests {
 
         assert_eq!(AGENT_OPEN_API_OPERATIONS.len(), 56);
         assert_eq!(AGENT_APP_API_OPERATIONS.len(), 134);
-        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 86);
+        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 88);
 
         assert_eq!(
             AGENT_OPEN_API_OPERATIONS.len(),

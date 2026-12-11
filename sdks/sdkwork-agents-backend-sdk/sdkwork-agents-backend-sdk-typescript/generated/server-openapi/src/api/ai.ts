@@ -1,20 +1,37 @@
 import { backendApiPath } from './paths';
 import type { ApiRequestOptions, HttpClient } from '../http/client';
 
-import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AgentVisibilityPolicy, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, BackendAgentUsageExport, BackendAgentUsageExportRequest, BackendAgentUsageRecord, BackendAgentUsageSummary, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, ExpertCollectionRecord, ExpertDetailRecord, ExpertDivisionRecord, ExpertFeaturedShelfRecord, ExpertPersonaRecord, ExpertRecord, ExpertTeamRecord, ExpertTeamRolesUpdateRequest, ExpertTeamUpsertRequest, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest, UpdateAgentVisibilityPolicyRequest, UpsertFeaturedShelfCommand } from '../types';
+import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryBulkStatusRequest, AgentCategoryBulkStatusResult, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentStatus, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AgentVisibilityPolicy, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, BackendAgentUsageExport, BackendAgentUsageExportRequest, BackendAgentUsageRecord, BackendAgentUsageSummary, BulkAgentStatusRequest, BulkAgentStatusResult, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, ExpertCollectionRecord, ExpertDetailRecord, ExpertDivisionRecord, ExpertFeaturedShelfRecord, ExpertPersonaRecord, ExpertRecord, ExpertTeamRecord, ExpertTeamRolesUpdateRequest, ExpertTeamUpsertRequest, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest, UpdateAgentVisibilityPolicyRequest, UpsertFeaturedShelfCommand } from '../types';
 
+
+export class AiAgentCategoriesBulkStatusApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** Bulk-update agent category statuses (admin) */
+  async update(body: AgentCategoryBulkStatusRequest, requestOptions?: ApiRequestOptions): Promise<AgentCategoryBulkStatusResult> {
+    return this.client.request<AgentCategoryBulkStatusResult>(backendApiPath(`/ai/agent_categories/bulk_status`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'data' });
+  }
+}
 
 export interface AiAgentCategoriesListParams {
   page?: number;
   pageSize?: number;
   q?: string;
+  status?: AgentStatus;
 }
 
 export class AiAgentCategoriesApi {
   private client: HttpClient;
+  public readonly bulkStatus: AiAgentCategoriesBulkStatusApi;
 
   constructor(client: HttpClient) {
     this.client = client;
+    this.bulkStatus = new AiAgentCategoriesBulkStatusApi(client);
   }
 
 
@@ -24,6 +41,7 @@ export class AiAgentCategoriesApi {
       { name: 'page', value: params?.page, style: 'form', explode: true, allowReserved: false },
       { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
       { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
+      { name: 'status', value: params?.status, style: 'form', explode: true, allowReserved: false },
     ]);
     return this.client.request<SdkWorkPageData & { items: AgentCategoryRecord[]; }>(appendQueryString(backendApiPath(`/ai/agent_categories`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
   }
@@ -945,6 +963,20 @@ export class AiAgentsAuditEventsApi {
   }
 }
 
+export class AiAgentsBulkStatusApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** Bulk-update managed agent statuses */
+  async update(body: BulkAgentStatusRequest, requestOptions?: ApiRequestOptions): Promise<BulkAgentStatusResult> {
+    return this.client.request<BulkAgentStatusResult>(backendApiPath(`/ai/agents/bulk_status`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'data' });
+  }
+}
+
 export class AiAgentsStatusApi {
   private client: HttpClient;
 
@@ -985,12 +1017,14 @@ export interface AiAgentsListParams {
   q?: string;
   categoryCode?: string;
   roleCodes?: string;
+  status?: AgentStatus;
 }
 
 export class AiAgentsApi {
   private client: HttpClient;
   public readonly visibilityPolicy: AiAgentsVisibilityPolicyApi;
   public readonly status: AiAgentsStatusApi;
+  public readonly bulkStatus: AiAgentsBulkStatusApi;
   public readonly auditEvents: AiAgentsAuditEventsApi;
   public readonly providerBindings: AiAgentsProviderBindingsApi;
   public readonly sessions: AiAgentsSessionsApi;
@@ -1016,6 +1050,7 @@ export class AiAgentsApi {
     this.client = client;
     this.visibilityPolicy = new AiAgentsVisibilityPolicyApi(client);
     this.status = new AiAgentsStatusApi(client);
+    this.bulkStatus = new AiAgentsBulkStatusApi(client);
     this.auditEvents = new AiAgentsAuditEventsApi(client);
     this.providerBindings = new AiAgentsProviderBindingsApi(client);
     this.sessions = new AiAgentsSessionsApi(client);
@@ -1048,6 +1083,7 @@ export class AiAgentsApi {
       { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
       { name: 'category_code', value: params?.categoryCode, style: 'form', explode: true, allowReserved: false },
       { name: 'role_codes', value: params?.roleCodes, style: 'form', explode: true, allowReserved: false },
+      { name: 'status', value: params?.status, style: 'form', explode: true, allowReserved: false },
     ]);
     return this.client.request<SdkWorkPageData & { items: AgentRecord[]; }>(appendQueryString(backendApiPath(`/ai/agents`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
   }

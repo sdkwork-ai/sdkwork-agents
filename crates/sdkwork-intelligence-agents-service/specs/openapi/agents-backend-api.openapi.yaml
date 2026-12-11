@@ -35,6 +35,7 @@ paths:
       - $ref: '#/components/parameters/SearchQ'
       - $ref: '#/components/parameters/CategoryCode'
       - $ref: '#/components/parameters/RoleCodes'
+      - $ref: '#/components/parameters/AgentStatusFilter'
       responses:
         '200':
           description: Managed agent list response
@@ -374,6 +375,54 @@ paths:
                 errorCategory: concurrency
                 retryable: true
                 traceId: 00000000-0000-0000-0000-000000000000
+        default:
+          $ref: '#/components/responses/Problem'
+  /backend/v3/api/ai/agents/bulk_status:
+    post:
+      tags:
+      - ai
+      summary: Bulk-update managed agent statuses
+      description: Moves many agents to one status through the same per-agent
+        status command (transition table, optimistic concurrency, audit). With
+        `agentIds` omitted or empty, every agent at the source status paired
+        with `targetStatus` moves — optionally narrowed by `categoryCode` —
+        so the admin toolbar can close or open the whole tenant in one call.
+        Drafts and archived agents never move in tenant-wide mode.
+      operationId: agents.bulkStatus.update
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agents.bulkStatus
+      x-sdkwork-permission: ai.agents.manage
+      x-sdkwork-tenant-scope: tenant
+      x-sdkwork-audit-event: agent.business.status_changed
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkAgentStatusRequest'
+      responses:
+        '200':
+          description: Per-agent bulk status outcomes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BulkAgentStatusResponse'
+        '400':
+          description: Invalid bulk status command
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
         default:
           $ref: '#/components/responses/Problem'
   /backend/v3/api/ai/agents/{agentId}/restore:
@@ -2356,6 +2405,7 @@ paths:
         schema:
           type: string
           maxLength: 256
+      - $ref: '#/components/parameters/AgentStatusFilter'
       responses:
         '200':
           description: Managed agent category list response
@@ -2363,6 +2413,52 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/AgentCategoryListResponse'
+        default:
+          $ref: '#/components/responses/Problem'
+  /backend/v3/api/ai/agent_categories/bulk_status:
+    post:
+      tags:
+      - ai
+      summary: Bulk-update agent category statuses (admin)
+      description: Tenant-wide bulk category enable/disable in one statement,
+        scoped to the caller's tenant+organization. `active` enables every
+        disabled category, `disabled` disables every active one; drafts and
+        archived categories never move.
+      operationId: agentCategories.bulkStatus.update
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agent_categories
+      x-sdkwork-permission: agent.business.category.manage
+      x-sdkwork-tenant-scope: tenant
+      x-sdkwork-audit-event: agent.business.category.updated
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentCategoryBulkStatusRequest'
+      responses:
+        '200':
+          description: Bulk category status result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCategoryBulkStatusResponse'
+        '400':
+          description: Invalid bulk status command
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
         default:
           $ref: '#/components/responses/Problem'
   /backend/v3/api/ai/agent_categories/{categoryCode}:
@@ -3462,6 +3558,15 @@ components:
       schema:
         type: string
         maxLength: 1024
+    AgentStatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Backend-admin lifecycle narrowing. Omitted keeps every
+        non-deleted row; `deleted` rows are never listed unless explicitly
+        requested through this filter.
+      schema:
+        $ref: '#/components/schemas/AgentStatus'
     AgentIdPath:
       name: agentId
       in: path
@@ -5328,6 +5433,123 @@ components:
         requestedAt:
           type: string
           format: date-time
+    BulkAgentStatusRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - targetStatus
+      properties:
+        agentIds:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+          description: Explicit agent ids to move (bounded). Omitted or empty selects the tenant-wide mode.
+        categoryCode:
+          type: string
+          maxLength: 128
+          description: Optional category narrowing for the tenant-wide mode.
+        targetStatus:
+          $ref: '#/components/schemas/AgentStatus'
+        expectedVersions:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Int64String'
+          description: Per-agent optimistic-concurrency tokens, keyed by agent id.
+        requestedAt:
+          type: string
+          format: date-time
+    BulkAgentStatusFailure:
+      type: object
+      additionalProperties: false
+      required:
+      - httpStatus
+      - message
+      properties:
+        httpStatus:
+          type: integer
+          description: The HTTP status a single-agent call would have answered.
+        message:
+          type: string
+    BulkAgentStatusItem:
+      type: object
+      additionalProperties: false
+      required:
+      - agentId
+      - ok
+      properties:
+        agentId:
+          type: string
+        ok:
+          type: boolean
+        status:
+          $ref: '#/components/schemas/AgentStatus'
+        version:
+          $ref: '#/components/schemas/Int64String'
+        error:
+          $ref: '#/components/schemas/BulkAgentStatusFailure'
+    BulkAgentStatusResult:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - total
+      - succeeded
+      - failed
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkAgentStatusItem'
+        total:
+          type: integer
+        succeeded:
+          type: integer
+        failed:
+          type: integer
+    BulkAgentStatusResponse:
+      description: Bulk agent status result following the SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            $ref: '#/components/schemas/BulkAgentStatusResult'
+    AgentCategoryBulkStatusRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - targetStatus
+      properties:
+        targetStatus:
+          $ref: '#/components/schemas/AgentStatus'
+    AgentCategoryBulkStatusResult:
+      type: object
+      additionalProperties: false
+      required:
+      - updatedCount
+      - sourceStatus
+      - targetStatus
+      properties:
+        updatedCount:
+          type: integer
+          description: Rows moved by the flip; `0` when nothing sat at the source status (the command is idempotent).
+        sourceStatus:
+          $ref: '#/components/schemas/AgentStatus'
+        targetStatus:
+          $ref: '#/components/schemas/AgentStatus'
+    AgentCategoryBulkStatusResponse:
+      description: Bulk category status result following the SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            $ref: '#/components/schemas/AgentCategoryBulkStatusResult'
     RestoreAgentRequest:
       type: object
       additionalProperties: false

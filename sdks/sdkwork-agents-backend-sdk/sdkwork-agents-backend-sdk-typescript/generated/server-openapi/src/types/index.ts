@@ -55,6 +55,14 @@ export type { CreateAgentProviderBindingRequest } from './create-agent-provider-
 export type { ActivateAgentProviderBindingRequest } from './activate-agent-provider-binding-request';
 export type { UpdateAgentRequest } from './update-agent-request';
 export type { UpdateAgentStatusRequest } from './update-agent-status-request';
+export type { BulkAgentStatusRequest } from './bulk-agent-status-request';
+export type { BulkAgentStatusFailure } from './bulk-agent-status-failure';
+export type { BulkAgentStatusItem } from './bulk-agent-status-item';
+export type { BulkAgentStatusResult } from './bulk-agent-status-result';
+export type { BulkAgentStatusResponse } from './bulk-agent-status-response';
+export type { AgentCategoryBulkStatusRequest } from './agent-category-bulk-status-request';
+export type { AgentCategoryBulkStatusResult } from './agent-category-bulk-status-result';
+export type { AgentCategoryBulkStatusResponse } from './agent-category-bulk-status-response';
 export type { RestoreAgentRequest } from './restore-agent-request';
 export type { AgentTaskRecord } from './agent-task-record';
 export type { AgentTaskResponse } from './agent-task-response';

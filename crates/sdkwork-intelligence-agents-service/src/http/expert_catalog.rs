@@ -435,6 +435,32 @@ impl ExpertViewer {
     }
 }
 
+/// Expert ids the app surface may show in team rosters: the published
+/// catalog (the store fill already pins `status = active`) narrowed by the
+/// viewer's role visibility. `None` on the backend mirror, which always sees
+/// every member so team editing stays complete.
+fn app_visible_expert_ids(
+    state: &AgentHttpState,
+    surface: WebApiSurface,
+    viewer: &ExpertViewer,
+    tenant_id: u64,
+    organization_id: u64,
+) -> ApiResult<Option<std::collections::HashSet<String>>> {
+    if surface != WebApiSurface::AppApi {
+        return Ok(None);
+    }
+    Ok(Some(
+        state
+            .expert_catalog_store
+            .experts(tenant_id, organization_id)
+            .map_err(ApiProblem::from_kernel_error)?
+            .into_iter()
+            .filter(|expert| viewer.visible(&expert.allowed_role_codes))
+            .map(|expert| expert.agent_id)
+            .collect(),
+    ))
+}
+
 fn expert_viewer(
     store: &dyn ExpertCatalogStore,
     surface: WebApiSurface,
@@ -696,10 +722,26 @@ async fn list_expert_teams(
         } else {
             std::collections::HashMap::new()
         };
-        let items = state
+        let visible_experts = app_visible_expert_ids(
+            &state,
+            web_ctx.api_surface.clone(),
+            &viewer,
+            tenant_id,
+            organization_id,
+        )?;
+        let mut teams = state
             .expert_catalog_store
             .teams(tenant_id, organization_id)
-            .map_err(ApiProblem::from_kernel_error)?
+            .map_err(ApiProblem::from_kernel_error)?;
+        if let Some(visible) = &visible_experts {
+            // A closed expert leaves the roster on the app surface; the team
+            // row itself stays (its own role gate above decides visibility).
+            for team in &mut teams {
+                team.members
+                    .retain(|member| visible.contains(&member.expert_agent_id));
+            }
+        }
+        let items = teams
             .iter()
             .filter(|team| viewer.visible(&team.allowed_role_codes))
             .filter(|team| {
@@ -821,12 +863,22 @@ async fn retrieve_expert_team(
             tenant_id,
         )?;
         let locale = normalize_catalog_locale(query.locale.as_deref());
-        let team = state
+        let mut team = state
             .expert_catalog_store
             .team(tenant_id, organization_id, team_id.trim())
             .map_err(ApiProblem::from_kernel_error)?
             .filter(|team| viewer.visible(&team.allowed_role_codes))
             .ok_or_else(|| ApiProblem::not_found("expert team not found"))?;
+        if let Some(visible) = app_visible_expert_ids(
+            &state,
+            web_ctx.api_surface.clone(),
+            &viewer,
+            tenant_id,
+            organization_id,
+        )? {
+            team.members
+                .retain(|member| visible.contains(&member.expert_agent_id));
+        }
         Ok(ResourceData {
             item: localized_team(&team, locale),
         })

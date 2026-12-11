@@ -110,6 +110,17 @@ impl AgentCategoryStatus {
     pub fn is_admin_writable(self) -> bool {
         !matches!(self, Self::Deleted)
     }
+
+    /// The source status a tenant-wide bulk enable/disable flips rows from.
+    /// Only the `active`/`disabled` pair participates; `None` rejects the
+    /// target.
+    pub fn bulk_source_status(self) -> Option<Self> {
+        match self {
+            Self::Active => Some(Self::Disabled),
+            Self::Disabled => Some(Self::Active),
+            Self::Draft | Self::Archived | Self::Deleted => None,
+        }
+    }
 }
 
 /// Wire projection of one managed agent category.
@@ -213,6 +224,17 @@ pub trait AgentCategoryStore: Send + Sync {
         operator_id: u64,
         orders: &[(i64, i32)],
     ) -> KernelResult<()>;
+
+    /// Tenant-wide bulk category status flip in one statement, scoped to the
+    /// caller's tenant+organization rows. Returns the number of rows moved.
+    fn set_categories_status(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        source_status: AgentCategoryStatus,
+        target_status: AgentCategoryStatus,
+    ) -> KernelResult<u64>;
 
     /// Number of live agents filed under one category code.
     fn count_agents_in_category(
@@ -669,6 +691,32 @@ impl AgentCategoryStore for InMemoryAgentCategoryStore {
         Ok(())
     }
 
+    fn set_categories_status(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        _operator_id: u64,
+        source_status: AgentCategoryStatus,
+        target_status: AgentCategoryStatus,
+    ) -> KernelResult<u64> {
+        let mut records = self.locked()?;
+        let now = now_rfc3339();
+        let mut moved = 0_u64;
+        for ((tenant, organization, _), record) in records.iter_mut() {
+            if *tenant != tenant_id
+                || *organization != organization_id
+                || record.lifecycle_status != source_status
+            {
+                continue;
+            }
+            record.lifecycle_status = target_status;
+            record.version = record.version.saturating_add(1);
+            record.updated_at = now.clone();
+            moved += 1;
+        }
+        Ok(moved)
+    }
+
     fn count_agents_in_category(
         &self,
         _tenant_id: u64,
@@ -861,6 +909,32 @@ impl AgentCategoryStore for PostgresAgentCategoryStore {
             ));
         }
         Ok(())
+    }
+
+    fn set_categories_status(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        source_status: AgentCategoryStatus,
+        target_status: AgentCategoryStatus,
+    ) -> KernelResult<u64> {
+        let affected = crate::pg_execute!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "UPDATE ai_agent_category SET \
+                     status = $5, version = version + 1, \
+                     updated_by = $4, updated_at = CURRENT_TIMESTAMP \
+                 WHERE tenant_id = $1 AND organization_id = $2 \
+                   AND status = $3 AND deleted_at IS NULL"
+            ),
+            tenant_id as i64,
+            organization_id as i64,
+            source_status.as_db_code(),
+            operator_id as i64,
+            target_status.as_db_code()
+        )?;
+        Ok(affected)
     }
 
     fn count_agents_in_category(

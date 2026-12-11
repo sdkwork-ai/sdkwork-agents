@@ -3644,12 +3644,19 @@ where
 
     fn insert(&self, record: AgentBusinessRecord) -> KernelResult<()> {
         self.adapter
-            .insert_row(AgentBusinessRow::from_record(&record)?)
+            .insert_row(AgentBusinessRow::from_record(&record)?)?;
+        // Every agent write flows through here (create, status change,
+        // delete, restore), and the expert snapshot is keyed to the same
+        // rows: a status flip must not serve the stale catalog for a tick.
+        crate::expert_catalog::mark_expert_catalog_dirty();
+        Ok(())
     }
 
     fn update(&self, record: AgentBusinessRecord) -> KernelResult<()> {
         self.adapter
-            .update_row(AgentBusinessRow::from_record(&record)?)
+            .update_row(AgentBusinessRow::from_record(&record)?)?;
+        crate::expert_catalog::mark_expert_catalog_dirty();
+        Ok(())
     }
 
     fn get(&self, tenant_id: u64, agent_id: &str) -> KernelResult<Option<AgentBusinessRecord>> {

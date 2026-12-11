@@ -296,11 +296,13 @@ fn backend_administration_routes_are_served_by_the_backend_router() {
         )
         .await;
         assert_eq!(StatusCode::NOT_FOUND, status, "{body}");
+        // An empty id list is the tenant-wide mode, which only accepts the
+        // active/disabled pair; `deleted` stays explicit-ids-only.
         let (status, body) = send(
             "POST",
             "/backend/v3/api/ai/agents/bulk_status",
             agents_access_token("30001"),
-            Some(serde_json::json!({"agentIds": [], "targetStatus": "active"})),
+            Some(serde_json::json!({"agentIds": [], "targetStatus": "deleted"})),
         )
         .await;
         assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
