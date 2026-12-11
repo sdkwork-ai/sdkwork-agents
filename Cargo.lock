@@ -12183,6 +12183,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "sdkwork-utils-rust",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

@@ -1488,6 +1488,9 @@ importers:
       '@sdkwork/settings-mobile-react':
         specifier: workspace:*
         version: link:../../../sdkwork-appbase/packages/mobile-react/system/sdkwork-settings-mobile-react
+      '@sdkwork/utils':
+        specifier: workspace:*
+        version: link:../../../sdkwork-utils/packages/sdkwork-utils-typescript
       '@tailwindcss/vite':
         specifier: 'catalog:'
         version: 4.3.3(vite@8.3.5(@types/node@25.9.9)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))

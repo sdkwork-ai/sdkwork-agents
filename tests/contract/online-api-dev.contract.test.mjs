@@ -94,11 +94,15 @@ test('--api-origin may only confirm a declared edge', () => {
   );
 });
 
-test('architecture selects the PC or H5 browser surface', () => {
+test('architecture selects every shipped runtime surface', () => {
   assert.deepEqual(resolveSelectedSurfaces(undefined).map((surface) => surface.id), ['pc']);
   assert.deepEqual(resolveSelectedSurfaces('h5').map((surface) => surface.id), ['h5']);
-  assert.deepEqual(resolveSelectedSurfaces('all').map((surface) => surface.id), ['pc', 'h5']);
-  assert.throws(() => resolveSelectedSurfaces('desktop'), /must be pc, h5, or all/u);
+  assert.deepEqual(
+    resolveSelectedSurfaces('all').map((surface) => surface.id),
+    ['pc', 'h5', 'mini-program', 'flutter'],
+    'all selects every automated runner and skips the manual HarmonyOS target',
+  );
+  assert.throws(() => resolveSelectedSurfaces('desktop'), /--architecture must be one of/u);
 });
 
 test('same-origin fan-out keeps the renderer document local', () => {
@@ -120,7 +124,9 @@ test('same-origin fan-out keeps the renderer document local', () => {
   assert.equal(env.VITE_SDKWORK_AGENTS_PC_APPBASE_APP_API_BASE_URL, rendererOrigin);
   assert.equal(env.VITE_SDKWORK_AGENTS_PC_ENVIRONMENT, 'production');
   assert.equal(env.VITE_SDKWORK_AGENTS_PC_PROFILE_ID, 'cloud.production');
-  // The deployed renderer embeds no credential; the prod dev surface must match.
+  // The renderer process env carries no credential: the selected profile's
+  // committed public application token reaches the document through the Vite
+  // plugin, exactly like the deployed bundle.
   assert.equal(env.SDKWORK_ACCESS_TOKEN, undefined);
   assert.equal(env.SDKWORK_DEPLOYMENT_PROFILE, 'cloud');
   assert.equal(env.SDKWORK_ENVIRONMENT, 'production');

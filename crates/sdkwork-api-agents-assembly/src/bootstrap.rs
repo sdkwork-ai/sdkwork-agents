@@ -49,12 +49,48 @@ pub async fn assemble_api_router() -> anyhow::Result<ApiAssembly> {
         "sdkwork-agents",
         "SDKWork Agents API",
         router,
-        sdkwork_routes_agents_http_shared::combined_route_manifest(),
+        host_route_manifest()?,
         vec![sdkwork_routes_agents_http_shared::agent_request_context_injector()],
         Arc::new(sdkwork_web_bootstrap::AlwaysReady),
     )
     .map_err(anyhow::Error::msg)
 }
+
+/// Route manifest of the composed standalone gateway.
+///
+/// The contribution merges the dependency-owned app-api routers (IAM, Assets,
+/// Drive) into one axum router, so their route declarations must join the
+/// manifest in the same order. The Web Framework resolves request context and
+/// authorization from the composed manifest; a route present in the router but
+/// absent from the manifest is rejected with 404, which is exactly what broke
+/// credential entry when only the Agents routes were declared here.
+fn host_route_manifest() -> anyhow::Result<sdkwork_web_core::HttpRouteManifest> {
+    let mounts = [
+        sdkwork_web_bootstrap::RouteManifestMount {
+            owner: "sdkwork-iam",
+            manifest: sdkwork_routes_iam_app_api::gateway_route_manifest(),
+        },
+        sdkwork_web_bootstrap::RouteManifestMount {
+            owner: "sdkwork-assets",
+            manifest: sdkwork_api_assets_assembly::app_api_route_manifest(),
+        },
+        sdkwork_web_bootstrap::RouteManifestMount {
+            owner: "sdkwork-drive",
+            manifest: sdkwork_routes_drive_app_api::gateway_route_manifest(),
+        },
+    ];
+    sdkwork_web_bootstrap::merge_route_manifest_mounts(
+        "sdkwork-agents",
+        sdkwork_routes_agents_http_shared::combined_route_manifest(),
+        &mounts,
+    )
+    .map_err(|error| {
+        anyhow::anyhow!(
+            "compose host route manifest for dependency-owned app-api surfaces: {error}"
+        )
+    })
+}
+
 
 /// Assemble the Agents contribution against a caller-provided database pool so
 /// the platform cloud gateway can share its process-wide PostgreSQL pool.

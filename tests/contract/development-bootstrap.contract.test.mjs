@@ -148,7 +148,8 @@ test('Vite hands private development bootstrap tokens to IAM credential entry wi
     // shared IAM credential-entry Vite plugin; the app only hands over the
     // process env value and never serializes it itself.
     assert.match(vite, /createSdkworkCredentialEntryBootstrapVitePlugin/);
-    assert.match(vite, /environment:\s*resolveViteEnvironment\(mode, process\.env\)/);
+    assert.match(vite, /const environment = resolveViteEnvironment\(mode, process\.env\)/);
+    assert.match(vite, /createSdkworkCredentialEntryBootstrapVitePlugin\(\{[\s\S]*?environment,/);
     assert.match(vite, /process\.env\.SDKWORK_ACCESS_TOKEN/);
     assert.doesNotMatch(vite, /VITE_[A-Z0-9_]*ACCESS_TOKEN/);
     assert.doesNotMatch(vite, /__SDKWORK_DEVELOPMENT_ACCESS_TOKEN__/);

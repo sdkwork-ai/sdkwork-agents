@@ -107,11 +107,15 @@ Behavior:
 - **Cross-origin exception (`--browser-api-origin`).** The browser calls the edge
   directly. The deployed gateway must then allow the local renderer origin,
   otherwise every API call fails preflight; the runner prints a warning.
-- **Credential.** None is embedded, exactly like the deployed renderer
-  (`IAM_CREDENTIAL_ENTRY_SPEC.md` §4 only lets a *development* renderer receive a
-  bootstrap token). The surface boots to the login gate and you sign in
-  interactively against the online IAM; the session then carries the tokens the
-  deployed bundle would use.
+- **Credential.** Every surface initializes the selected profile's committed
+  public application access token (`SDKWORK_ACCESS_TOKEN`,
+  `token_class:application`): PC/H5 through
+  `createSdkworkPublicApplicationAccessTokenVitePlugin`, the mini program through
+  its generated runtime env, and Flutter through
+  `--dart-define-from-file=env/sdkwork.cloud.production.json`. It is SaaS
+  isolation material, not a session credential (`APP_ACCESS_TOKEN_SPEC.md`), so
+  credential entry can dispatch; you then sign in interactively against the
+  online IAM and the session tokens replace it.
 - **Fail closed.** An unavailable `<edge>/healthz` aborts startup (unless
   `--allow-unreachable`), and an origin outside the declared set is rejected. The
   dev surface never repoints a build or deploy profile.
