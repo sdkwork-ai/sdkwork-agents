@@ -53,6 +53,12 @@ Values are domain-only HTTPS origins. The profile is the only edge authority:
 selects one edge for every surface. Startup fails closed when the edge
 `/healthz` is unreachable, unless `--allow-unreachable` is passed explicitly.
 
+Renderer ports resolve in this order: `--port` (single surface only) →
+process environment (`SDKWORK_AGENTS_PC_INTERNAL_DEV_PORT` /
+`SDKWORK_AGENTS_H5_INTERNAL_DEV_PORT`) → the `cloud.production` profile →
+the registry default. The process override exists so a renderer can be moved
+onto an origin the deployed edge already allows without editing the profile.
+
 ## Runtime targets
 
 | Target | Local runner | How the edge reaches the client |
@@ -86,6 +92,50 @@ The value is the committed profile token materialized by
 `pnpm workflow:materialize-client-env` with the installation's
 `SDKWORK_DEPLOY_APPLICATION_ID`. No fixture, generated development bootstrap,
 private operator credential, or session token is embedded.
+
+### Registration and anchor
+
+The application is registered by the embedded IAM bootstrap at gateway boot:
+`ensure_tenant_application_from_app_root` reads
+[`agent.app.config.json`](../agent.app.config.json) and ensures the tenant
+application, the IAM installation, and the lifecycle environment row before the
+router accepts traffic (`IAM_APPLICATION_BOOTSTRAP_SPEC.md` §5.1). The
+installation's deploy-application anchor is the `app_id`/`aud` of every public
+application token.
+
+The deployed gateway also has to admit that anchor: its
+`GATEWAY_IAM_ALLOWED_AUDIENCES` must list it (a token naming an unlisted
+application is refused with `40103 IAM credential audience is not allowed for
+this application host`), and the installation must be `enabled` with an
+`active` `iam_application_installation_environment` row for every lifecycle a
+token claims.
+
+That anchor is recorded as `SDKWORK_DEPLOY_APPLICATION_ID` in
+[`etc/topology/base.env`](../etc/topology/base.env) and is therefore part of
+every resolved profile layer. Materializing the client matrix with it rewrites
+PC/H5 `.env.<profile-id>`, the mini program
+`config/mini-program/runtime-env.<profile-id>.json`, the Flutter
+`env/sdkwork.<profile-id>.json`, and the Harmony profile with a token that names
+the registered deployment instead of the `__SDKWORK_DEPLOY_APPLICATION_ID__`
+placeholder:
+
+```bash
+SDKWORK_DEPLOY_APPLICATION_ID=390154392411574272 pnpm workflow:materialize-client-env
+SDKWORK_DEPLOY_APPLICATION_ID=390154392411574272 \
+  node ../sdkwork-specs/tools/check-app-access-token-env.mjs --root .
+SDKWORK_DEPLOY_APPLICATION_ID=390154392411574272 \
+  node ../sdkwork-specs/tools/check-release-access-token-env.mjs --root .
+```
+
+The development bootstrap credential in
+`~/.sdkwork/agents/credentials/standalone.development.json` is a short-lived
+loopback fixture and is not the committed public token. When it expires, renew it
+through the canonical provider instead of editing the file:
+
+```bash
+node ../sdkwork-iam/scripts/dev/ensure-repo-bootstrap-access-token.mjs \
+  --repo-root . --environment development --refresh
+```
 
 - The client logs in interactively against the online IAM, exactly like the
   deployed client; after login the session tokens replace the public token in

@@ -2464,32 +2464,82 @@ pub fn expert_catalog_refresh_config() -> CatalogRefreshConfig {
     )
 }
 
-/// The catalogue cache the process installed, if any.
+/// The first catalogue cache the process installed, if any.
+///
+/// Kept for callers that only need one handle. Invalidation must not use this:
+/// a process can compose more than one Agents surface, and each surface owns a
+/// cache (see [`PROCESS_EXPERT_CATALOG_CACHES`]).
 #[cfg(feature = "postgres-sync")]
 pub fn expert_catalog_cache() -> Option<&'static ExpertCatalogCache> {
     PROCESS_EXPERT_CATALOG_CACHE.get()
 }
 
-/// Publish `cache` as the process-wide catalogue cache.
+/// Publish `cache` as a process-wide catalogue cache.
+///
+/// A deployment can compose the Agents app-api and backend-api contributions in
+/// the same process (the CloudRouter edge runtime does), and each contribution
+/// builds its own `AgentHttpState` and catalogue snapshot. Every installed cache
+/// is retained here so a write served by one surface invalidates all of them;
+/// keeping only the first would leave the public market on the other surface
+/// serving a snapshot taken before the write.
 #[cfg(feature = "postgres-sync")]
 pub fn install_expert_catalog_cache(cache: ExpertCatalogCache) {
-    let _ = PROCESS_EXPERT_CATALOG_CACHE.set(cache);
+    let _ = PROCESS_EXPERT_CATALOG_CACHE.set(cache.clone());
+    let mut caches = PROCESS_EXPERT_CATALOG_CACHES
+        .get_or_init(|| Mutex::new(Vec::new()))
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    let pointer = Arc::as_ptr(&cache);
+    if caches.iter().any(|cached| cached.as_ptr() == pointer) {
+        return;
+    }
+    // Drop entries whose owning state was already shut down, so a test or a
+    // re-bootstrap cannot grow this registry for the life of the process.
+    caches.retain(|cached| cached.strong_count() > 0);
+    caches.push(Arc::downgrade(&cache));
 }
 
-/// Mark the process-wide catalogue cache stale after a catalog write.
+/// Mark every installed catalogue cache stale after a catalog write.
 ///
-/// The write paths that do not own the cache ([`ExpertCatalogStore`]
-/// implementations outside this module) reach it through this process-wide
-/// handle; without an installed cache this is a no-op.
+/// The write paths that do not own a cache ([`ExpertCatalogStore`]
+/// implementations outside this module, and the managed-agent repository whose
+/// status writes feed the market) reach every surface through this handle.
+/// Without an installed cache this is a no-op.
 #[cfg(feature = "postgres-sync")]
 pub fn mark_expert_catalog_dirty() {
-    if let Some(cache) = expert_catalog_cache() {
-        cache.mark_dirty();
-    }
+    let Some(registry) = PROCESS_EXPERT_CATALOG_CACHES.get() else {
+        return;
+    };
+    mark_catalog_caches_dirty(registry);
+}
+
+/// Marks every live cache in `registry` dirty and drops dead handles.
+#[cfg(feature = "postgres-sync")]
+fn mark_catalog_caches_dirty(registry: &CatalogCacheRegistry) {
+    let mut caches = registry.lock().unwrap_or_else(|poison| poison.into_inner());
+    caches.retain(|cached| match cached.upgrade() {
+        Some(cache) => {
+            cache.mark_dirty();
+            true
+        }
+        None => false,
+    });
 }
 
 #[cfg(feature = "postgres-sync")]
 static PROCESS_EXPERT_CATALOG_CACHE: std::sync::OnceLock<ExpertCatalogCache> =
+    std::sync::OnceLock::new();
+
+/// Handles of every catalogue cache installed in this process.
+#[cfg(feature = "postgres-sync")]
+type CatalogCacheRegistry = Mutex<Vec<std::sync::Weak<CatalogCache<ExpertCatalogSnapshot>>>>;
+
+/// Registry of every catalogue cache installed in this process.
+///
+/// Weak handles keep the registry from extending the lifetime of an
+/// `AgentHttpState` that has already been dropped.
+#[cfg(feature = "postgres-sync")]
+static PROCESS_EXPERT_CATALOG_CACHES: std::sync::OnceLock<CatalogCacheRegistry> =
     std::sync::OnceLock::new();
 
 /// One optional numeric environment value, falling back to `default`.
@@ -3534,6 +3584,68 @@ mod tests {
         );
         assert_eq!(merged[1].slug, "seeded");
         assert_eq!(merged[1].division_code, "data");
+    }
+
+    /// A process can compose the Agents app-api and backend-api surfaces
+    /// separately, each with its own catalogue cache. An agent status write runs
+    /// through one surface, so invalidating only the first installed cache
+    /// leaves the public market on the other surface stale.
+    #[cfg(feature = "postgres-sync")]
+    #[test]
+    fn catalog_writes_invalidate_every_installed_surface_cache() {
+        let app_cache = Arc::new(CatalogCache::new("test.expert_catalog.app"));
+        let backend_cache = Arc::new(CatalogCache::new("test.expert_catalog.backend"));
+        let retired_cache = Arc::new(CatalogCache::new("test.expert_catalog.retired"));
+        let publish = |cache: &CatalogCache<ExpertCatalogSnapshot>| {
+            cache.publish(
+                1,
+                ExpertCatalogSnapshot::new(1, 0, Vec::new(), Vec::new(), 1),
+            );
+        };
+        publish(app_cache.as_ref());
+        publish(backend_cache.as_ref());
+        let registry = Mutex::new(vec![
+            Arc::downgrade(&app_cache),
+            Arc::downgrade(&backend_cache),
+            Arc::downgrade(&retired_cache),
+        ]);
+        drop(retired_cache);
+        assert!(!app_cache.is_dirty());
+        assert!(!backend_cache.is_dirty());
+
+        mark_catalog_caches_dirty(&registry);
+
+        assert!(
+            app_cache.is_dirty(),
+            "the app-api market cache must be invalidated by a backend write"
+        );
+        assert!(
+            backend_cache.is_dirty(),
+            "the backend cache must be invalidated by the same write"
+        );
+        assert_eq!(
+            2,
+            registry.lock().unwrap().len(),
+            "a dropped surface must not be retained by the registry"
+        );
+    }
+
+    /// The install entrypoint is what the Agents app-api and backend-api states
+    /// call; a cache it does not register would never see a write on the other
+    /// surface.
+    #[cfg(feature = "postgres-sync")]
+    #[test]
+    fn installing_a_catalog_cache_registers_it_for_invalidation() {
+        let cache = Arc::new(CatalogCache::new("test.expert_catalog.install"));
+        cache.publish(
+            1,
+            ExpertCatalogSnapshot::new(1, 0, Vec::new(), Vec::new(), 1),
+        );
+        install_expert_catalog_cache(cache.clone());
+
+        mark_expert_catalog_dirty();
+
+        assert!(cache.is_dirty());
     }
 
     fn collection(collection_code: &str) -> ExpertCollectionRow {

@@ -3647,7 +3647,8 @@ where
             .insert_row(AgentBusinessRow::from_record(&record)?)?;
         // Every agent write flows through here (create, status change,
         // delete, restore), and the expert snapshot is keyed to the same
-        // rows: a status flip must not serve the stale catalog for a tick.
+        // rows: a status flip must not serve the stale catalog for a tick on
+        // any surface composed in this process.
         crate::expert_catalog::mark_expert_catalog_dirty();
         Ok(())
     }

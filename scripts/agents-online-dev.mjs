@@ -125,7 +125,13 @@ function readSurfacePorts(profileEnv, overrides = {}) {
     if (surface.kind !== 'vite') {
       continue;
     }
-    const raw = overrides[surface.id] ?? profileEnv[surface.portEnv] ?? surface.defaultPort;
+    // CLI `--port` wins, then a per-surface process override (useful when the
+    // deployed edge only allows a specific local origin), then the profile, then
+    // the registry default.
+    const raw = overrides[surface.id]
+      ?? process.env[surface.portEnv]
+      ?? profileEnv[surface.portEnv]
+      ?? surface.defaultPort;
     const port = Number(raw);
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       throw new Error(`${surface.portEnv} must be an integer TCP port between 1 and 65535, got ${raw}.`);
