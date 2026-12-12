@@ -140,28 +140,12 @@ pub(crate) fn normalize_organization_scope_id(value: &str) -> Option<String> {
     Some(mapped_organization_scope_id(value.as_str()).to_string())
 }
 
-/// Deterministic string-plane -> numeric scope mapping: FNV-1a 64 with a
-/// splitmix64 avalanche finalizer, masked into the positive `i64` range
-/// (persistence binds scopes as `BIGINT`) and never `0`, so a mapped
-/// enterprise scope can never alias the tenant-wide sentinel. The mapping
-/// is a pure function of the organization id — stable across processes
-/// and restarts.
+/// The canonical string-plane -> numeric scope projection lives in
+/// `sdkwork_utils_rust::organization_scope_id` so every numeric-lane
+/// module (agents, plugins, mcp, llm, memory, knowledgebase,
+/// deployments) resolves the same enterprise to the same numeric scope.
 fn mapped_organization_scope_id(value: &str) -> u64 {
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in value.as_bytes() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
-    }
-    let mut mixed = hash.wrapping_add(0x9e37_79b9_7f4a_7c15);
-    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    mixed ^= mixed >> 31;
-    let mapped = mixed & ((1u64 << 63) - 1);
-    if mapped == 0 {
-        1
-    } else {
-        mapped
-    }
+    sdkwork_utils_rust::mapped_organization_scope_id(value)
 }
 
 pub(crate) fn parse_owner_user_id(value: &str) -> KernelResult<u64> {
