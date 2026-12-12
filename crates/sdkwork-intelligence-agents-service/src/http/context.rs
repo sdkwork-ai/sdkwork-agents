@@ -1,5 +1,7 @@
 use crate::response::ApiProblem;
-use crate::validation::{parse_organization_id, parse_owner_user_id, parse_tenant_id};
+use crate::validation::{
+    normalize_organization_scope_id, parse_organization_id, parse_owner_user_id, parse_tenant_id,
+};
 use sdkwork_agent_kernel::PolicySubject;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,7 +32,11 @@ impl AgentRequestContext {
     }
 
     pub fn with_organization_id(mut self, organization_id: impl Into<String>) -> Self {
-        self.organization_id = Some(organization_id.into());
+        // The organization scope crosses from the IAM string plane
+        // (`iamorg-<uuid>`) into the agents numeric plane here; normalize
+        // once so every downstream `parse_organization_id` sees a numeric
+        // scope that still identifies exactly this organization.
+        self.organization_id = normalize_organization_scope_id(&organization_id.into());
         self
     }
 
@@ -74,9 +80,17 @@ pub(crate) struct RequestScope {
 impl RequestScope {
     pub(crate) fn from_context(context: AgentRequestContext) -> Self {
         let subject = context.subject();
+        // Idempotent: contexts built through `with_organization_id` are
+        // already numeric; contexts assembled field-by-field still get
+        // the string-plane -> numeric mapping here.
+        let organization_id = context
+            .organization_id
+            .as_deref()
+            .and_then(normalize_organization_scope_id)
+            .unwrap_or_else(|| "0".to_string());
         Self {
             tenant_id: context.tenant_id.clone(),
-            organization_id: context.organization_id.unwrap_or_else(|| "0".to_string()),
+            organization_id,
             owner_user_id: context.owner_user_id.clone(),
             subject,
         }
@@ -113,5 +127,61 @@ impl RequestScope {
     /// resolve to the platform sentinel `0`.
     pub(crate) fn organization_id_u64(&self) -> Result<u64, ApiProblem> {
         parse_organization_id(self.organization_id.as_str()).map_err(ApiProblem::from_kernel_error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scope_for(organization_id: &str) -> RequestScope {
+        RequestScope::from_context(
+            AgentRequestContext::new("100001", "30001").with_organization_id(organization_id),
+        )
+    }
+
+    #[test]
+    fn iam_organization_scope_resolves_to_its_own_numeric_scope() {
+        // Production regression: `agents.list` answered 40001
+        // (`organization_id must be int64 string`) for every enterprise
+        // session because the IAM string-plane id reached the numeric
+        // parser verbatim.
+        let enterprise = scope_for("iamorg-25d391c8-2a37-41f4-8b66-5d03f235147e");
+        let mapped = enterprise
+            .organization_id_u64()
+            .expect("enterprise scope must resolve numerically");
+        assert_ne!(
+            mapped, 0,
+            "an enterprise scope is never the tenant sentinel"
+        );
+
+        let other = scope_for("iamorg-00000000-0000-4000-8000-000000000001");
+        assert_ne!(
+            mapped,
+            other.organization_id_u64().expect("other enterprise scope"),
+            "distinct enterprises must resolve to distinct scopes"
+        );
+    }
+
+    #[test]
+    fn numeric_and_absent_organization_scopes_keep_their_meaning() {
+        assert_eq!(
+            scope_for("0")
+                .organization_id_u64()
+                .expect("sentinel scope"),
+            0
+        );
+        assert_eq!(
+            scope_for("200001")
+                .organization_id_u64()
+                .expect("legacy numeric scope"),
+            200001
+        );
+        let absent = RequestScope::from_context(AgentRequestContext::new("100001", "30001"));
+        assert_eq!(
+            absent.organization_id_u64().expect("absent scope"),
+            0,
+            "absent organization resolves to the tenant-wide sentinel"
+        );
     }
 }

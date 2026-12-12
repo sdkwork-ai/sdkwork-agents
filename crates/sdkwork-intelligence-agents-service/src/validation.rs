@@ -109,6 +109,61 @@ pub(crate) fn parse_organization_id(value: &str) -> KernelResult<u64> {
     parse_int64_string_field(value, "organization_id")
 }
 
+/// Normalize a *server-resolved* organization scope into the numeric scope
+/// agents rows are keyed by.
+///
+/// IAM organization principals carry the string-plane organization id
+/// (`iamorg-<uuid>`; enterprise organizations are `data_boundary_kind =
+/// organization`, so an enterprise session must only ever see its own
+/// organization's rows). Agents rows instead carry a numeric `u64`
+/// organization id, so the string-plane id cannot be forwarded verbatim:
+/// doing so failed every agents call from an ORGANIZATION-scoped session
+/// with `organization_id must be int64 string` (40001). Mapping it
+/// deterministically to a stable numeric scope preserves the boundary —
+/// reads and writes for one enterprise converge on one numeric scope and
+/// never on another enterprise's or on the tenant-wide sentinel `0` —
+/// while numeric legacy scopes (`0`, snowflake ids) pass through
+/// unchanged. Blank values normalize to `None`, which callers resolve to
+/// the tenant-wide sentinel.
+///
+/// This normalization applies only to scopes the server resolved from the
+/// credential. Client-supplied organization ids keep flowing through the
+/// strict [`parse_organization_id`] validation.
+pub(crate) fn normalize_organization_scope_id(value: &str) -> Option<String> {
+    let value = trim(value);
+    if value.is_empty() {
+        return None;
+    }
+    if value.parse::<u64>().is_ok() {
+        return Some(value.to_owned());
+    }
+    Some(mapped_organization_scope_id(value.as_str()).to_string())
+}
+
+/// Deterministic string-plane -> numeric scope mapping: FNV-1a 64 with a
+/// splitmix64 avalanche finalizer, masked into the positive `i64` range
+/// (persistence binds scopes as `BIGINT`) and never `0`, so a mapped
+/// enterprise scope can never alias the tenant-wide sentinel. The mapping
+/// is a pure function of the organization id — stable across processes
+/// and restarts.
+fn mapped_organization_scope_id(value: &str) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in value.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let mut mixed = hash.wrapping_add(0x9e37_79b9_7f4a_7c15);
+    mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+    mixed = (mixed ^ (mixed >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+    mixed ^= mixed >> 31;
+    let mapped = mixed & ((1u64 << 63) - 1);
+    if mapped == 0 {
+        1
+    } else {
+        mapped
+    }
+}
+
 pub(crate) fn parse_owner_user_id(value: &str) -> KernelResult<u64> {
     parse_int64_string_field(value, "owner_user_id")
 }
@@ -266,6 +321,50 @@ mod tests {
             }
             _ => panic!("expected validation error"),
         }
+    }
+
+    #[test]
+    fn normalize_organization_scope_id_passes_numeric_scopes_through() {
+        assert_eq!(normalize_organization_scope_id("0"), Some("0".to_owned()));
+        assert_eq!(
+            normalize_organization_scope_id("200001"),
+            Some("200001".to_owned())
+        );
+        assert_eq!(normalize_organization_scope_id(""), None);
+        assert_eq!(normalize_organization_scope_id("   "), None);
+    }
+
+    #[test]
+    fn normalize_organization_scope_id_maps_iam_organization_ids_stably() {
+        // Regression (production trace fda749b3-…): an ORGANIZATION-scoped
+        // enterprise session carries `iamorg-<uuid>`; it must map to a
+        // stable numeric scope of its own — never the tenant-wide `0`
+        // sentinel another enterprise could share — so the enterprise
+        // only ever queries its own organization's agents.
+        let enterprise_a = "iamorg-25d391c8-2a37-41f4-8b66-5d03f235147e";
+        let enterprise_b = "iamorg-00000000-0000-4000-8000-000000000001";
+        let mapped_a = normalize_organization_scope_id(enterprise_a).expect("mapped scope");
+        let mapped_b = normalize_organization_scope_id(enterprise_b).expect("mapped scope");
+        assert_eq!(
+            mapped_a,
+            normalize_organization_scope_id(enterprise_a).expect("mapped scope"),
+            "the mapping must be deterministic across calls"
+        );
+        assert_ne!(mapped_a, mapped_b, "distinct enterprises must not merge");
+        assert_ne!(
+            mapped_a, "0",
+            "a mapped enterprise scope is never the sentinel"
+        );
+        let parsed: u64 = mapped_a.parse().expect("mapped scope is numeric");
+        assert_ne!(parsed, 0);
+        assert!(
+            parsed < (1u64 << 63),
+            "mapped scope must fit the BIGINT persistence binding"
+        );
+        assert_eq!(
+            parse_organization_id(&mapped_a).expect("mapped scope parses downstream"),
+            parsed
+        );
     }
 
     #[test]
