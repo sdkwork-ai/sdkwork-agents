@@ -361,13 +361,31 @@ pub fn agent_request_context_injector() -> Arc<dyn DomainContextInjector> {
     Arc::new(AgentRequestContextInjector)
 }
 
+/// The numeric organization scope the Agents service can represent.
+///
+/// Agents rows are scoped by a `u64` organization id (`0` is the
+/// tenant-wide sentinel every persisted agent carries) and the service
+/// parses the scope with `parse_organization_id` at every entry point. IAM
+/// organization principals carry the string-plane id (`iamorg-<uuid>`)
+/// instead, which the numeric scope cannot represent: forwarding it made
+/// every agents call from an ORGANIZATION-scoped session fail with
+/// `organization_id must be int64 string` (40001) even though the server
+/// resolved the organization from the token correctly. Only forward
+/// organization ids the numeric scope can represent; every other case
+/// falls back to the service's tenant-wide sentinel `0`.
+fn agents_organization_scope(organization_id: Option<&str>) -> Option<String> {
+    organization_id
+        .filter(|value| value.parse::<u64>().is_ok())
+        .map(str::to_owned)
+}
+
 fn agent_request_context_from_web_request(
     context: &WebRequestContext,
 ) -> Option<AgentRequestContext> {
     let principal = context.principal.as_ref()?;
     let tenant_id = principal.tenant_id().to_string();
     let subject_id = principal.user_id().to_string();
-    let organization_id = principal.organization_id().map(str::to_owned);
+    let organization_id = agents_organization_scope(principal.organization_id());
     let roles = principal.scopes.permission_scope.clone();
     let mut agent_context = AgentRequestContext::new(tenant_id, subject_id.clone())
         .with_subject_id(subject_id)
@@ -462,7 +480,7 @@ pub async fn build_served_combined_router(
 #[cfg(test)]
 mod tests {
     use super::{
-        agents_service_security_policy, parse_agents_web_environment,
+        agents_organization_scope, agents_service_security_policy, parse_agents_web_environment,
         resolve_agents_web_environment_from_process_env,
     };
     use sdkwork_agents_contract::env_test_lock;
@@ -606,5 +624,28 @@ mod tests {
         std::env::remove_var("SDKWORK_ENVIRONMENT");
         std::env::remove_var("SDKWORK_AGENTS_ENVIRONMENT");
         assert!(result.is_err());
+    }
+
+    /// Regression: an ORGANIZATION-scoped IAM principal carries the
+    /// string-plane organization id (`iamorg-<uuid>`). Forwarding it into
+    /// the numeric agents scope made `agents.list` (and every other agents
+    /// operation) fail with `organization_id must be int64 string` (40001).
+    /// Only numeric organization scopes may cross the boundary; the IAM
+    /// string-plane id resolves to the service's tenant-wide sentinel
+    /// instead of being forwarded.
+    #[test]
+    fn organization_scope_forwards_only_numeric_organization_ids() {
+        assert_eq!(agents_organization_scope(Some("0")), Some("0".to_owned()));
+        assert_eq!(
+            agents_organization_scope(Some("200001")),
+            Some("200001".to_owned())
+        );
+        assert_eq!(
+            agents_organization_scope(Some("iamorg-25d391c8-2a37-41f4-8b66-5d03f235147e")),
+            None
+        );
+        assert_eq!(agents_organization_scope(Some("org-1")), None);
+        assert_eq!(agents_organization_scope(Some("")), None);
+        assert_eq!(agents_organization_scope(None), None);
     }
 }
