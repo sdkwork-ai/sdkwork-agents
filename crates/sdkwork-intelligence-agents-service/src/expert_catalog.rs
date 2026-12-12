@@ -1841,30 +1841,55 @@ static EXPERT_DETAIL_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new
 /// The count is one grouped aggregation over the expert rows (served by
 /// `idx_ai_agent_expert_catalog_order`) instead of a correlated `count(*)` per
 /// division, which used to rescan the tenant's agent population once per row.
+/// The aggregation keys on the same generated division column the expert
+/// reads serve (`expert_division_code`, bare code, falling back to the
+/// manifest category code for rows written before the projection existed),
+/// normalized back to the `expert-<code>` storage spelling the taxonomy
+/// rows carry; keying on `category_code` alone silently counted zero for
+/// experts whose manifest carries only the division projection.
+///
+/// Scope is the caller's organization plus the tenant-wide sentinel `0`:
+/// the seeded taxonomy lives at organization `0`, and an
+/// organization-scoped session (whose numeric scope is never the sentinel)
+/// must still see it. When both scopes carry the same division, the
+/// caller's own row wins (`DISTINCT ON` ordered by scope preference).
 #[cfg(feature = "postgres-sync")]
-const EXPERT_DIVISIONS_SQL: &str = "SELECT c.category_code, \
+const EXPERT_DIVISIONS_SQL: &str = "WITH visible_categories AS ( \
+        SELECT DISTINCT ON (c.category_code) c.* \
+        FROM ai_agent_category c \
+        WHERE c.tenant_id = $1 AND c.organization_id IN ($2, 0) \
+          AND c.deleted_at IS NULL AND c.status = 1 \
+          AND c.category_code LIKE 'expert-%' \
+        ORDER BY c.category_code, (c.organization_id = $2) DESC \
+    ) \
+    SELECT vc.category_code, \
         COALESCE((SELECT t.value FROM ai_agent_category_translation t \
-            WHERE t.tenant_id = c.tenant_id AND t.organization_id = c.organization_id \
-              AND t.category_code = c.category_code AND t.locale = 'zh-CN' \
-              AND t.field_name = 'name'), c.name) AS name_zh, \
+            WHERE t.tenant_id = vc.tenant_id AND t.organization_id = vc.organization_id \
+              AND t.category_code = vc.category_code AND t.locale = 'zh-CN' \
+              AND t.field_name = 'name'), vc.name) AS name_zh, \
         COALESCE((SELECT t.value FROM ai_agent_category_translation t \
-            WHERE t.tenant_id = c.tenant_id AND t.organization_id = c.organization_id \
-              AND t.category_code = c.category_code AND t.locale = 'en-US' \
-              AND t.field_name = 'name'), c.name) AS name_en, \
-        c.sort_order, \
+            WHERE t.tenant_id = vc.tenant_id AND t.organization_id = vc.organization_id \
+              AND t.category_code = vc.category_code AND t.locale = 'en-US' \
+              AND t.field_name = 'name'), vc.name) AS name_en, \
+        vc.sort_order, \
         COALESCE(counts.expert_count, 0) AS expert_count \
-    FROM ai_agent_category c \
+    FROM visible_categories vc \
     LEFT JOIN ( \
-        SELECT a.category_code, count(*) AS expert_count \
-        FROM ai_agent a \
-        WHERE a.tenant_id = $1 AND a.organization_id = $2 \
-          AND a.deleted_at IS NULL AND a.status = 1 \
-          AND a.manifest_json->>'domain' = 'experts' \
-        GROUP BY a.category_code \
-    ) AS counts ON counts.category_code = c.category_code \
-    WHERE c.tenant_id = $1 AND c.organization_id = $2 AND c.deleted_at IS NULL \
-      AND c.status = 1 AND c.category_code LIKE 'expert-%' \
-    ORDER BY c.sort_order ASC, c.category_code ASC";
+        SELECT CASE WHEN scoped.raw_code LIKE 'expert-%' THEN scoped.raw_code \
+                    ELSE 'expert-' || scoped.raw_code END AS division_category_code, \
+               count(*) AS expert_count \
+        FROM ( \
+            SELECT COALESCE(NULLIF(a.expert_division_code, ''), NULLIF(a.category_code, '')) AS raw_code \
+            FROM ai_agent a \
+            WHERE a.tenant_id = $1 AND a.organization_id IN ($2, 0) \
+              AND a.deleted_at IS NULL AND a.status = 1 \
+              AND a.manifest_json->>'domain' = 'experts' \
+              AND a.manifest_json->>'manifest_type' = 'agent' \
+        ) scoped \
+        WHERE scoped.raw_code IS NOT NULL \
+        GROUP BY 1 \
+    ) AS counts ON counts.division_category_code = vc.category_code \
+    ORDER BY vc.sort_order ASC, vc.category_code ASC";
 
 /// Every published expert of one tenant scope, in catalog order.
 ///
@@ -1987,6 +2012,270 @@ impl PostgresExpertCatalogStore {
             cache.mark_dirty();
         }
     }
+
+    /// The tenant-wide lane expert rows, served from the published snapshot when
+    /// this process holds one so an organization-scoped read stays cache-backed.
+    fn shared_scope_experts(&self, tenant_id: u64) -> KernelResult<Vec<ExpertRecord>> {
+        if let Some(snapshot) = self.snapshot(tenant_id, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID) {
+            return Ok(snapshot.rows.clone());
+        }
+        load_scope_experts(&self.pool, tenant_id, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID)
+    }
+
+    /// One expert row read from exactly one organization lane.
+    fn expert_in(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        slug: &str,
+    ) -> KernelResult<Option<ExpertRecord>> {
+        let row = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(EXPERT_DETAIL_SQL.as_str()),
+            tenant_id as i64,
+            organization_id as i64,
+            slug
+        )?;
+        row.as_ref().map(row_to_expert).transpose()
+    }
+
+    /// One persona row read from exactly one organization lane.
+    fn persona_in(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        expert_agent_id: &str,
+        locale: &str,
+    ) -> KernelResult<Option<ExpertPersonaRecord>> {
+        let query = "SELECT p.expert_agent_id, \
+            COALESCE(a.manifest_json #>> '{expert,slug}', '') AS expert_slug, \
+            p.locale, p.persona_text, p.content_sha256 \
+            FROM ai_expert_persona p \
+            LEFT JOIN ai_agent a \
+              ON a.tenant_id = p.tenant_id AND a.organization_id = p.organization_id \
+             AND a.agent_id = p.expert_agent_id \
+            WHERE p.tenant_id = $1 AND p.organization_id = $2 \
+              AND p.expert_agent_id = $3 AND p.locale = $4 \
+            LIMIT 1";
+        let row = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(query),
+            tenant_id as i64,
+            organization_id as i64,
+            expert_agent_id,
+            locale
+        )?;
+        row.as_ref()
+            .map(|row| {
+                Ok(ExpertPersonaRecord {
+                    expert_agent_id: row.try_get("expert_agent_id").map_err(row_error)?,
+                    expert_slug: row.try_get("expert_slug").map_err(row_error)?,
+                    locale: row.try_get("locale").map_err(row_error)?,
+                    persona_text: row.try_get("persona_text").map_err(row_error)?,
+                    content_sha256: row.try_get("content_sha256").map_err(row_error)?,
+                })
+            })
+            .transpose()
+    }
+
+    /// The persona rows of one locale read from exactly one organization lane.
+    fn personas_in(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        locale: &str,
+    ) -> KernelResult<Vec<ExpertPersonaRecord>> {
+        let query = "SELECT p.expert_agent_id, \
+            COALESCE(a.manifest_json #>> '{expert,slug}', '') AS expert_slug, \
+            p.locale, p.persona_text, p.content_sha256 \
+            FROM ai_expert_persona p \
+            LEFT JOIN ai_agent a \
+              ON a.tenant_id = p.tenant_id AND a.organization_id = p.organization_id \
+             AND a.agent_id = p.expert_agent_id \
+            WHERE p.tenant_id = $1 AND p.organization_id = $2 AND p.locale = $3 \
+            ORDER BY p.expert_agent_id ASC";
+        let rows = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(query),
+            tenant_id as i64,
+            organization_id as i64,
+            locale
+        )?;
+        rows.iter()
+            .map(|row| {
+                Ok(ExpertPersonaRecord {
+                    expert_agent_id: row.try_get("expert_agent_id").map_err(row_error)?,
+                    expert_slug: row.try_get("expert_slug").map_err(row_error)?,
+                    locale: row.try_get("locale").map_err(row_error)?,
+                    persona_text: row.try_get("persona_text").map_err(row_error)?,
+                    content_sha256: row.try_get("content_sha256").map_err(row_error)?,
+                })
+            })
+            .collect()
+    }
+
+    /// The teams of exactly one organization lane, ordered as the catalog table
+    /// orders them.
+    fn teams_in(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+    ) -> KernelResult<Vec<ExpertTeamRow>> {
+        let teams_query = format!(
+            "SELECT {TEAM_SELECT} FROM ai_expert_team \
+             WHERE tenant_id = $1 AND organization_id = $2 AND deleted_at IS NULL AND status = 1 \
+             ORDER BY sort_order ASC, team_id ASC"
+        );
+        let members_query = format!(
+            "SELECT {TEAM_MEMBER_SELECT} \
+             FROM ai_expert_team_member m \
+             LEFT JOIN ai_agent a \
+               ON a.tenant_id = m.tenant_id AND a.organization_id = m.organization_id \
+              AND a.agent_id = m.expert_agent_id \
+             WHERE m.tenant_id = $1 AND m.organization_id = $2 AND m.deleted_at IS NULL \
+             ORDER BY m.team_id ASC, m.position ASC"
+        );
+        let team_rows = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(teams_query.as_str()),
+            tenant_id as i64,
+            organization_id as i64
+        )?;
+        let member_rows = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(members_query.as_str()),
+            tenant_id as i64,
+            organization_id as i64
+        )?;
+        team_rows
+            .iter()
+            .map(|team| team_from_rows(team, &member_rows))
+            .collect()
+    }
+
+    /// One team read from exactly one organization lane.
+    fn team_in(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        team_id: &str,
+    ) -> KernelResult<Option<ExpertTeamRow>> {
+        let teams_query = format!(
+            "SELECT {TEAM_SELECT} FROM ai_expert_team \
+             WHERE tenant_id = $1 AND organization_id = $2 AND team_id = $3 \
+               AND deleted_at IS NULL AND status = 1 \
+             LIMIT 1"
+        );
+        let members_query = format!(
+            "SELECT {TEAM_MEMBER_SELECT} \
+             FROM ai_expert_team_member m \
+             LEFT JOIN ai_agent a \
+               ON a.tenant_id = m.tenant_id AND a.organization_id = m.organization_id \
+              AND a.agent_id = m.expert_agent_id \
+             WHERE m.tenant_id = $1 AND m.organization_id = $2 AND m.team_id = $3 \
+               AND m.deleted_at IS NULL \
+             ORDER BY m.position ASC"
+        );
+        let team_row = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(teams_query.as_str()),
+            tenant_id as i64,
+            organization_id as i64,
+            team_id
+        )?;
+        let Some(team) = team_row else {
+            return Ok(None);
+        };
+        let member_rows = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(members_query.as_str()),
+            tenant_id as i64,
+            organization_id as i64,
+            team_id
+        )?;
+        Ok(Some(team_from_rows(&team, &member_rows)?))
+    }
+
+    /// The curated collections of exactly one organization lane.
+    fn collections_in(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+    ) -> KernelResult<Vec<ExpertCollectionRow>> {
+        let collections_query = format!(
+            "SELECT {COLLECTION_SELECT} FROM ai_expert_collection \
+             WHERE tenant_id = $1 AND organization_id = $2 AND deleted_at IS NULL AND status = 1 \
+             ORDER BY sort_order ASC, collection_code ASC"
+        );
+        let items_query = format!(
+            "SELECT {COLLECTION_ITEM_SELECT} \
+             FROM ai_expert_collection_item i \
+             LEFT JOIN ai_agent a \
+               ON a.tenant_id = i.tenant_id AND a.organization_id = i.organization_id \
+              AND a.agent_id = i.expert_agent_id \
+             WHERE i.tenant_id = $1 AND i.organization_id = $2 AND i.deleted_at IS NULL \
+             ORDER BY i.collection_code ASC, i.position ASC"
+        );
+        let collection_rows = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(collections_query.as_str()),
+            tenant_id as i64,
+            organization_id as i64
+        )?;
+        let item_rows = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(items_query.as_str()),
+            tenant_id as i64,
+            organization_id as i64
+        )?;
+        collection_rows
+            .iter()
+            .map(|collection| collection_from_rows(collection, &item_rows))
+            .collect()
+    }
+
+    /// One collection read from exactly one organization lane.
+    fn collection_in(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        collection_code: &str,
+    ) -> KernelResult<Option<ExpertCollectionRow>> {
+        let collections_query = format!(
+            "SELECT {COLLECTION_SELECT} FROM ai_expert_collection \
+             WHERE tenant_id = $1 AND organization_id = $2 AND collection_code = $3 \
+               AND deleted_at IS NULL AND status = 1 \
+             LIMIT 1"
+        );
+        let items_query = format!(
+            "SELECT {COLLECTION_ITEM_SELECT} \
+             FROM ai_expert_collection_item i \
+             LEFT JOIN ai_agent a \
+               ON a.tenant_id = i.tenant_id AND a.organization_id = i.organization_id \
+              AND a.agent_id = i.expert_agent_id \
+             WHERE i.tenant_id = $1 AND i.organization_id = $2 AND i.collection_code = $3 \
+               AND i.deleted_at IS NULL \
+             ORDER BY i.position ASC"
+        );
+        let collection_row = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(collections_query.as_str()),
+            tenant_id as i64,
+            organization_id as i64,
+            collection_code
+        )?;
+        let Some(collection) = collection_row else {
+            return Ok(None);
+        };
+        let item_rows = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(items_query.as_str()),
+            tenant_id as i64,
+            organization_id as i64,
+            collection_code
+        )?;
+        Ok(Some(collection_from_rows(&collection, &item_rows)?))
+    }
 }
 
 /// Metric label of the process-wide expert catalog cache.
@@ -2010,6 +2299,49 @@ pub const EXPERT_CATALOG_DEFAULT_TENANT_ID: u64 = 100_001;
 /// Organization lane the expert catalog is seeded and served for.
 #[cfg(feature = "postgres-sync")]
 pub const EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID: u64 = 0;
+
+/// Whether `organization_id` is the tenant-wide lane the catalog is seeded in.
+#[cfg(feature = "postgres-sync")]
+fn is_shared_catalog_scope(organization_id: u64) -> bool {
+    organization_id == EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID
+}
+
+/// The catalog lanes one request reads, caller's own lane first.
+///
+/// `database/seeds/common/003_expert_catalog.sql` writes the authored catalog at
+/// organization `0` ([`EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID`]), and
+/// `EXPERTS_CATALOG_SPEC` section 3 makes visibility the caller's **tenant**
+/// scope, so an organization-scoped session (whose numeric scope is never the
+/// sentinel) must still see the seeded catalog. The caller's own lane is read
+/// first so an organization that curates its own expert, team or shelf overrides
+/// the shared row instead of seeing it twice.
+#[cfg(feature = "postgres-sync")]
+fn catalog_read_scopes(organization_id: u64) -> impl Iterator<Item = u64> {
+    std::iter::once(organization_id)
+        .chain((!is_shared_catalog_scope(organization_id)).then_some(
+            EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID,
+        ))
+}
+
+/// Append the shared-lane rows the caller's own lane does not override.
+///
+/// `key` is the catalog identity of a row (`slug`, `team_id`, `collection_code`,
+/// `expert_agent_id`): a row the caller's lane already carries wins, so a merged
+/// read never serves two rows for one catalog entry.
+#[cfg(feature = "postgres-sync")]
+fn merge_catalog_scopes<T, K, F>(own: Vec<T>, shared: Vec<T>, key: F) -> Vec<T>
+where
+    K: std::hash::Hash + Eq,
+    F: Fn(&T) -> K,
+{
+    if shared.is_empty() {
+        return own;
+    }
+    let mut seen: std::collections::HashSet<K> = own.iter().map(&key).collect();
+    let mut merged = own;
+    merged.extend(shared.into_iter().filter(|row| seen.insert(key(row))));
+    merged
+}
 
 /// Optional override of the tenant the snapshot is filled for.
 #[cfg(feature = "postgres-sync")]
@@ -2316,7 +2648,18 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
     }
 
     fn experts(&self, tenant_id: u64, organization_id: u64) -> KernelResult<Vec<ExpertRecord>> {
-        load_scope_experts(&self.pool, tenant_id, organization_id)
+        if is_shared_catalog_scope(organization_id) {
+            return load_scope_experts(&self.pool, tenant_id, organization_id);
+        }
+        // The seeded catalog lives in the tenant-wide lane, so an
+        // organization-scoped read is its own lane plus that shared lane, each
+        // already in catalog order. The caller's own rows stay first, so an
+        // org-authored expert overrides the seeded row with the same slug.
+        let own = load_scope_experts(&self.pool, tenant_id, organization_id)?;
+        let shared = self.shared_scope_experts(tenant_id)?;
+        Ok(merge_catalog_scopes(own, shared, |row: &ExpertRecord| {
+            row.slug.clone()
+        }))
     }
 
     fn expert_page(
@@ -2333,6 +2676,17 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         // exact total; any other scope keeps the statement path below.
         if let Some(snapshot) = self.snapshot(tenant_id, organization_id) {
             return Ok(snapshot.expert_page(filter, page, page_size));
+        }
+        if !is_shared_catalog_scope(organization_id) {
+            // The page statement reads one lane. An organization-scoped reader
+            // reads the seeded tenant-wide lane as well, so its page is sliced
+            // from the merged row set with the same in-memory filter and the
+            // same `LIMIT`/`OFFSET` arithmetic the snapshot path uses, keeping
+            // the page and its total on one row set.
+            let rows = self.experts(tenant_id, organization_id)?;
+            let merged =
+                ExpertCatalogSnapshot::new(tenant_id, organization_id, rows, Vec::new(), 0);
+            return Ok(merged.expert_page(filter, page, page_size));
         }
         let page_size = page_size.max(1);
         let offset = (page.max(1) - 1).saturating_mul(page_size);
@@ -2380,14 +2734,14 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         organization_id: u64,
         slug: &str,
     ) -> KernelResult<Option<ExpertRecord>> {
-        let row = crate::pg_query_optional!(
-            self.pool,
-            sqlx::AssertSqlSafe(EXPERT_DETAIL_SQL.as_str()),
-            tenant_id as i64,
-            organization_id as i64,
-            slug
-        )?;
-        row.as_ref().map(row_to_expert).transpose()
+        // The caller's own lane first: an org-authored expert overrides the
+        // seeded row that carries the same catalog slug.
+        for scope in catalog_read_scopes(organization_id) {
+            if let Some(row) = self.expert_in(tenant_id, scope, slug)? {
+                return Ok(Some(row));
+            }
+        }
+        Ok(None)
     }
 
     fn persona(
@@ -2397,35 +2751,12 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         expert_agent_id: &str,
         locale: &str,
     ) -> KernelResult<Option<ExpertPersonaRecord>> {
-        let query = "SELECT p.expert_agent_id, \
-            COALESCE(a.manifest_json #>> '{expert,slug}', '') AS expert_slug, \
-            p.locale, p.persona_text, p.content_sha256 \
-            FROM ai_expert_persona p \
-            LEFT JOIN ai_agent a \
-              ON a.tenant_id = p.tenant_id AND a.organization_id = p.organization_id \
-             AND a.agent_id = p.expert_agent_id \
-            WHERE p.tenant_id = $1 AND p.organization_id = $2 \
-              AND p.expert_agent_id = $3 AND p.locale = $4 \
-            LIMIT 1";
-        let row = crate::pg_query_optional!(
-            self.pool,
-            sqlx::AssertSqlSafe(query),
-            tenant_id as i64,
-            organization_id as i64,
-            expert_agent_id,
-            locale
-        )?;
-        row.as_ref()
-            .map(|row| {
-                Ok(ExpertPersonaRecord {
-                    expert_agent_id: row.try_get("expert_agent_id").map_err(row_error)?,
-                    expert_slug: row.try_get("expert_slug").map_err(row_error)?,
-                    locale: row.try_get("locale").map_err(row_error)?,
-                    persona_text: row.try_get("persona_text").map_err(row_error)?,
-                    content_sha256: row.try_get("content_sha256").map_err(row_error)?,
-                })
-            })
-            .transpose()
+        for scope in catalog_read_scopes(organization_id) {
+            if let Some(row) = self.persona_in(tenant_id, scope, expert_agent_id, locale)? {
+                return Ok(Some(row));
+            }
+        }
+        Ok(None)
     }
 
     fn personas(
@@ -2434,66 +2765,34 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         organization_id: u64,
         locale: &str,
     ) -> KernelResult<Vec<ExpertPersonaRecord>> {
-        let query = "SELECT p.expert_agent_id, \
-            COALESCE(a.manifest_json #>> '{expert,slug}', '') AS expert_slug, \
-            p.locale, p.persona_text, p.content_sha256 \
-            FROM ai_expert_persona p \
-            LEFT JOIN ai_agent a \
-              ON a.tenant_id = p.tenant_id AND a.organization_id = p.organization_id \
-             AND a.agent_id = p.expert_agent_id \
-            WHERE p.tenant_id = $1 AND p.organization_id = $2 AND p.locale = $3 \
-            ORDER BY p.expert_agent_id ASC";
-        let rows = crate::pg_query!(
-            self.pool,
-            sqlx::AssertSqlSafe(query),
-            tenant_id as i64,
-            organization_id as i64,
-            locale
-        )?;
-        rows.iter()
-            .map(|row| {
-                Ok(ExpertPersonaRecord {
-                    expert_agent_id: row.try_get("expert_agent_id").map_err(row_error)?,
-                    expert_slug: row.try_get("expert_slug").map_err(row_error)?,
-                    locale: row.try_get("locale").map_err(row_error)?,
-                    persona_text: row.try_get("persona_text").map_err(row_error)?,
-                    content_sha256: row.try_get("content_sha256").map_err(row_error)?,
-                })
-            })
-            .collect()
+        let own = self.personas_in(tenant_id, organization_id, locale)?;
+        if is_shared_catalog_scope(organization_id) {
+            return Ok(own);
+        }
+        let shared =
+            self.personas_in(tenant_id, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID, locale)?;
+        let mut rows = merge_catalog_scopes(own, shared, |row: &ExpertPersonaRecord| {
+            row.expert_agent_id.clone()
+        });
+        rows.sort_by(|left, right| left.expert_agent_id.cmp(&right.expert_agent_id));
+        Ok(rows)
     }
 
     fn teams(&self, tenant_id: u64, organization_id: u64) -> KernelResult<Vec<ExpertTeamRow>> {
-        let teams_query = format!(
-            "SELECT {TEAM_SELECT} FROM ai_expert_team \
-             WHERE tenant_id = $1 AND organization_id = $2 AND deleted_at IS NULL AND status = 1 \
-             ORDER BY sort_order ASC, team_id ASC"
-        );
-        let members_query = format!(
-            "SELECT {TEAM_MEMBER_SELECT} \
-             FROM ai_expert_team_member m \
-             LEFT JOIN ai_agent a \
-               ON a.tenant_id = m.tenant_id AND a.organization_id = m.organization_id \
-              AND a.agent_id = m.expert_agent_id \
-             WHERE m.tenant_id = $1 AND m.organization_id = $2 AND m.deleted_at IS NULL \
-             ORDER BY m.team_id ASC, m.position ASC"
-        );
-        let team_rows = crate::pg_query!(
-            self.pool,
-            sqlx::AssertSqlSafe(teams_query.as_str()),
-            tenant_id as i64,
-            organization_id as i64
-        )?;
-        let member_rows = crate::pg_query!(
-            self.pool,
-            sqlx::AssertSqlSafe(members_query.as_str()),
-            tenant_id as i64,
-            organization_id as i64
-        )?;
-        team_rows
-            .iter()
-            .map(|team| team_from_rows(team, &member_rows))
-            .collect()
+        let own = self.teams_in(tenant_id, organization_id)?;
+        if is_shared_catalog_scope(organization_id) {
+            return Ok(own);
+        }
+        // The seeded teams live in the tenant-wide lane, so an
+        // organization-scoped roster is its own lanes' teams plus the seeded
+        // ones, re-sorted into the catalog order the tables define. A team the
+        // organization curates under a seeded `team_id` replaces it.
+        let shared = self.teams_in(tenant_id, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID)?;
+        let mut rows = merge_catalog_scopes(own, shared, |team: &ExpertTeamRow| team.team_id.clone());
+        rows.sort_by(|left, right| {
+            (left.sort_order, left.team_id.as_str()).cmp(&(right.sort_order, right.team_id.as_str()))
+        });
+        Ok(rows)
     }
 
     fn team(
@@ -2502,40 +2801,12 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         organization_id: u64,
         team_id: &str,
     ) -> KernelResult<Option<ExpertTeamRow>> {
-        let teams_query = format!(
-            "SELECT {TEAM_SELECT} FROM ai_expert_team \
-             WHERE tenant_id = $1 AND organization_id = $2 AND team_id = $3 \
-               AND deleted_at IS NULL AND status = 1 \
-             LIMIT 1"
-        );
-        let members_query = format!(
-            "SELECT {TEAM_MEMBER_SELECT} \
-             FROM ai_expert_team_member m \
-             LEFT JOIN ai_agent a \
-               ON a.tenant_id = m.tenant_id AND a.organization_id = m.organization_id \
-              AND a.agent_id = m.expert_agent_id \
-             WHERE m.tenant_id = $1 AND m.organization_id = $2 AND m.team_id = $3 \
-               AND m.deleted_at IS NULL \
-             ORDER BY m.position ASC"
-        );
-        let team_row = crate::pg_query_optional!(
-            self.pool,
-            sqlx::AssertSqlSafe(teams_query.as_str()),
-            tenant_id as i64,
-            organization_id as i64,
-            team_id
-        )?;
-        let Some(team) = team_row else {
-            return Ok(None);
-        };
-        let member_rows = crate::pg_query!(
-            self.pool,
-            sqlx::AssertSqlSafe(members_query.as_str()),
-            tenant_id as i64,
-            organization_id as i64,
-            team_id
-        )?;
-        Ok(Some(team_from_rows(&team, &member_rows)?))
+        for scope in catalog_read_scopes(organization_id) {
+            if let Some(team) = self.team_in(tenant_id, scope, team_id)? {
+                return Ok(Some(team));
+            }
+        }
+        Ok(None)
     }
 
     fn set_team_role_codes(
@@ -2802,36 +3073,21 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         tenant_id: u64,
         organization_id: u64,
     ) -> KernelResult<Vec<ExpertCollectionRow>> {
-        let collections_query = format!(
-            "SELECT {COLLECTION_SELECT} FROM ai_expert_collection \
-             WHERE tenant_id = $1 AND organization_id = $2 AND deleted_at IS NULL AND status = 1 \
-             ORDER BY sort_order ASC, collection_code ASC"
-        );
-        let items_query = format!(
-            "SELECT {COLLECTION_ITEM_SELECT} \
-             FROM ai_expert_collection_item i \
-             LEFT JOIN ai_agent a \
-               ON a.tenant_id = i.tenant_id AND a.organization_id = i.organization_id \
-              AND a.agent_id = i.expert_agent_id \
-             WHERE i.tenant_id = $1 AND i.organization_id = $2 AND i.deleted_at IS NULL \
-             ORDER BY i.collection_code ASC, i.position ASC"
-        );
-        let collection_rows = crate::pg_query!(
-            self.pool,
-            sqlx::AssertSqlSafe(collections_query.as_str()),
-            tenant_id as i64,
-            organization_id as i64
-        )?;
-        let item_rows = crate::pg_query!(
-            self.pool,
-            sqlx::AssertSqlSafe(items_query.as_str()),
-            tenant_id as i64,
-            organization_id as i64
-        )?;
-        collection_rows
-            .iter()
-            .map(|collection| collection_from_rows(collection, &item_rows))
-            .collect()
+        let own = self.collections_in(tenant_id, organization_id)?;
+        if is_shared_catalog_scope(organization_id) {
+            return Ok(own);
+        }
+        // The seeded shelves live in the tenant-wide lane; an organization sees
+        // them plus its own curation, ordered as the catalog table orders it.
+        let shared = self.collections_in(tenant_id, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID)?;
+        let mut rows = merge_catalog_scopes(own, shared, |collection: &ExpertCollectionRow| {
+            collection.collection_code.clone()
+        });
+        rows.sort_by(|left, right| {
+            (left.sort_order, left.collection_code.as_str())
+                .cmp(&(right.sort_order, right.collection_code.as_str()))
+        });
+        Ok(rows)
     }
 
     fn collection(
@@ -2840,40 +3096,12 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         organization_id: u64,
         collection_code: &str,
     ) -> KernelResult<Option<ExpertCollectionRow>> {
-        let collections_query = format!(
-            "SELECT {COLLECTION_SELECT} FROM ai_expert_collection \
-             WHERE tenant_id = $1 AND organization_id = $2 AND collection_code = $3 \
-               AND deleted_at IS NULL AND status = 1 \
-             LIMIT 1"
-        );
-        let items_query = format!(
-            "SELECT {COLLECTION_ITEM_SELECT} \
-             FROM ai_expert_collection_item i \
-             LEFT JOIN ai_agent a \
-               ON a.tenant_id = i.tenant_id AND a.organization_id = i.organization_id \
-              AND a.agent_id = i.expert_agent_id \
-             WHERE i.tenant_id = $1 AND i.organization_id = $2 AND i.collection_code = $3 \
-               AND i.deleted_at IS NULL \
-             ORDER BY i.position ASC"
-        );
-        let collection_row = crate::pg_query_optional!(
-            self.pool,
-            sqlx::AssertSqlSafe(collections_query.as_str()),
-            tenant_id as i64,
-            organization_id as i64,
-            collection_code
-        )?;
-        let Some(collection) = collection_row else {
-            return Ok(None);
-        };
-        let item_rows = crate::pg_query!(
-            self.pool,
-            sqlx::AssertSqlSafe(items_query.as_str()),
-            tenant_id as i64,
-            organization_id as i64,
-            collection_code
-        )?;
-        Ok(Some(collection_from_rows(&collection, &item_rows)?))
+        for scope in catalog_read_scopes(organization_id) {
+            if let Some(collection) = self.collection_in(tenant_id, scope, collection_code)? {
+                return Ok(Some(collection));
+            }
+        }
+        Ok(None)
     }
 
     fn featured_shelves(
@@ -3264,6 +3492,48 @@ mod tests {
             published_at: Some("2026-11-20T00:00:00Z".to_owned()),
             allowed_role_codes: Vec::new(),
         }
+    }
+
+    /// The catalog is seeded in the tenant-wide lane, so an organization-scoped
+    /// reader must read it too (`EXPERTS_CATALOG_SPEC` section 3: visibility is
+    /// the caller's tenant scope).
+    ///
+    /// Production regression: an enterprise (ORGANIZATION-scope) admin session
+    /// read zero experts, teams and shelves because every catalog statement
+    /// scoped on the exact organization lane, while
+    /// `database/seeds/common/003_expert_catalog.sql` seeds lane `0`.
+    #[test]
+    fn catalog_reads_cover_the_tenant_wide_seeded_lane() {
+        assert_eq!(
+            catalog_read_scopes(0).collect::<Vec<_>>(),
+            vec![0],
+            "the seeded lane is read once, never twice"
+        );
+        assert_eq!(
+            catalog_read_scopes(200_001).collect::<Vec<_>>(),
+            vec![200_001, 0],
+            "an organization lane is followed by the seeded tenant-wide lane"
+        );
+    }
+
+    /// A merged read never serves two rows for one catalog entry: the caller's
+    /// own lane wins, so an organization that curates its own expert or team
+    /// overrides the seeded row instead of duplicating it.
+    #[test]
+    fn merged_scopes_keep_the_callers_own_catalog_row() {
+        let merged = merge_catalog_scopes(
+            vec![expert("shared-slug", "design")],
+            vec![expert("shared-slug", "finance"), expert("seeded", "data")],
+            |row: &ExpertRecord| row.slug.clone(),
+        );
+        assert_eq!(merged.len(), 2, "one row per catalog slug");
+        assert_eq!(merged[0].slug, "shared-slug");
+        assert_eq!(
+            merged[0].division_code, "design",
+            "the caller's own row overrides the seeded row"
+        );
+        assert_eq!(merged[1].slug, "seeded");
+        assert_eq!(merged[1].division_code, "data");
     }
 
     fn collection(collection_code: &str) -> ExpertCollectionRow {
@@ -3736,7 +4006,13 @@ mod tests {
 
         // The division counts aggregate once; a correlated `count(*)` per
         // division is what made the taxonomy read scale with the agent table.
-        assert!(EXPERT_DIVISIONS_SQL.contains("GROUP BY a.category_code"));
+        // They key on the generated division column the expert reads serve
+        // (with the category code as fallback), and the taxonomy read also
+        // sees the tenant-wide sentinel scope the catalog is seeded under.
+        assert!(EXPERT_DIVISIONS_SQL
+            .contains("COALESCE(NULLIF(a.expert_division_code, ''), NULLIF(a.category_code, ''))"));
+        assert!(EXPERT_DIVISIONS_SQL.contains("organization_id IN ($2, 0)"));
+        assert!(EXPERT_DIVISIONS_SQL.contains("DISTINCT ON (c.category_code)"));
         assert!(EXPERT_DIVISIONS_SQL.contains("a.manifest_json->>'domain' = 'experts'"));
         assert!(!EXPERT_DIVISIONS_SQL.contains("(SELECT count(*)"));
     }
@@ -3827,7 +4103,11 @@ mod tests {
     fn division_counts_keep_empty_divisions() {
         assert!(EXPERT_DIVISIONS_SQL.contains("LEFT JOIN ("));
         assert!(EXPERT_DIVISIONS_SQL.contains("COALESCE(counts.expert_count, 0) AS expert_count"));
-        assert!(EXPERT_DIVISIONS_SQL.contains("GROUP BY a.category_code"));
+        // Counts key on the expert rows' division projection, not only on
+        // the manifest category code, so an expert whose manifest carries
+        // just `expert.division_code` still counts toward its division.
+        assert!(EXPERT_DIVISIONS_SQL.contains("NULLIF(a.expert_division_code, '')"));
+        assert!(EXPERT_DIVISIONS_SQL.contains("division_category_code"));
     }
 
     /// Local verification harness: exercises the three catalog statements

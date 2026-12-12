@@ -17,8 +17,9 @@ use sdkwork_intelligence_agents_service::{
     build_combined_routes, testing::test_web_context, AgentHttpState, AgentRepository,
     AgentRequestContext, AgentSessionEntrySurface, AgentSessionKind, AgentSessionRecord,
     AgentSessionRuntimeBindingRecord, AgentSessionRuntimeBindingStatus, AgentSessionStatus,
-    AgentSessionTitleSource, DenyAllPolicyProvider, IamGatedPolicyProvider, InMemoryAgentAuditSink,
-    InMemoryAgentRepository, TurnExecutionInput, TurnExecutionOutput, TurnExecutionStreamSink,
+    AgentSessionTitleSource, DenyAllPolicyProvider, ExpertDivisionRecord, IamGatedPolicyProvider,
+    InMemoryAgentAuditSink, InMemoryAgentRepository, InMemoryExpertCatalogStore,
+    TurnExecutionInput, TurnExecutionOutput, TurnExecutionStreamSink,
     TurnExecutor, RUNTIME_MODE_INFERENCE_ERROR,
 };
 use serde_json::{json, Value};
@@ -697,6 +698,62 @@ async fn app_agent_engine_catalog_should_return_engines() {
         serde_json::from_slice(&body_bytes).expect("response body should be valid json");
     assert_eq!(body_json["code"], 0, "envelope code must be 0");
     assert!(body_json["data"]["item"]["engines"].is_array());
+}
+
+#[tokio::test]
+async fn expert_divisions_include_divisions_without_experts_yet() {
+    // The division taxonomy is a creation target as well as a filter: a
+    // division whose experts have not been created yet (expertCount 0) must
+    // still be listed, otherwise no expert can ever be created into it.
+    let state = AgentHttpState::new(
+        InMemoryAgentRepository::new(),
+        InMemoryAgentAuditSink::default(),
+        test_policy_provider(),
+    )
+    .with_expert_catalog_store(Arc::new(
+        InMemoryExpertCatalogStore::new().with_divisions(vec![
+            ExpertDivisionRecord {
+                code: "design".to_owned(),
+                name: "设计".to_owned(),
+                name_en: "Design".to_owned(),
+                sort_order: 10,
+                expert_count: 0,
+            },
+            ExpertDivisionRecord {
+                code: "data".to_owned(),
+                name: "数据".to_owned(),
+                name_en: "Data".to_owned(),
+                sort_order: 20,
+                expert_count: 2,
+            },
+        ]),
+    ));
+    let app = build_test_app(state);
+
+    let request = Request::builder()
+        .method("GET")
+        .uri("/app/v3/api/ai/expert_divisions")
+        .body(Body::empty())
+        .expect("request should be built");
+    let response = app
+        .oneshot(request)
+        .await
+        .expect("divisions request should succeed");
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let body_bytes = to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("response body should be readable");
+    let body_json: Value =
+        serde_json::from_slice(&body_bytes).expect("response body should be valid json");
+    let items = body_json["data"]["items"]
+        .as_array()
+        .expect("divisions items should be an array");
+    assert_eq!(items.len(), 2, "both divisions must be listed: {body_json}");
+    assert_eq!(items[0]["code"], "design");
+    assert_eq!(items[0]["expertCount"], 0);
+    assert_eq!(items[1]["code"], "data");
+    assert_eq!(items[1]["expertCount"], 2);
 }
 
 #[tokio::test]

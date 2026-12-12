@@ -549,7 +549,10 @@ async fn list_expert_divisions(
                     .unwrap_or(division.expert_count),
                 ..division
             })
-            .filter(|division| division.expert_count > 0)
+            // No expert_count filter: the taxonomy is the full division list
+            // (EXPERTS_CATALOG_SPEC: the 22 divisions). A division with zero
+            // experts yet must stay listed — it is a creation target, and
+            // hiding it makes its first expert impossible to create.
             .collect();
         if let Some(keyword) = normalize_keyword(query.q.as_deref()) {
             items.retain(|division| {

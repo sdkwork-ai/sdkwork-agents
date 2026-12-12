@@ -21677,8 +21677,14 @@ mod expert_catalog_http_tests {
         let (_, divisions) =
             get_json(&app, "/app/v3/api/ai/expert_divisions?page=1&page_size=10").await;
         let rows = divisions["data"]["items"].as_array().expect("divisions");
-        assert_eq!(rows.len(), 1);
+        // The taxonomy stays complete: a division whose every expert is hidden
+        // from this viewer is still a creation target, so it keeps its row and
+        // reports the zero visible count instead of disappearing from the list.
+        assert_eq!(rows.len(), 2);
         assert_eq!(rows[0]["code"], "design");
+        assert_eq!(rows[0]["expertCount"], 1);
+        assert_eq!(rows[1]["code"], "finance");
+        assert_eq!(rows[1]["expertCount"], 0);
         // Teams: the restricted one is absent, and its detail is a 404.
         let (_, teams) = get_json(&app, "/app/v3/api/ai/expert_teams?page=1&page_size=10").await;
         let rows = teams["data"]["items"].as_array().expect("teams");
