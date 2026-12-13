@@ -173,7 +173,7 @@ mod route_manifest_contracts {
             (
                 "POST",
                 "/backend/v3/api/ai/agents/bulk_status",
-                "agents.bulkStatus.update",
+                "agents.bulkStatus",
                 "ai.agents.manage",
             ),
             (

@@ -148,7 +148,7 @@ fn backend_administration_routes_are_dual_token_and_permission_gated() {
         (
             "POST",
             "/backend/v3/api/ai/agents/bulk_status",
-            "agents.bulkStatus.update",
+            "agents.bulkStatus",
             "ai.agents.manage",
         ),
         (

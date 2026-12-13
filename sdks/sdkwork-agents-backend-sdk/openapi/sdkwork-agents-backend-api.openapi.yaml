@@ -405,7 +405,7 @@ paths:
         with `targetStatus` moves — optionally narrowed by `categoryCode` —
         so the admin toolbar can close or open the whole tenant in one call.
         Drafts and archived agents never move in tenant-wide mode.
-      operationId: agents.bulkStatus.update
+      operationId: agents.bulkStatus
       security:
       - AuthToken: []
         AccessToken: []
@@ -2561,7 +2561,7 @@ paths:
         scoped to the caller's tenant+organization. `active` enables every
         disabled category, `disabled` disables every active one; drafts and
         archived categories never move.
-      operationId: agentCategories.bulkStatus.update
+      operationId: agentCategories.bulkStatus
       security:
       - AuthToken: []
         AccessToken: []

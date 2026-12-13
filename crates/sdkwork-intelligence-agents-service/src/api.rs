@@ -1221,7 +1221,7 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         method: "POST",
         path: "/backend/v3/api/ai/agents/bulk_status",
         tag: "ai",
-        operation_id: "agents.bulkStatus.update",
+        operation_id: "agents.bulkStatus",
     },
     ApiOperation {
         method: "POST",
@@ -1581,7 +1581,7 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         method: "POST",
         path: "/backend/v3/api/ai/agent_categories/bulk_status",
         tag: "ai",
-        operation_id: "agentCategories.bulkStatus.update",
+        operation_id: "agentCategories.bulkStatus",
     },
     ApiOperation {
         method: "GET",

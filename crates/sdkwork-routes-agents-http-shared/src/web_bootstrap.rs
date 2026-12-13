@@ -285,7 +285,7 @@ pub const ADMIN_ROUTES: &[sdkwork_web_contract::HttpRoute] = &[
         "agents.delete",
     )
     .with_required_permission("ai.agents.manage"),
-    // `agents.bulkStatus.update` is intentionally not declared here: it is part
+    // `agents.bulkStatus` is intentionally not declared here: it is part
     // of the authored backend OpenAPI, so the generated BACKEND_ROUTES (and the
     // combined manifest built from it) already carry it. Declaring it in both
     // places collided at gateway composition time.
