@@ -1852,13 +1852,16 @@ static EXPERT_DETAIL_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new
 /// the seeded taxonomy lives at organization `0`, and an
 /// organization-scoped session (whose numeric scope is never the sentinel)
 /// must still see it. When both scopes carry the same division, the
-/// caller's own row wins (`DISTINCT ON` ordered by scope preference).
+/// caller's own row wins (`DISTINCT ON` ordered by scope preference). The
+/// winner is picked before the active/not-deleted filter applies, so a
+/// caller's disabled or deleted override hides the seeded row for that
+/// organization instead of falling back to it; filtering before the
+/// `DISTINCT ON` would resurrect a division the caller turned off.
 #[cfg(feature = "postgres-sync")]
 const EXPERT_DIVISIONS_SQL: &str = "WITH visible_categories AS ( \
         SELECT DISTINCT ON (c.category_code) c.* \
         FROM ai_agent_category c \
         WHERE c.tenant_id = $1 AND c.organization_id IN ($2, 0) \
-          AND c.deleted_at IS NULL AND c.status = 1 \
           AND c.category_code LIKE 'expert-%' \
         ORDER BY c.category_code, (c.organization_id = $2) DESC \
     ) \
@@ -1889,6 +1892,7 @@ const EXPERT_DIVISIONS_SQL: &str = "WITH visible_categories AS ( \
         WHERE scoped.raw_code IS NOT NULL \
         GROUP BY 1 \
     ) AS counts ON counts.division_category_code = vc.category_code \
+    WHERE vc.status = 1 AND vc.deleted_at IS NULL \
     ORDER BY vc.sort_order ASC, vc.category_code ASC";
 
 /// Every published expert of one tenant scope, in catalog order.
@@ -4127,6 +4131,11 @@ mod tests {
         assert!(EXPERT_DIVISIONS_SQL.contains("DISTINCT ON (c.category_code)"));
         assert!(EXPERT_DIVISIONS_SQL.contains("a.manifest_json->>'domain' = 'experts'"));
         assert!(!EXPERT_DIVISIONS_SQL.contains("(SELECT count(*)"));
+        // The scope winner is picked before the active/not-deleted filter,
+        // so a caller's disabled or deleted override hides the seeded row
+        // instead of resurrecting it.
+        assert!(EXPERT_DIVISIONS_SQL.contains("WHERE vc.status = 1 AND vc.deleted_at IS NULL"));
+        assert!(!EXPERT_DIVISIONS_SQL.contains("AND c.deleted_at IS NULL AND c.status = 1"));
     }
 
     /// The catalog projection reads the generated manifest columns and keeps
