@@ -72,6 +72,7 @@ Do not load the whole repository or every root spec before identifying the task 
 - Appstore consumer integration: `specs/AGENTS_APPSTORE_CONSUMER_BOUNDARY_SPEC.md`, `../sdkwork-specs/APP_SDK_INTEGRATION_SPEC.md`.
 
 Language-specific specs are on-demand; do not load Rust, Java, TypeScript, and frontend specs for unrelated tasks.
+- Certificate/TLS/HTTPS changes: `../sdkwork-specs/CERTIFICATE_SPEC.md`, `../sdkwork-specs/NGINX_SPEC.md`, and `../sdkwork-specs/SDKWORK_WEBSERVER_SPEC.md`; generate and verify with `../sdkwork-specs/bin/cert-generate.sh` and `../sdkwork-specs/bin/cert-verify.sh`.
 
 <!-- SDKWORK-INT64-WIRE-STANDARD: v1 -->
 ## Int64/LONG Values Cross the JSON Boundary as Decimal Strings (API_SPEC §13.6)

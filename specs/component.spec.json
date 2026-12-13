@@ -123,6 +123,11 @@
       "file": "agents-birdcoder-alignment.spec.json",
       "path": "specs/agents-birdcoder-alignment.spec.json",
       "purpose": "Machine-readable agents/kernel/BirdCoder alignment tracker."
+    },
+    {
+      "file": "CERTIFICATE_SPEC.md",
+      "path": "../sdkwork-specs/CERTIFICATE_SPEC.md",
+      "purpose": "Certificate inventory, wildcard coverage key, issuance, renewal, and TLS serving rules."
     }
   ],
   "contracts": {
