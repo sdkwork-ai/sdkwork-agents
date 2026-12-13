@@ -109,8 +109,6 @@ importers:
         specifier: ^2.8.0
         version: 2.9.0
 
-  ..: {}
-
   ../sdkwork-app-topology: {}
 
   ../sdkwork-appbase/packages/common/foundation/sdkwork-appbase-component-core:
@@ -2166,6 +2164,9 @@ importers:
       '@sdkwork/order-service':
         specifier: workspace:*
         version: link:../../../sdkwork-order/apps/sdkwork-order-common/packages/sdkwork-order-service
+      '@sdkwork/sdk-common':
+        specifier: workspace:*
+        version: link:../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
       '@sdkwork/settings-core':
         specifier: workspace:*
         version: link:../../../sdkwork-appbase/packages/common/system/sdkwork-settings-core
