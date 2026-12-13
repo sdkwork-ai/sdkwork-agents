@@ -8,7 +8,9 @@
     "overrides": {
       "@types/react": "19.2.17",
       "@types/react-dom": "19.2.3",
-      "@sdkwork/sdk-common": "workspace:*"
+      "@sdkwork/sdk-common": "workspace:*",
+      "i18next": "26.5.11",
+      "react-i18next": "17.0.14"
     }
   },
   "dependencies": {
