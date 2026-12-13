@@ -1098,20 +1098,6 @@ export class AiAgentsProjectsApi {
   }
 }
 
-export class AiAgentsWorkspacesDefaultApi {
-  private client: HttpClient;
-
-  constructor(client: HttpClient) {
-    this.client = client;
-  }
-
-
-/** Ensure the current user has a default Workspace */
-  async create(body: EnsureDefaultAgentWorkspaceRequest, requestOptions?: ApiRequestOptions): Promise<AgentWorkspaceRecord> {
-    return this.client.request<AgentWorkspaceRecord>(appApiPath(`/ai/workspaces/default`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
-  }
-}
-
 export interface AiAgentsWorkspacesListParams {
   page?: number;
   pageSize?: number;
@@ -1125,11 +1111,9 @@ export interface AiAgentsWorkspacesDeleteParams {
 
 export class AiAgentsWorkspacesApi {
   private client: HttpClient;
-  public readonly default: AiAgentsWorkspacesDefaultApi;
 
   constructor(client: HttpClient) {
     this.client = client;
-    this.default = new AiAgentsWorkspacesDefaultApi(client);
   }
 
 
@@ -1147,6 +1131,11 @@ export class AiAgentsWorkspacesApi {
 /** Create a Workspace for the current user */
   async create(body: CreateAgentWorkspaceRequest, requestOptions?: ApiRequestOptions): Promise<AgentWorkspaceRecord> {
     return this.client.request<AgentWorkspaceRecord>(appApiPath(`/ai/workspaces`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
+  }
+
+/** Ensure the current user has a default Workspace */
+  async default(body: EnsureDefaultAgentWorkspaceRequest, requestOptions?: ApiRequestOptions): Promise<AgentWorkspaceRecord> {
+    return this.client.request<AgentWorkspaceRecord>(appApiPath(`/ai/workspaces/default`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
   }
 
 /** Retrieve a Workspace owned by the current user */

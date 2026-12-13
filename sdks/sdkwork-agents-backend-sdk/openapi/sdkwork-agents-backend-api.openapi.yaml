@@ -2990,7 +2990,7 @@ paths:
             schema:
               $ref: '#/components/schemas/BackendAgentUsageExportRequest'
       responses:
-        '200':
+        '201':
           description: Usage export response
           content:
             application/json:

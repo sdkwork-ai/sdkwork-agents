@@ -4417,7 +4417,7 @@ async fn app_workspace_initialization_scopes_projects_and_imports_idempotently()
         &app,
         "/app/v3/api/ai/workspaces/default",
         json!({ "name": "My Workspace" }),
-        StatusCode::CREATED,
+        StatusCode::OK,
     )
     .await;
     let workspace_id = ensured["data"]["item"]["workspaceId"]
@@ -4431,7 +4431,7 @@ async fn app_workspace_initialization_scopes_projects_and_imports_idempotently()
         &app,
         "/app/v3/api/ai/workspaces/default",
         json!({}),
-        StatusCode::CREATED,
+        StatusCode::OK,
     )
     .await;
     assert_eq!(ensured_again["data"]["item"]["workspaceId"], workspace_id);
@@ -4533,7 +4533,7 @@ async fn app_workspace_lifecycle_should_create_retrieve_update_archive_and_delet
         &app,
         "/app/v3/api/ai/workspaces/default",
         json!({}),
-        StatusCode::CREATED,
+        StatusCode::OK,
     )
     .await;
     let created = post_json(

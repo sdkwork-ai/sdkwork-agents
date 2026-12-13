@@ -315,7 +315,7 @@ class AiApi {
   }
 
   /// Ensure the current user has a default Workspace
-  Future<AgentWorkspaceResponse?> agentsWorkspacesDefaultCreate(EnsureDefaultAgentWorkspaceRequest body) async {
+  Future<AgentWorkspaceResponse?> agentsWorkspacesDefault(EnsureDefaultAgentWorkspaceRequest body) async {
     final payload = body.toJson();
     final response = await _client.post(ApiPaths.appPath('/ai/workspaces/default'), body: payload, contentType: 'application/json');
     return (() {

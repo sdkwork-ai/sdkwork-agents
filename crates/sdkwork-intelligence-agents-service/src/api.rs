@@ -522,7 +522,7 @@ pub const AGENT_APP_API_OPERATIONS: &[ApiOperation] = &[
         method: "POST",
         path: "/app/v3/api/ai/workspaces/default",
         tag: "ai",
-        operation_id: "agents.workspaces.default.create",
+        operation_id: "agents.workspaces.default",
     },
     ApiOperation {
         method: "GET",

@@ -79,7 +79,7 @@ Authority: [agents-app-api.openapi.yaml](../../../crates/sdkwork-intelligence-ag
 | 26 | POST | `/app/v3/api/ai/webhooks/{webhookId}/test` | `agents.webhooks.test` | Send a signed test delivery |
 | 27 | GET | `/app/v3/api/ai/workspaces` | `agents.workspaces.list` | List Workspaces for the current user |
 | 28 | POST | `/app/v3/api/ai/workspaces` | `agents.workspaces.create` | Create a Workspace for the current user |
-| 29 | POST | `/app/v3/api/ai/workspaces/default` | `agents.workspaces.default.create` | Ensure the current user has a default Workspace |
+| 29 | POST | `/app/v3/api/ai/workspaces/default` | `agents.workspaces.default` | Ensure the current user has a default Workspace |
 | 30 | GET | `/app/v3/api/ai/workspaces/{workspaceId}` | `agents.workspaces.retrieve` | Retrieve a Workspace owned by the current user |
 | 31 | PATCH | `/app/v3/api/ai/workspaces/{workspaceId}` | `agents.workspaces.update` | Update a Workspace owned by the current user |
 | 32 | DELETE | `/app/v3/api/ai/workspaces/{workspaceId}` | `agents.workspaces.delete` | Soft-delete an empty, non-default Workspace |

@@ -9023,7 +9023,7 @@ async fn backend_create_usage_export(
         })
     }
     .await;
-    finish_api_json(&web_ctx, result)
+    finish_created_api_json(&web_ctx, result)
 }
 
 async fn open_create_preview_response(
@@ -9619,7 +9619,7 @@ async fn app_ensure_default_workspace(
         })
     }
     .await;
-    finish_created_api_json(&web_ctx, result)
+    finish_api_json(&web_ctx, result)
 }
 
 async fn app_create_workspace(

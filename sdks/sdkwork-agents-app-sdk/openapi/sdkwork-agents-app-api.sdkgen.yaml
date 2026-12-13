@@ -1442,7 +1442,7 @@ paths:
       tags:
       - ai
       summary: Ensure the current user has a default Workspace
-      operationId: agents.workspaces.default.create
+      operationId: agents.workspaces.default
       security:
       - AuthToken: []
         AccessToken: []
@@ -1457,7 +1457,7 @@ paths:
             schema:
               $ref: '#/components/schemas/EnsureDefaultAgentWorkspaceRequest'
       responses:
-        '201':
+        '200':
           description: Existing or newly initialized default Workspace
           content:
             application/json:
