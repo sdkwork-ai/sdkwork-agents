@@ -105,8 +105,6 @@ importers:
         specifier: ^2.8.0
         version: 2.9.0
 
-  ..: {}
-
   ../sdkwork-app-topology: {}
 
   ../sdkwork-appbase/packages/common/foundation/sdkwork-appbase-component-core:
