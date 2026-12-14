@@ -28,8 +28,8 @@ const marketSeed = readFileSync(
 describe('expert catalog seeds', () => {
   const catalog = readCatalog()
 
-  it('reads the 390-expert, 24-division, multi-team catalog', () => {
-    assert.equal(catalog.experts.length, 390)
+  it('reads the 410-expert, 24-division, multi-team catalog', () => {
+    assert.equal(catalog.experts.length, 410)
     assert.equal(catalog.taxonomy.divisions.length, 24)
     // Teams grow with the product; the floor keeps a truncated catalog failing.
     assert.ok(catalog.teams.length >= 5, `expected at least 5 teams, got ${catalog.teams.length}`)
@@ -39,7 +39,7 @@ describe('expert catalog seeds', () => {
     for (const division of catalog.taxonomy.divisions) {
       assert.ok(covered.has(division.code), `no team covers ${division.code}`)
     }
-    assert.equal(new Set(catalog.experts.map(expert => expert.slug)).size, 390)
+    assert.equal(new Set(catalog.experts.map(expert => expert.slug)).size, 410)
   })
 
   it('renders deterministically', () => {
@@ -162,7 +162,7 @@ describe('expert catalog seeds', () => {
     try {
       const file = path.join(directory, 'catalog.json')
       writeFileSync(file, JSON.stringify({ schemaVersion: '1.0.0', taxonomy: { divisions: [] }, experts: [], teams: [] }))
-      assert.throws(() => readCatalog(file), /expected 390 experts/u)
+      assert.throws(() => readCatalog(file), /expected 410 experts/u)
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }
@@ -214,6 +214,14 @@ describe('expert catalog seeds', () => {
       'collection-career-workplace',
       'collection-career-industry',
       'collection-career-diverse',
+      'collection-primary-core',
+      'collection-primary-science',
+      'collection-primary-reading',
+      'collection-primary-to-middle',
+      'collection-junior-core',
+      'collection-junior-science',
+      'collection-junior-humanities',
+      'collection-junior-tech-health',
       'collection-ecommerce',
       'collection-content',
       'collection-investment',
