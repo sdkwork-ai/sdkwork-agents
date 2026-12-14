@@ -1,0 +1,112 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.oem.binding",
+  "key": "birdcoder",
+  "release": {
+    "enabled": true
+  },
+  "brand": {
+    "displayName": "BirdCoder",
+    "vendorName": "BirdCoder",
+    "displayNames": {
+      "en-US": "BirdCoder",
+      "zh-CN": "鸟码"
+    },
+    "primaryDomain": "birdcoder.com",
+    "domainSuffix": "birdcoder.com",
+    "domainPattern": "{slug}.{env}.{suffix}"
+  },
+  "cluster": {
+    "id": "birdcoder-cloud-production",
+    "databaseProfileRef": "birdcoder_prod",
+    "tokenIssuer": {
+      "kind": "sdkwork-iam",
+      "service": "sdkwork-iam",
+      "appAccessTokenPath": "/app/v3/api/iam/app_access_tokens"
+    }
+  },
+  "environments": {
+    "development": {
+      "apiBaseUrl": "https://api-dev.birdcoder.com",
+      "deployBaseUrl": "https://api-dev.birdcoder.com",
+      "iamBaseUrl": "https://api-dev.birdcoder.com",
+      "tenantId": "100001",
+      "organizationId": "0",
+      "publicHosts": [
+        "birdcoder.com"
+      ]
+    },
+    "test": {
+      "apiBaseUrl": "https://api-test.birdcoder.com",
+      "deployBaseUrl": "https://api-test.birdcoder.com",
+      "iamBaseUrl": "https://api-test.birdcoder.com",
+      "tenantId": "100001",
+      "organizationId": "0",
+      "publicHosts": [
+        "birdcoder.com"
+      ]
+    },
+    "staging": {
+      "apiBaseUrl": "https://api-staging.birdcoder.com",
+      "deployBaseUrl": "https://api-staging.birdcoder.com",
+      "iamBaseUrl": "https://api-staging.birdcoder.com",
+      "tenantId": "100001",
+      "organizationId": "0",
+      "publicHosts": [
+        "birdcoder.com"
+      ]
+    },
+    "demo": {
+      "apiBaseUrl": "https://api-demo.birdcoder.com",
+      "deployBaseUrl": "https://api-demo.birdcoder.com",
+      "iamBaseUrl": "https://api-demo.birdcoder.com",
+      "tenantId": "100001",
+      "organizationId": "0",
+      "publicHosts": [
+        "birdcoder.com"
+      ]
+    },
+    "production": {
+      "apiBaseUrl": "https://api.birdcoder.com",
+      "deployBaseUrl": "https://api.birdcoder.com",
+      "iamBaseUrl": "https://api.birdcoder.com",
+      "tenantId": "100001",
+      "organizationId": "0",
+      "publicHosts": [
+        "birdcoder.com"
+      ]
+    }
+  },
+  "surfaces": {
+    "sdkwork-agents-pc": {
+      "deployApplicationId": "390900403480301568",
+      "deployApplicationUuid": "c203208c-6d40-4a40-968b-f58197fc1050"
+    },
+    "sdkwork-agents-h5": {
+      "deployApplicationId": "390900398988201984",
+      "deployApplicationUuid": "a2ab801d-dc31-49db-aad9-874af5021f8c"
+    },
+    "sdkwork-agents-flutter-mobile": {
+      "deployApplicationId": "390900399487324160",
+      "deployApplicationUuid": "bb8739bd-336b-45b7-9185-2e8b8512ae15"
+    },
+    "sdkwork-agents-mini-program": {
+      "deployApplicationId": "390900402159095808",
+      "deployApplicationUuid": "f4850ab3-5506-44c2-8030-4db256e093db"
+    },
+    "sdkwork-agents-harmony-mobile": {
+      "deployApplicationId": "390900401756442624",
+      "deployApplicationUuid": "3b355fd1-2376-4f33-bb73-99041e78b6a0"
+    }
+  },
+  "tokens": {
+    "permissionScope": [
+      "iam:self"
+    ],
+    "ownershipScope": "TENANT"
+  },
+  "repository": {
+    "deployApplicationId": "390154392411574272",
+    "deployApplicationUuid": "afe900e8-1f29-485b-81e6-2ad24c76ec2b"
+  }
+}

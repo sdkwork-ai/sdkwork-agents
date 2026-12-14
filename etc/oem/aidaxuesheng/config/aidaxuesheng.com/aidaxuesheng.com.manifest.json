@@ -1,0 +1,412 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.oem.surface-config-set",
+  "oem": {
+    "key": "aidaxuesheng",
+    "domain": "aidaxuesheng.com",
+    "bindingSha256": "a92ee06639b2bd8e364a9a4f04d44c00480cbc4f98deb2cc0abec78c4d2d575c",
+    "bindingPath": "etc/oem/aidaxuesheng/oem.json"
+  },
+  "files": [
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-flutter-mobile.cloud.demo.json",
+      "format": "flutter",
+      "profileId": "cloud.demo",
+      "runtimeTarget": "flutter-android",
+      "sha256": "66055a0ed9e16f741f584f5e97e4ec98eee19d8f7a74b9d4dc8a6eee68400d5c",
+      "surfaceId": "sdkwork-agents-flutter-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-flutter-mobile.cloud.development.json",
+      "format": "flutter",
+      "profileId": "cloud.development",
+      "runtimeTarget": "flutter-android",
+      "sha256": "a2d64dc40de388acf9b93699f224807590b4be8aee2c0e92c53d8d3977ff4765",
+      "surfaceId": "sdkwork-agents-flutter-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-flutter-mobile.cloud.production.json",
+      "format": "flutter",
+      "profileId": "cloud.production",
+      "runtimeTarget": "flutter-android",
+      "sha256": "6756ddaaffbbda7ea738e1390237429f3b09035158eca51e06faf15c095c1323",
+      "surfaceId": "sdkwork-agents-flutter-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-flutter-mobile.cloud.staging.json",
+      "format": "flutter",
+      "profileId": "cloud.staging",
+      "runtimeTarget": "flutter-android",
+      "sha256": "b1ccaf0e0ffa199e6635940fffa925c6a55a6b8a0a1bb898500d25a68e06171d",
+      "surfaceId": "sdkwork-agents-flutter-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-flutter-mobile.cloud.test.json",
+      "format": "flutter",
+      "profileId": "cloud.test",
+      "runtimeTarget": "flutter-android",
+      "sha256": "fddf5e202b939643794938d230d19fd55d5d3ad43990f4685a2f96eb5a6c72c3",
+      "surfaceId": "sdkwork-agents-flutter-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-flutter-mobile.standalone.demo.json",
+      "format": "flutter",
+      "profileId": "standalone.demo",
+      "runtimeTarget": "flutter-android",
+      "sha256": "a764dfef19d78e0475f9211185cc6e6ce4335bb6d7ca4f60e3b4bd9a6b9f0c8b",
+      "surfaceId": "sdkwork-agents-flutter-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-flutter-mobile.standalone.development.json",
+      "format": "flutter",
+      "profileId": "standalone.development",
+      "runtimeTarget": "flutter-android",
+      "sha256": "ef4563088f95652edc1efd095d5527c126d4cbdfb7bd7c90277459043e1c7047",
+      "surfaceId": "sdkwork-agents-flutter-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-flutter-mobile.standalone.production.json",
+      "format": "flutter",
+      "profileId": "standalone.production",
+      "runtimeTarget": "flutter-android",
+      "sha256": "8080d7597a58f8a62ecc2bbf96d0ec74b80b73f08934ab646eb5f4218a9eac1f",
+      "surfaceId": "sdkwork-agents-flutter-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-flutter-mobile.standalone.staging.json",
+      "format": "flutter",
+      "profileId": "standalone.staging",
+      "runtimeTarget": "flutter-android",
+      "sha256": "e4c672431bfd7a8479e361c97fb3ffab571ff507822ea8765972ea1dac7d0b73",
+      "surfaceId": "sdkwork-agents-flutter-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-flutter-mobile.standalone.test.json",
+      "format": "flutter",
+      "profileId": "standalone.test",
+      "runtimeTarget": "flutter-android",
+      "sha256": "4ea08c41174e4ac7e4efceffc17a4b74fc41381439cebbe400c9c82023467a9b",
+      "surfaceId": "sdkwork-agents-flutter-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-h5.cloud.demo.env",
+      "format": "vite",
+      "profileId": "cloud.demo",
+      "runtimeTarget": "browser",
+      "sha256": "a034081ae383a26c5907771379dd61a728189f57591e614dc9a3113d56ca0e2c",
+      "surfaceId": "sdkwork-agents-h5"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-h5.cloud.development.env",
+      "format": "vite",
+      "profileId": "cloud.development",
+      "runtimeTarget": "browser",
+      "sha256": "43c15ca7148ceea723b49c4dffb6040f585d3ade4c34879e5a1391068e0dc0f5",
+      "surfaceId": "sdkwork-agents-h5"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-h5.cloud.production.env",
+      "format": "vite",
+      "profileId": "cloud.production",
+      "runtimeTarget": "browser",
+      "sha256": "3e85f39e130942c9a439cae24f1247b32cef403fa574b6571dbdd208f1806dfe",
+      "surfaceId": "sdkwork-agents-h5"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-h5.cloud.staging.env",
+      "format": "vite",
+      "profileId": "cloud.staging",
+      "runtimeTarget": "browser",
+      "sha256": "a4d7bc2417ea4ad5970aadb6cddebe389effc3ac4240562d304a00916f401d91",
+      "surfaceId": "sdkwork-agents-h5"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-h5.cloud.test.env",
+      "format": "vite",
+      "profileId": "cloud.test",
+      "runtimeTarget": "browser",
+      "sha256": "83db1cfa73bbd4b2c895c6df9ef3335b2f1fc5ee915b86b3dab674b3f8171c8d",
+      "surfaceId": "sdkwork-agents-h5"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-h5.standalone.demo.env",
+      "format": "vite",
+      "profileId": "standalone.demo",
+      "runtimeTarget": "browser",
+      "sha256": "8a40dadacda528c990a8f45c4762175bb3b81bb96acf990949e1170328b69166",
+      "surfaceId": "sdkwork-agents-h5"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-h5.standalone.development.env",
+      "format": "vite",
+      "profileId": "standalone.development",
+      "runtimeTarget": "browser",
+      "sha256": "db93265767265ba771ca3cebf5da2be0fdd486023d1c2b7c790c06f0d90a2142",
+      "surfaceId": "sdkwork-agents-h5"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-h5.standalone.production.env",
+      "format": "vite",
+      "profileId": "standalone.production",
+      "runtimeTarget": "browser",
+      "sha256": "a165cef474b83ea8117583b60790c7ec5d8111e20d1910050c705eb0a33387c6",
+      "surfaceId": "sdkwork-agents-h5"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-h5.standalone.staging.env",
+      "format": "vite",
+      "profileId": "standalone.staging",
+      "runtimeTarget": "browser",
+      "sha256": "4de9bee8429dc9aee9137112a1448cc2221e48345f795a40502f90594f0fa538",
+      "surfaceId": "sdkwork-agents-h5"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-h5.standalone.test.env",
+      "format": "vite",
+      "profileId": "standalone.test",
+      "runtimeTarget": "browser",
+      "sha256": "2c67a9dc03828ed5c245da9eaf91de53dac6a97d48b1c293e735efe9dada9bd1",
+      "surfaceId": "sdkwork-agents-h5"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-harmony-mobile.cloud.demo.json",
+      "format": "harmony-native",
+      "profileId": "cloud.demo",
+      "runtimeTarget": "harmony-native",
+      "sha256": "86ad4e636d6c9f3cbe34e92df0d407f31672e87d08d28be56240cb6b4982bb1c",
+      "surfaceId": "sdkwork-agents-harmony-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-harmony-mobile.cloud.development.json",
+      "format": "harmony-native",
+      "profileId": "cloud.development",
+      "runtimeTarget": "harmony-native",
+      "sha256": "30768a80ed7360e55adf2c7b8afc16cb99eb9d44aca8664610695864e492de3e",
+      "surfaceId": "sdkwork-agents-harmony-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-harmony-mobile.cloud.production.json",
+      "format": "harmony-native",
+      "profileId": "cloud.production",
+      "runtimeTarget": "harmony-native",
+      "sha256": "b7ef04aa97fe3807ad7ef30ba2a3456043f8700a20e491a9059b80f298a2d801",
+      "surfaceId": "sdkwork-agents-harmony-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-harmony-mobile.cloud.staging.json",
+      "format": "harmony-native",
+      "profileId": "cloud.staging",
+      "runtimeTarget": "harmony-native",
+      "sha256": "9fa1ec207acaea29bdac10f9db9fdfe6c7181edbc1f9e1ffc232bf338e332334",
+      "surfaceId": "sdkwork-agents-harmony-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-harmony-mobile.cloud.test.json",
+      "format": "harmony-native",
+      "profileId": "cloud.test",
+      "runtimeTarget": "harmony-native",
+      "sha256": "d1b635bee75cfb289fa0923f9adce627110057b24f8f997f76b83f431a4a9251",
+      "surfaceId": "sdkwork-agents-harmony-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-harmony-mobile.standalone.demo.json",
+      "format": "harmony-native",
+      "profileId": "standalone.demo",
+      "runtimeTarget": "harmony-native",
+      "sha256": "ac558b2bcdb180bb78c01432a6baebebbc709cc2b30688244ae0ced732c3a15a",
+      "surfaceId": "sdkwork-agents-harmony-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-harmony-mobile.standalone.development.json",
+      "format": "harmony-native",
+      "profileId": "standalone.development",
+      "runtimeTarget": "harmony-native",
+      "sha256": "2a039fd0f7a18fe21fdd3ceedb82e841f0067c85cd40cd1975944d3d8508508c",
+      "surfaceId": "sdkwork-agents-harmony-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-harmony-mobile.standalone.production.json",
+      "format": "harmony-native",
+      "profileId": "standalone.production",
+      "runtimeTarget": "harmony-native",
+      "sha256": "1418264b9819281c23c439f3a0e48235ef5b937624ea044e8afad8eaf0322d8c",
+      "surfaceId": "sdkwork-agents-harmony-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-harmony-mobile.standalone.staging.json",
+      "format": "harmony-native",
+      "profileId": "standalone.staging",
+      "runtimeTarget": "harmony-native",
+      "sha256": "44d88c1561412b7bb759a98b87dcdccc770f32645f7cd1a7c26c783e527c1a76",
+      "surfaceId": "sdkwork-agents-harmony-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-harmony-mobile.standalone.test.json",
+      "format": "harmony-native",
+      "profileId": "standalone.test",
+      "runtimeTarget": "harmony-native",
+      "sha256": "9bd6a1b7dde3ead3f14e9015a08ed8f57856010553294913dc38a5ece27b0950",
+      "surfaceId": "sdkwork-agents-harmony-mobile"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-mini-program.cloud.demo.json",
+      "format": "mini-program",
+      "profileId": "cloud.demo",
+      "runtimeTarget": "mini-program",
+      "sha256": "cb14bbfbb2200ad04e7a80854e546004be953fbc08f8efcd6cbd4d82c3aa5eb1",
+      "surfaceId": "sdkwork-agents-mini-program"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-mini-program.cloud.development.json",
+      "format": "mini-program",
+      "profileId": "cloud.development",
+      "runtimeTarget": "mini-program",
+      "sha256": "9c1d286cdab53d073db3fc41a22e0473a08f03532b14b87a66142790f7abac42",
+      "surfaceId": "sdkwork-agents-mini-program"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-mini-program.cloud.production.json",
+      "format": "mini-program",
+      "profileId": "cloud.production",
+      "runtimeTarget": "mini-program",
+      "sha256": "9d919a0ef3820015852cf325c573439386a85da0ca4a5d44565a577d3f351561",
+      "surfaceId": "sdkwork-agents-mini-program"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-mini-program.cloud.staging.json",
+      "format": "mini-program",
+      "profileId": "cloud.staging",
+      "runtimeTarget": "mini-program",
+      "sha256": "7b75ceebfebb10cb252b73ff1a72786c366610c4b7373ed62cf0fae7ceff9c51",
+      "surfaceId": "sdkwork-agents-mini-program"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-mini-program.cloud.test.json",
+      "format": "mini-program",
+      "profileId": "cloud.test",
+      "runtimeTarget": "mini-program",
+      "sha256": "1b5e7e9340f8df06e06692e983fcb1df9a3e1c48fe5bcf6ab7cc61795da54741",
+      "surfaceId": "sdkwork-agents-mini-program"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-mini-program.standalone.demo.json",
+      "format": "mini-program",
+      "profileId": "standalone.demo",
+      "runtimeTarget": "mini-program",
+      "sha256": "e6cf7569ec682be1739c107a3d8fd7a076ce0974c346d2f94f3c5b5fd0675403",
+      "surfaceId": "sdkwork-agents-mini-program"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-mini-program.standalone.development.json",
+      "format": "mini-program",
+      "profileId": "standalone.development",
+      "runtimeTarget": "mini-program",
+      "sha256": "fb87f4ebf0ba233c983edf5923003dbb70284381fd6a252c61a18613ac397ad0",
+      "surfaceId": "sdkwork-agents-mini-program"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-mini-program.standalone.production.json",
+      "format": "mini-program",
+      "profileId": "standalone.production",
+      "runtimeTarget": "mini-program",
+      "sha256": "37cdf1eb892d2b14dfba01ae799625bf62f9b69b3ca27b235c684e5956cd5753",
+      "surfaceId": "sdkwork-agents-mini-program"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-mini-program.standalone.staging.json",
+      "format": "mini-program",
+      "profileId": "standalone.staging",
+      "runtimeTarget": "mini-program",
+      "sha256": "6854fb76729b7a759a375b61c008113a4f0946284a5be86c319b5b999f251a0f",
+      "surfaceId": "sdkwork-agents-mini-program"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-mini-program.standalone.test.json",
+      "format": "mini-program",
+      "profileId": "standalone.test",
+      "runtimeTarget": "mini-program",
+      "sha256": "d2ebdebe642d20e275f2705f3a62ceab5815e22516d0719d90e441cfdde83f7b",
+      "surfaceId": "sdkwork-agents-mini-program"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-pc.cloud.demo.env",
+      "format": "vite",
+      "profileId": "cloud.demo",
+      "runtimeTarget": "browser",
+      "sha256": "3686aa1c6308cda78b6e20a7ae038660335dfbf3b734b27441bc48171caf416a",
+      "surfaceId": "sdkwork-agents-pc"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-pc.cloud.development.env",
+      "format": "vite",
+      "profileId": "cloud.development",
+      "runtimeTarget": "browser",
+      "sha256": "556d4d33cb18329560323a8b96403c7afe909b510488b616ab70682041dd7f4a",
+      "surfaceId": "sdkwork-agents-pc"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-pc.cloud.production.env",
+      "format": "vite",
+      "profileId": "cloud.production",
+      "runtimeTarget": "browser",
+      "sha256": "c9d0005128680f2ad5fddb70143c9f72a9494131e07ff24c30117f0fc7b5a816",
+      "surfaceId": "sdkwork-agents-pc"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-pc.cloud.staging.env",
+      "format": "vite",
+      "profileId": "cloud.staging",
+      "runtimeTarget": "browser",
+      "sha256": "f8b3d0e48a7a3f47beb844555136c9742043b337cdb63b07a6f3c2aaf794a2d0",
+      "surfaceId": "sdkwork-agents-pc"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-pc.cloud.test.env",
+      "format": "vite",
+      "profileId": "cloud.test",
+      "runtimeTarget": "browser",
+      "sha256": "41fe72b4f44ff6bf23f40ab4b6d5b94436deee60805668c2799ff58e26d11d93",
+      "surfaceId": "sdkwork-agents-pc"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-pc.standalone.demo.env",
+      "format": "vite",
+      "profileId": "standalone.demo",
+      "runtimeTarget": "browser",
+      "sha256": "6c6679295a8593b85cb7182a2e8add2334be1c098aecc85da9777ff6d6f2c95d",
+      "surfaceId": "sdkwork-agents-pc"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-pc.standalone.development.env",
+      "format": "vite",
+      "profileId": "standalone.development",
+      "runtimeTarget": "browser",
+      "sha256": "ea7e3d8a5781b808bb7241576a56aa0d98005021c259a42e3f464297924bc9f4",
+      "surfaceId": "sdkwork-agents-pc"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-pc.standalone.production.env",
+      "format": "vite",
+      "profileId": "standalone.production",
+      "runtimeTarget": "browser",
+      "sha256": "9313e4a1e43225b7233bb19aa98caf65d30f3ed7e08e01207b46ec6c6d6459a3",
+      "surfaceId": "sdkwork-agents-pc"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-pc.standalone.staging.env",
+      "format": "vite",
+      "profileId": "standalone.staging",
+      "runtimeTarget": "browser",
+      "sha256": "e6a1007839bf062b901bdad74a456e2bcd4398971c3923c019b2ae34b8c06521",
+      "surfaceId": "sdkwork-agents-pc"
+    },
+    {
+      "file": "aidaxuesheng.com.sdkwork-agents-pc.standalone.test.env",
+      "format": "vite",
+      "profileId": "standalone.test",
+      "runtimeTarget": "browser",
+      "sha256": "a6bed2f5142dddba13ab68bbb1954cbc8b4876f9e9c75f423c6141b7390ebda5",
+      "surfaceId": "sdkwork-agents-pc"
+    }
+  ]
+}
