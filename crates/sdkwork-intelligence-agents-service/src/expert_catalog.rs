@@ -20,6 +20,7 @@ use std::sync::Mutex;
 
 use sdkwork_agent_kernel::{KernelError, KernelResult};
 use sdkwork_featured_contract::{FeaturedShelfItemRecord, FeaturedShelfRecord};
+use sdkwork_utils_rust::data_visibility::VisibilityViewer;
 use serde::{Deserialize, Serialize};
 
 #[cfg(feature = "postgres-sync")]
@@ -113,13 +114,10 @@ impl ExpertPageFilter {
         }
         match self.viewer_role_codes.as_deref() {
             None => true,
-            Some(roles) => {
-                expert.allowed_role_codes.is_empty()
-                    || expert
-                        .allowed_role_codes
-                        .iter()
-                        .any(|code| roles.contains(code))
-            }
+            Some(roles) => VisibilityViewer::new(roles.iter().cloned()).allows(
+                !expert.allowed_role_codes.is_empty(),
+                &expert.allowed_role_codes,
+            ),
         }
     }
 }
@@ -3828,6 +3826,15 @@ mod tests {
             viewer_role_codes: Some(vec!["org_finance".to_owned()]),
         };
         let page = store.expert_page(1, 0, &matching_role, 1, 10).unwrap();
+        assert_eq!(page.total_items, 3);
+
+        // Legacy mixed-case viewer role codes normalize through the shared
+        // VisibilityViewer before intersecting with the stored grant.
+        let mixed_case_role = ExpertPageFilter {
+            division_code: None,
+            viewer_role_codes: Some(vec![" ORG_FINANCE ".to_owned()]),
+        };
+        let page = store.expert_page(1, 0, &mixed_case_role, 1, 10).unwrap();
         assert_eq!(page.total_items, 3);
     }
 

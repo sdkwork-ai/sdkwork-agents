@@ -1433,7 +1433,6 @@ export interface AiAgentsListParams {
   pageSize?: number;
   q?: string;
   categoryCode?: string;
-  roleCodes?: string;
 }
 
 export class AiAgentsApi {
@@ -1519,7 +1518,6 @@ export class AiAgentsApi {
       { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
       { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
       { name: 'category_code', value: params?.categoryCode, style: 'form', explode: true, allowReserved: false },
-      { name: 'role_codes', value: params?.roleCodes, style: 'form', explode: true, allowReserved: false },
     ]);
     return this.client.request<SdkWorkPageData & { items: AgentRecord[]; }>(appendQueryString(appApiPath(`/ai/agents`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
   }

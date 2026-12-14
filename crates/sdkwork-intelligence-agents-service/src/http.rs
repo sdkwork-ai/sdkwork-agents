@@ -274,6 +274,28 @@ impl AgentRepository for DynAgentRepository {
         self.0.count_agents(query)
     }
 
+    fn get_visibility_policy(
+        &self,
+        tenant_id: u64,
+    ) -> KernelResult<crate::ports::AgentVisibilityPolicyRecord> {
+        self.0.get_visibility_policy(tenant_id)
+    }
+
+    fn update_visibility_policy(
+        &self,
+        tenant_id: u64,
+        role_restriction_enabled: bool,
+        expected_version: u64,
+        updated_by: u64,
+    ) -> KernelResult<crate::ports::AgentVisibilityPolicyRecord> {
+        self.0.update_visibility_policy(
+            tenant_id,
+            role_restriction_enabled,
+            expected_version,
+            updated_by,
+        )
+    }
+
     fn insert_workspace(&self, record: crate::workspace::AgentWorkspaceRecord) -> KernelResult<()> {
         self.0.insert_workspace(record)
     }
@@ -5292,8 +5314,6 @@ struct AppListAgentsQueryParams {
     q: Option<String>,
     #[serde(alias = "categoryCode")]
     category_code: Option<String>,
-    #[serde(alias = "roleCodes")]
-    role_codes: Option<String>,
     page: Option<usize>,
     page_size: Option<usize>,
 }
@@ -7098,7 +7118,9 @@ async fn app_list_agents(
             status: None,
             q: query.q,
             category_code: query.category_code,
-            role_codes: query.role_codes,
+            // App role visibility is server-resolved; the query has no role
+            // selector at all anymore.
+            role_codes: None,
             page: query.page,
             page_size: query.page_size,
         };
@@ -15092,6 +15114,7 @@ async fn execute_list(
     owner_scoped: bool,
 ) -> ApiResult<PageData<AgentRecordResponse>> {
     let include_deleted = query.include_deleted.unwrap_or(false);
+    let viewer_role_codes = scope.viewer_role_codes.clone();
     let policy_tenant_id = scope
         .tenant_id
         .parse::<u64>()
@@ -15121,7 +15144,9 @@ async fn execute_list(
         search_query: query.q,
         visibility,
         category_code: query.category_code,
-        role_codes: query.role_codes,
+        // Management/Open API keeps its explicit view filter; the app surface
+        // never forwards a client-supplied role selector.
+        role_codes: if owner_scoped { None } else { query.role_codes },
         pagination: PaginationParams::default()
             .with_page_size(page_size)
             .with_page(page),
@@ -15129,16 +15154,21 @@ async fn execute_list(
     let mut command = request_dto
         .into_command(scope.subject)
         .map_err(ApiProblem::from_kernel_error)?;
-    // The tenant switch only governs the public marketplace listing; an
-    // owner-scoped console listing and the backend management view keep their
-    // explicit `role_codes` scope (the all-data view is still no role codes at
-    // all), because a caller that names a role is asking for that filter.
+    command.query.viewer_role_codes =
+        sdkwork_utils_rust::data_visibility::VisibilityViewer::new(viewer_role_codes);
+    // The tenant switch only governs the public marketplace listing. An
+    // owner-scoped console listing keeps the owner's view (the owner can see
+    // their own records), and the backend management view keeps its explicit
+    // `role_codes` preview filter instead of the consumer policy.
+    command.query.role_restriction_enabled = false;
     if market_scope {
         let policy = with_service(&state, move |service| {
             service.get_visibility_policy(policy_tenant_id)
         })
         .await?;
-        command.query.role_restriction_enabled = policy.role_restriction_enabled;
+        if owner_scoped {
+            command.query.role_restriction_enabled = policy.role_restriction_enabled;
+        }
     }
     if market_scope {
         command.query.status = Some(crate::domain::AgentBusinessStatus::Active);
@@ -20832,13 +20862,9 @@ mod tests {
             list_agent_ids_at(&app, "/backend/v3/api/ai/agents?page_size=50").await,
             expected
         );
-        // The `all` category sentinel and an empty role scope are the all-data view.
+        // The `all` category sentinel is still the all-data view.
         assert_eq!(
-            list_agent_ids_at(
-                &app,
-                "/app/v3/api/ai/agents?page_size=50&categoryCode=all&roleCodes="
-            )
-            .await,
+            list_agent_ids_at(&app, "/app/v3/api/ai/agents?page_size=50&categoryCode=all").await,
             expected
         );
         assert_eq!(
@@ -20855,15 +20881,6 @@ mod tests {
     async fn agent_list_role_scope_keeps_open_agents_and_the_named_role() {
         let app = seeded_agent_scope_router().await;
 
-        // camelCase alias (SDK-level DTO spelling) on the app surface.
-        assert_eq!(
-            list_agent_ids_at(
-                &app,
-                "/app/v3/api/ai/agents?page_size=50&roleCodes=org_admin"
-            )
-            .await,
-            vec!["agent.alpha".to_string(), "agent.beta".to_string()]
-        );
         // snake_case wire name (API_SPEC section 14.1.1) on the backend surface.
         assert_eq!(
             list_agent_ids_at(
@@ -20877,11 +20894,211 @@ mod tests {
         assert_eq!(
             list_agent_ids_at(
                 &app,
-                "/app/v3/api/ai/agents?page_size=50&roleCodes=org_operations"
+                "/backend/v3/api/ai/agents?page_size=50&role_codes=org_operations"
             )
             .await,
             vec!["agent.alpha".to_string()]
         );
+    }
+
+    async fn send_agent_test_json(
+        app: &axum::Router,
+        method: &str,
+        uri: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("request should be built");
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("request should be served");
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("response body should read");
+        let body = if bytes.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_slice(&bytes).expect("response body should be json")
+        };
+        (status, body)
+    }
+
+    async fn create_market_agent(
+        app: &axum::Router,
+        agent_id: &str,
+        code: &str,
+        allowed_role_codes: &[&str],
+    ) {
+        let mut body = create_agent_body(agent_id, code);
+        body["visibility"] = json!("public");
+        body["allowedRoleCodes"] = json!(allowed_role_codes);
+        let (status, created) =
+            send_agent_test_json(app, "POST", "/backend/v3/api/ai/agents", body).await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        let version = created["data"]["item"]["version"]
+            .as_str()
+            .expect("created agent version")
+            .to_string();
+        let (status, published) = send_agent_test_json(
+            app,
+            "POST",
+            &format!("/backend/v3/api/ai/agents/{agent_id}/status"),
+            json!({
+                "targetStatus": "active",
+                "expectedVersion": version,
+                "requestedAt": "2026-06-01T00:01:00Z"
+            }),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{published}");
+    }
+
+    async fn seeded_market_agent_state(enabled: bool) -> AgentHttpState {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let setup = build_test_router(state.clone());
+        create_market_agent(&setup, "agent.alpha", "alpha", &[]).await;
+        create_market_agent(&setup, "agent.beta", "beta", &["org_admin"]).await;
+        create_market_agent(&setup, "agent.gamma", "gamma", &["org_finance"]).await;
+        create_market_agent(&setup, "agent.delta", "delta", &[]).await;
+        if enabled {
+            let (status, body) = send_agent_test_json(
+                &setup,
+                "PUT",
+                "/backend/v3/api/ai/agents/visibility_policy",
+                json!({
+                    "roleRestrictionEnabled": true,
+                    "expectedVersion": "1"
+                }),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+        }
+        state
+    }
+
+    fn app_agent_router_with_viewer_roles(
+        state: AgentHttpState,
+        viewer_roles: &[&str],
+    ) -> axum::Router {
+        let context = AgentRequestContext::new("100001", "100")
+            .with_organization_id("0")
+            .with_subject_id("100")
+            .with_roles(["ai.agents.read", "ai.agents.use", "ai.agents.manage"])
+            .with_viewer_role_codes(viewer_roles.iter().map(|role| (*role).to_owned()))
+            .with_trace_id("trace-test-fixed")
+            .with_request_id("req-test-fixed");
+        build_combined_routes()
+            .with_state(state)
+            .layer(Extension(context))
+            .layer(Extension(test_web_context()))
+    }
+
+    async fn agent_page_at(app: &axum::Router, uri: &str) -> Value {
+        let request = Request::builder()
+            .method("GET")
+            .uri(uri)
+            .body(Body::empty())
+            .expect("request should be built");
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .expect("list request should succeed");
+        assert_eq!(response.status(), StatusCode::OK, "list uri: {uri}");
+        let bytes = to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("response body should be readable");
+        serde_json::from_slice(&bytes).expect("list response should be a JSON envelope")
+    }
+
+    #[tokio::test]
+    async fn app_agent_market_uses_server_viewer_roles_and_ignores_client_role_claims() {
+        let state = seeded_market_agent_state(true).await;
+
+        // The principal's permission scopes are not role codes: org_finance
+        // sees the finance-granted agent because it is in viewer_role_codes.
+        let app = app_agent_router_with_viewer_roles(state.clone(), &["org_finance"]);
+        let page = agent_page_at(
+            &app,
+            "/app/v3/api/ai/agents?scope=market&page_size=2&page=1",
+        )
+        .await;
+        let first_ids = page["data"]["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["agentId"].as_str().expect("agent id").to_string())
+            .collect::<Vec<_>>();
+        assert_eq!(first_ids.len(), 2);
+        assert_eq!(page["data"]["pageInfo"]["totalItems"], "3");
+        assert_eq!(page["data"]["pageInfo"]["totalPages"], 2);
+        assert_eq!(page["data"]["pageInfo"]["hasMore"], true);
+        let page_two = agent_page_at(
+            &app,
+            "/app/v3/api/ai/agents?scope=market&page_size=2&page=2",
+        )
+        .await;
+        let second_ids = page_two["data"]["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["agentId"].as_str().expect("agent id").to_string())
+            .collect::<Vec<_>>();
+        assert_eq!(second_ids.len(), 1);
+        let mut combined = first_ids;
+        combined.extend(second_ids);
+        combined.sort();
+        assert_eq!(combined, vec!["agent.alpha", "agent.delta", "agent.gamma"]);
+        assert_eq!(page_two["data"]["pageInfo"]["totalItems"], "3");
+        assert_eq!(page_two["data"]["pageInfo"]["hasMore"], false);
+
+        // A client-supplied role selector is no longer part of the app query
+        // contract and cannot widen the server decision.
+        let request = Request::builder()
+            .method("GET")
+            .uri("/app/v3/api/ai/agents?scope=market&roleCodes=org_admin")
+            .body(Body::empty())
+            .expect("request should be built");
+        let response = app.clone().oneshot(request).await.expect("response");
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+        // No IAM roles: only open records, never the restricted one.
+        let no_roles = app_agent_router_with_viewer_roles(state.clone(), &[]);
+        let page =
+            agent_page_at(&no_roles, "/app/v3/api/ai/agents?scope=market&page_size=50").await;
+        let mut ids = page["data"]["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["agentId"].as_str().expect("agent id").to_string())
+            .collect::<Vec<_>>();
+        ids.sort();
+        assert_eq!(ids, vec!["agent.alpha", "agent.delta"]);
+        assert_eq!(page["data"]["pageInfo"]["totalItems"], "2");
+
+        // A matching IAM role adds exactly its granted record.
+        let admin = app_agent_router_with_viewer_roles(state, &["org_admin"]);
+        let page = agent_page_at(&admin, "/app/v3/api/ai/agents?scope=market&page_size=50").await;
+        let mut ids = page["data"]["items"]
+            .as_array()
+            .expect("items")
+            .iter()
+            .map(|item| item["agentId"].as_str().expect("agent id").to_string())
+            .collect::<Vec<_>>();
+        ids.sort();
+        assert_eq!(ids, vec!["agent.alpha", "agent.beta", "agent.delta"]);
+        assert_eq!(page["data"]["pageInfo"]["totalItems"], "3");
     }
 
     #[tokio::test]
@@ -21296,6 +21513,63 @@ mod expert_catalog_http_tests {
         role_router_with(Arc::new(restricted_store()), roles, surface)
     }
 
+    fn role_scoped_collection_store() -> InMemoryExpertCatalogStore {
+        let collection = |id: i64,
+                          code: &str,
+                          own_roles: &[&str],
+                          members: &[(&str, &str)]|
+         -> ExpertCollectionRow {
+            ExpertCollectionRow {
+                id,
+                uuid: format!("uuid-{code}"),
+                tenant_id: 100001,
+                organization_id: 0,
+                collection_code: code.to_owned(),
+                kind: "collection".to_owned(),
+                name: code.to_owned(),
+                name_en: code.to_owned(),
+                description: String::new(),
+                description_en: String::new(),
+                cover_key: code.to_owned(),
+                artwork_url: None,
+                visibility: "public".to_owned(),
+                allowed_role_codes: own_roles.iter().map(|role| (*role).to_owned()).collect(),
+                version: 1,
+                sort_order: 0,
+                items: members
+                    .iter()
+                    .enumerate()
+                    .map(|(position, (slug, agent_id))| ExpertCollectionItemRow {
+                        expert_agent_id: (*agent_id).to_owned(),
+                        expert_slug: (*slug).to_owned(),
+                        position: position as i32,
+                        label: (*slug).to_owned(),
+                        label_en: (*slug).to_owned(),
+                        display_description: None,
+                        install_with_collection: true,
+                    })
+                    .collect(),
+            }
+        };
+        restricted_store().with_collections(vec![
+            collection(
+                1,
+                "collection-open",
+                &[],
+                &[
+                    ("design-ui", "agent.expert.design-ui"),
+                    ("finance-auditor", "agent.expert.finance-auditor"),
+                ],
+            ),
+            collection(
+                2,
+                "collection-admin",
+                &["org_admin"],
+                &[("design-ui", "agent.expert.design-ui")],
+            ),
+        ])
+    }
+
     /// A router over a store the caller owns, so a write test can observe the
     /// same state through the admin and app surfaces.
     fn role_router_with(
@@ -21312,7 +21586,8 @@ mod expert_catalog_http_tests {
         let context = AgentRequestContext::new("100001", "100")
             .with_organization_id("0")
             .with_subject_id("100")
-            .with_roles(roles.iter().map(|role| (*role).to_owned()))
+            .with_roles(["ai.agents.read", "ai.agents.manage"])
+            .with_viewer_role_codes(roles.iter().map(|role| (*role).to_owned()))
             .with_trace_id("trace-test-fixed")
             .with_request_id("req-test-fixed");
         let mut web = test_web_context();
@@ -21722,6 +21997,158 @@ mod expert_catalog_http_tests {
             .as_array()
             .expect("collections");
         assert_eq!(rows[0]["experts"].as_array().expect("members").len(), 2);
+    }
+
+    #[tokio::test]
+    async fn app_expert_collections_require_own_grant_and_member_visibility() {
+        let store = Arc::new(role_scoped_collection_store());
+
+        let finance = role_router_with(
+            store.clone(),
+            &["org_finance"],
+            sdkwork_web_core::WebApiSurface::AppApi,
+        );
+        let (_, body) = get_json(
+            &finance,
+            "/app/v3/api/ai/expert_collections?page=1&page_size=10",
+        )
+        .await;
+        let rows = body["data"]["items"].as_array().expect("collections");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["collectionCode"], "collection-open");
+        assert_eq!(rows[0]["experts"].as_array().expect("members").len(), 2);
+        assert_eq!(body["data"]["pageInfo"]["totalItems"], "1");
+
+        let no_roles =
+            role_router_with(store.clone(), &[], sdkwork_web_core::WebApiSurface::AppApi);
+        let (_, body) = get_json(
+            &no_roles,
+            "/app/v3/api/ai/expert_collections?page=1&page_size=10",
+        )
+        .await;
+        let rows = body["data"]["items"].as_array().expect("collections");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["collectionCode"], "collection-open");
+        let members = rows[0]["experts"].as_array().expect("members");
+        assert_eq!(members.len(), 1);
+        assert_eq!(members[0]["expertSlug"], "design-ui");
+
+        let admin = role_router_with(
+            store.clone(),
+            &["org_admin"],
+            sdkwork_web_core::WebApiSurface::AppApi,
+        );
+        let (_, body) = get_json(
+            &admin,
+            "/app/v3/api/ai/expert_collections?page=1&page_size=10",
+        )
+        .await;
+        let rows = body["data"]["items"].as_array().expect("collections");
+        assert_eq!(rows.len(), 2);
+        let open = rows
+            .iter()
+            .find(|row| row["collectionCode"] == "collection-open")
+            .expect("open collection");
+        assert_eq!(open["experts"].as_array().expect("members").len(), 1);
+        let restricted = rows
+            .iter()
+            .find(|row| row["collectionCode"] == "collection-admin")
+            .expect("admin collection");
+        assert_eq!(restricted["experts"].as_array().expect("members").len(), 1);
+
+        let backend = role_router_with(
+            store.clone(),
+            &[],
+            sdkwork_web_core::WebApiSurface::BackendApi,
+        );
+        let (_, body) = get_json(
+            &backend,
+            "/backend/v3/api/ai/expert_collections?page=1&page_size=10",
+        )
+        .await;
+        let rows = body["data"]["items"].as_array().expect("collections");
+        assert_eq!(rows.len(), 2);
+        let open = rows
+            .iter()
+            .find(|row| row["collectionCode"] == "collection-open")
+            .expect("open collection");
+        assert_eq!(open["experts"].as_array().expect("members").len(), 2);
+    }
+
+    #[tokio::test]
+    async fn app_featured_shelves_filter_shelf_grant_and_member_grant() {
+        let store = Arc::new(role_scoped_collection_store());
+
+        let finance = role_router_with(
+            store.clone(),
+            &["org_finance"],
+            sdkwork_web_core::WebApiSurface::AppApi,
+        );
+        let (status, body) = get_json(
+            &finance,
+            "/backend/v3/api/experts/featured_shelves?scope=expert",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let rows = body["data"]["items"].as_array().expect("shelves");
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["shelfCode"], "collection-open");
+        assert_eq!(rows[0]["items"].as_array().expect("items").len(), 2);
+        assert_eq!(body["data"]["pageInfo"]["totalItems"], "1");
+
+        let no_roles =
+            role_router_with(store.clone(), &[], sdkwork_web_core::WebApiSurface::AppApi);
+        let (_, body) = get_json(
+            &no_roles,
+            "/backend/v3/api/experts/featured_shelves?scope=expert",
+        )
+        .await;
+        let rows = body["data"]["items"].as_array().expect("shelves");
+        assert_eq!(rows.len(), 1);
+        let items = rows[0]["items"].as_array().expect("items");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["itemKey"], "agent.expert.design-ui");
+
+        let admin = role_router_with(
+            store.clone(),
+            &["org_admin"],
+            sdkwork_web_core::WebApiSurface::AppApi,
+        );
+        let (_, body) = get_json(
+            &admin,
+            "/backend/v3/api/experts/featured_shelves?scope=expert",
+        )
+        .await;
+        let rows = body["data"]["items"].as_array().expect("shelves");
+        assert_eq!(rows.len(), 2);
+        let open = rows
+            .iter()
+            .find(|row| row["shelfCode"] == "collection-open")
+            .expect("open shelf");
+        assert_eq!(open["items"].as_array().expect("items").len(), 1);
+        let restricted = rows
+            .iter()
+            .find(|row| row["shelfCode"] == "collection-admin")
+            .expect("admin shelf");
+        assert_eq!(restricted["items"].as_array().expect("items").len(), 1);
+
+        let backend = role_router_with(
+            store.clone(),
+            &[],
+            sdkwork_web_core::WebApiSurface::BackendApi,
+        );
+        let (_, body) = get_json(
+            &backend,
+            "/backend/v3/api/experts/featured_shelves?scope=expert",
+        )
+        .await;
+        let rows = body["data"]["items"].as_array().expect("shelves");
+        assert_eq!(rows.len(), 2);
+        let open = rows
+            .iter()
+            .find(|row| row["shelfCode"] == "collection-open")
+            .expect("open shelf");
+        assert_eq!(open["items"].as_array().expect("items").len(), 2);
     }
 
     #[tokio::test]

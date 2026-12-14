@@ -7188,6 +7188,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
         let status_code = query.status.map(|status| status.as_db_code());
         let category_code = query.catalog_view.category_code();
         let role_codes = query.catalog_view.role_codes();
+        let viewer_role_codes = query.viewer_role_codes.role_codes();
         let page_size = usize_to_i64(query.pagination.page_size, "pagination.page_size")?;
         let offset = usize_to_i64(query.pagination.offset, "pagination.offset")?;
 
@@ -7206,7 +7207,8 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 category_code,
                 role_codes,
                 status_code,
-                query.role_restriction_enabled
+                query.role_restriction_enabled,
+                viewer_role_codes
             )?;
 
             let mut mapped_rows = Vec::with_capacity(rows.len());
@@ -7238,6 +7240,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
         let status_code = query.status.map(|status| status.as_db_code());
         let category_code = query.catalog_view.category_code();
         let role_codes = query.catalog_view.role_codes();
+        let viewer_role_codes = query.viewer_role_codes.role_codes();
 
         self.with_pool(|pool| {
             let row = pg_query_optional!(
@@ -7252,7 +7255,8 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 category_code,
                 role_codes,
                 status_code,
-                query.role_restriction_enabled
+                query.role_restriction_enabled,
+                viewer_role_codes
             )?;
             let total: i64 = row
                 .map(|value| {

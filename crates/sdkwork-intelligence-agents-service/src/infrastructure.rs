@@ -366,6 +366,7 @@ impl<T> RecoveringMutex<T> for Mutex<T> {
 pub struct InMemoryAgentRepository {
     id_generator: AgentBusinessIdGenerator,
     agents: RwLock<HashMap<AgentPrimaryKey, AgentBusinessRecord>>,
+    visibility_policies: RwLock<HashMap<u64, crate::ports::AgentVisibilityPolicyRecord>>,
     agent_list_index: RwLock<BTreeMap<AgentIndexKey, AgentPrimaryKey>>,
     projects: RwLock<HashMap<ProjectPrimaryKey, AgentProjectRecord>>,
     project_index: RwLock<BTreeMap<ProjectIndexKey, ProjectPrimaryKey>>,
@@ -446,6 +447,7 @@ impl InMemoryAgentRepository {
         Self {
             id_generator,
             agents: RwLock::new(HashMap::new()),
+            visibility_policies: RwLock::new(HashMap::new()),
             agent_list_index: RwLock::new(BTreeMap::new()),
             projects: RwLock::new(HashMap::new()),
             project_index: RwLock::new(BTreeMap::new()),
@@ -1176,6 +1178,42 @@ impl AgentRepository for InMemoryAgentRepository {
                 .filter_map(|(_, primary_key)| agents.get(primary_key))
                 .filter(|record| agent_matches_list_query(record, query)),
         ))
+    }
+
+    fn get_visibility_policy(
+        &self,
+        tenant_id: u64,
+    ) -> KernelResult<crate::ports::AgentVisibilityPolicyRecord> {
+        Ok(self
+            .visibility_policies
+            .recovering_read()
+            .get(&tenant_id)
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    fn update_visibility_policy(
+        &self,
+        tenant_id: u64,
+        role_restriction_enabled: bool,
+        expected_version: u64,
+        updated_by: u64,
+    ) -> KernelResult<crate::ports::AgentVisibilityPolicyRecord> {
+        let mut policies = self.visibility_policies.recovering_write();
+        let current = policies.get(&tenant_id).cloned().unwrap_or_default();
+        if current.version != expected_version {
+            return Err(KernelError::conflict(
+                "agent visibility policy version mismatch",
+            ));
+        }
+        let record = crate::ports::AgentVisibilityPolicyRecord {
+            role_restriction_enabled,
+            version: current.version.saturating_add(1),
+            updated_at: format_datetime(chrono::Utc::now(), None),
+            updated_by,
+        };
+        policies.insert(tenant_id, record.clone());
+        Ok(record)
     }
 
     fn insert_workspace(&self, record: AgentWorkspaceRecord) -> KernelResult<()> {
@@ -7194,9 +7232,11 @@ fn agent_matches_list_query(record: &AgentBusinessRecord, query: &AgentListQuery
     {
         return false;
     }
-    if query.role_restriction_enabled
-        && !query.catalog_view.allows_roles(&record.allowed_role_codes)
-    {
+    // The catalog view's role half is an explicit management preview filter.
+    if !query.catalog_view.allows_roles(&record.allowed_role_codes) {
+        return false;
+    }
+    if !query.consumer_visibility_allows(&record.allowed_role_codes) {
         return false;
     }
     if let Some(search_query) = query.search_query.as_ref() {
@@ -7769,12 +7809,12 @@ mod tests {
         }
     }
 
-    /// The tenant switch, not the caller's role scope, decides whether the role
-    /// half of the catalog view participates. With the switch off an agent whose
-    /// granted roles do not include the caller is still listed (the category
-    /// filter keeps applying); with it on the role grant hides it.
+    /// The administrative role-view filter and the consumer visibility policy
+    /// are two distinct decisions: clearing the policy switch never widens an
+    /// explicit operator role-scope filter, and enabling the policy never turns
+    /// an empty viewer role list into a wildcard.
     #[test]
-    fn role_restriction_switch_controls_the_role_half_of_the_catalog_view() {
+    fn admin_view_filter_and_consumer_policy_are_independent() {
         let record = scoped_agent_record(
             10,
             "agent.engineering.restricted",
@@ -7789,13 +7829,13 @@ mod tests {
 
         assert!(
             !agent_matches_list_query(&record, &query),
-            "an enabled policy must hide an agent the caller has no role for"
+            "an explicit admin view filter still hides a non-matching grant"
         );
 
         query.role_restriction_enabled = false;
         assert!(
-            agent_matches_list_query(&record, &query),
-            "a disabled policy ignores the role grant but keeps the category filter"
+            !agent_matches_list_query(&record, &query),
+            "the consumer policy switch does not disable the admin view filter"
         );
 
         query.catalog_view =
@@ -7803,6 +7843,27 @@ mod tests {
         assert!(
             !agent_matches_list_query(&record, &query),
             "the category filter still applies when the policy is off"
+        );
+
+        let consumer = AgentListQuery::for_tenant(100_001)
+            .with_role_restriction_enabled(true)
+            .with_viewer_role_codes(Vec::<String>::new());
+        assert!(
+            !agent_matches_list_query(&record, &consumer),
+            "an enabled policy must hide a restricted agent from an empty viewer"
+        );
+        assert!(
+            agent_matches_list_query(
+                &record,
+                &consumer
+                    .clone()
+                    .with_viewer_role_codes(vec!["org_admin".to_string()])
+            ),
+            "a matching server-resolved role makes the restricted agent visible"
+        );
+        assert!(
+            agent_matches_list_query(&record, &consumer.with_role_restriction_enabled(false)),
+            "the disabled policy ignores role grants"
         );
     }
 
@@ -7982,6 +8043,78 @@ mod tests {
         )
         .iter()
         .all(|agent_id| agent_id == "agent.engineering.open"));
+    }
+
+    #[test]
+    fn in_memory_consumer_visibility_is_fail_closed_for_empty_viewer_roles() {
+        let repository = seeded_listing_repository();
+        let empty_viewer = AgentListQuery::for_tenant(100_001)
+            .with_page_size(50)
+            .with_role_restriction_enabled(true)
+            .with_viewer_role_codes(Vec::<String>::new());
+        let mut open_agent_ids = list_agent_ids(&repository, empty_viewer.clone());
+        open_agent_ids.sort();
+        assert_eq!(
+            open_agent_ids,
+            vec![
+                "agent.education.open",
+                "agent.engineering.open",
+                "agent.uncategorized.open"
+            ],
+            "no IAM roles must only reach records with no grants"
+        );
+        assert_eq!(
+            repository
+                .count_agents(&empty_viewer)
+                .expect("agent count should succeed"),
+            3
+        );
+
+        // An unrelated role is also fail-closed.
+        let mut unrelated = list_agent_ids(
+            &repository,
+            AgentListQuery::for_tenant(100_001)
+                .with_page_size(50)
+                .with_role_restriction_enabled(true)
+                .with_viewer_role_codes(vec!["org_operations".to_string()]),
+        );
+        unrelated.sort();
+        assert_eq!(unrelated, open_agent_ids);
+
+        // A policy-off tenant ignores grants for every viewer.
+        let policy_off = AgentListQuery::for_tenant(100_001)
+            .with_page_size(50)
+            .with_role_restriction_enabled(false)
+            .with_viewer_role_codes(Vec::<String>::new());
+        assert_eq!(list_agent_ids(&repository, policy_off).len(), 5);
+    }
+
+    #[test]
+    fn in_memory_consumer_visibility_count_and_pages_share_the_filtered_set() {
+        let repository = seeded_listing_repository();
+        let page_one = AgentListQuery::for_tenant(100_001)
+            .with_role_restriction_enabled(true)
+            .with_viewer_role_codes(vec!["org_admin".to_string()])
+            .with_pagination(PaginationParams::default().with_page_size(2).with_page(1));
+        let page_two = page_one
+            .clone()
+            .with_pagination(PaginationParams::default().with_page_size(2).with_page(2));
+        let count = repository
+            .count_agents(&page_one)
+            .expect("agent count should succeed");
+        assert_eq!(count, 4);
+        let mut ids = list_agent_ids(&repository, page_one);
+        ids.extend(list_agent_ids(&repository, page_two));
+        ids.sort();
+        assert_eq!(
+            ids,
+            vec![
+                "agent.education.open",
+                "agent.engineering.admin",
+                "agent.engineering.open",
+                "agent.uncategorized.open"
+            ]
+        );
     }
 
     #[test]

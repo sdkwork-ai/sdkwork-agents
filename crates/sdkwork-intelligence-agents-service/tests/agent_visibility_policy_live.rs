@@ -55,9 +55,15 @@ async fn list_agent_ids(
         .bind(10_i64)
         .bind(0_i64)
         .bind(None::<String>)
-        .bind(role_codes.iter().map(|role| role.to_string()).collect::<Vec<_>>())
+        .bind(Vec::<String>::new())
         .bind(None::<i16>)
         .bind(role_restriction_enabled)
+        .bind(
+            role_codes
+                .iter()
+                .map(|role| role.to_string())
+                .collect::<Vec<_>>(),
+        )
         .fetch_all(pool)
         .await
         .expect("list agents")
@@ -82,9 +88,15 @@ async fn count_agents(
         .bind(None::<String>)
         .bind(None::<i16>)
         .bind(None::<String>)
-        .bind(role_codes.iter().map(|role| role.to_string()).collect::<Vec<_>>())
+        .bind(Vec::<String>::new())
         .bind(None::<i16>)
         .bind(role_restriction_enabled)
+        .bind(
+            role_codes
+                .iter()
+                .map(|role| role.to_string())
+                .collect::<Vec<_>>(),
+        )
         .fetch_one(pool)
         .await
         .expect("count agents")
@@ -148,6 +160,18 @@ async fn catalog_role_switch_filters_the_agent_listing() {
         matched.len(),
         2,
         "on: a matching role sees the open and the granted agent"
+    );
+
+    let no_roles = list_agent_ids(&pool, &[], true).await;
+    assert_eq!(
+        no_roles,
+        vec!["agent.engineering.open".to_string()],
+        "on: an empty viewer role list reaches open rows only"
+    );
+    assert_eq!(
+        count_agents(&pool, &[], true).await,
+        1,
+        "on: an empty viewer role count must agree with the page"
     );
 
     sqlx::query(

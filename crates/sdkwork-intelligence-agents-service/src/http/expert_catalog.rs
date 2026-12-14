@@ -17,6 +17,7 @@ use axum::extract::{Path, Query, State};
 use axum::response::Response;
 use axum::routing::{get, put};
 use axum::{Extension, Json, Router};
+use sdkwork_utils_rust::data_visibility::VisibilityViewer;
 use sdkwork_web_core::{WebApiSurface, WebRequestContext};
 use serde::{Deserialize, Serialize};
 
@@ -398,7 +399,7 @@ fn scope_ids(context: AgentRequestContext) -> ApiResult<(u64, u64)> {
 /// catalog, so an operator can inspect and assign what a viewer cannot.
 struct ExpertViewer {
     restricted: bool,
-    roles: Vec<String>,
+    viewer: VisibilityViewer,
 }
 
 impl ExpertViewer {
@@ -407,18 +408,17 @@ impl ExpertViewer {
     fn all() -> Self {
         Self {
             restricted: false,
-            roles: Vec::new(),
+            viewer: VisibilityViewer::default(),
         }
     }
 
     /// Whether a viewer may see a row carrying `allowed_role_codes`.
     fn visible(&self, allowed_role_codes: &[String]) -> bool {
-        if !self.restricted || allowed_role_codes.is_empty() {
+        if !self.restricted {
             return true;
         }
-        allowed_role_codes
-            .iter()
-            .any(|code| self.roles.iter().any(|role| role == code))
+        self.viewer
+            .allows(!allowed_role_codes.is_empty(), allowed_role_codes)
     }
 
     /// The authorization filter a page-selecting store must apply.
@@ -428,7 +428,7 @@ impl ExpertViewer {
     /// with an intersection, so a page never hides rows from its own total.
     fn role_filter(&self) -> Option<Vec<String>> {
         if self.restricted {
-            Some(self.roles.clone())
+            Some(self.viewer.role_codes().to_vec())
         } else {
             None
         }
@@ -475,7 +475,7 @@ fn expert_viewer(
         .map_err(ApiProblem::from_kernel_error)?;
     Ok(ExpertViewer {
         restricted,
-        roles: role_codes,
+        viewer: VisibilityViewer::new(role_codes),
     })
 }
 
@@ -507,7 +507,7 @@ async fn list_expert_divisions(
 ) -> Response {
     let result: ApiResult<PageData<ExpertDivisionRecord>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
-        let role_codes = context.roles.clone();
+        let role_codes = context.viewer_role_codes.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
@@ -576,7 +576,7 @@ async fn list_experts(
 ) -> Response {
     let result: ApiResult<PageData<ExpertRecord>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
-        let role_codes = context.roles.clone();
+        let role_codes = context.viewer_role_codes.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
@@ -641,7 +641,7 @@ async fn retrieve_expert(
     let result: ApiResult<ResourceData<ExpertDetailResponse>> = async {
         let Path(slug) = slug.map_err(ApiProblem::from_path_rejection)?;
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
-        let role_codes = context.roles.clone();
+        let role_codes = context.viewer_role_codes.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
@@ -699,7 +699,7 @@ async fn list_expert_teams(
 ) -> Response {
     let result: ApiResult<PageData<ExpertTeamResponse>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
-        let role_codes = context.roles.clone();
+        let role_codes = context.viewer_role_codes.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
@@ -789,7 +789,7 @@ async fn list_expert_collections(
 ) -> Response {
     let result: ApiResult<PageData<ExpertCollectionResponse>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
-        let role_codes = context.roles.clone();
+        let role_codes = context.viewer_role_codes.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
@@ -813,6 +813,11 @@ async fn list_expert_collections(
             .collections(tenant_id, organization_id)
             .map_err(ApiProblem::from_kernel_error)?
         {
+            // The collection/shelf is itself a security boundary: its own
+            // granted roles must admit the viewer before any member is served.
+            if !viewer.visible(&collection.allowed_role_codes) {
+                continue;
+            }
             // A shelf whose members are all hidden from this viewer would be
             // an empty, unexplained row: the market drops the shelf instead.
             let mut scoped = collection.clone();
@@ -857,7 +862,7 @@ async fn retrieve_expert_team(
     let result: ApiResult<ResourceData<ExpertTeamResponse>> = async {
         let Path(team_id) = team_id.map_err(ApiProblem::from_path_rejection)?;
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
-        let role_codes = context.roles.clone();
+        let role_codes = context.viewer_role_codes.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
@@ -1207,11 +1212,38 @@ async fn list_featured_shelves(
     let result: ApiResult<PageData<ExpertFeaturedShelfRecord>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         ensure_expert_scope(query.scope.trim())?;
+        let role_codes = context.viewer_role_codes.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
-        let shelves = state
+        let viewer = expert_viewer(
+            state.expert_catalog_store.as_ref(),
+            web_ctx.api_surface.clone(),
+            role_codes,
+            tenant_id,
+        )?;
+        let mut shelves = state
             .expert_catalog_store
             .featured_shelves(tenant_id, organization_id)
             .map_err(ApiProblem::from_kernel_error)?;
+        if web_ctx.api_surface == WebApiSurface::AppApi {
+            let visible_experts: std::collections::HashSet<String> = state
+                .expert_catalog_store
+                .experts(tenant_id, organization_id)
+                .map_err(ApiProblem::from_kernel_error)?
+                .into_iter()
+                .filter(|expert| viewer.visible(&expert.allowed_role_codes))
+                .map(|expert| expert.agent_id)
+                .collect();
+            shelves.retain_mut(|shelf| {
+                if !viewer.visible(&shelf.allowed_role_codes) {
+                    return false;
+                }
+                shelf
+                    .shelf
+                    .items
+                    .retain(|item| visible_experts.contains(&item.item_key));
+                !shelf.shelf.items.is_empty()
+            });
+        }
         Ok(paginate(shelves, query.page, query.page_size))
     }
     .await;
@@ -1364,6 +1396,23 @@ mod tests {
     }
 
     #[test]
+    fn expert_viewer_normalizes_mixed_case_legacy_role_grants() {
+        let viewer = ExpertViewer {
+            restricted: true,
+            viewer: VisibilityViewer::new(vec![" ORG_FINANCE ".to_owned()]),
+        };
+        assert!(viewer.visible(&["ORG_FINANCE".to_owned()]));
+        assert!(viewer.visible(&[]));
+        assert!(!viewer.visible(&["org_admin".to_owned()]));
+        assert_eq!(viewer.role_filter(), Some(vec!["org_finance".to_owned()]));
+        let unrestricted = ExpertViewer {
+            restricted: false,
+            viewer: VisibilityViewer::default(),
+        };
+        assert!(unrestricted.visible(&["org_admin".to_owned()]));
+    }
+
+    #[test]
     fn normalizes_the_documented_division_filter_to_the_stored_code() {
         // The API serves the bare division code, while the documented filter
         // also accepts the storage spelling `expert-<code>`.
@@ -1484,7 +1533,7 @@ async fn list_expert_personas(
 ) -> Response {
     let result: ApiResult<PageData<ExpertPersonaResponse>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
-        let role_codes = context.roles.clone();
+        let role_codes = context.viewer_role_codes.clone();
         let (tenant_id, organization_id) = scope_ids(context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),

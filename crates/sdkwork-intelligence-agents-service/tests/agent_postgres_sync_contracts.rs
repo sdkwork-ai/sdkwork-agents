@@ -473,6 +473,15 @@ fn sql_list_agent_pushes_category_and_role_scope_filters() {
             sql.contains("allowed_role_codes ?| $"),
             "{query_name} must intersect the role filter through the JSONB array operator"
         );
+        assert!(
+            !sql.contains("cardinality("),
+            "{query_name} must not let an empty consumer viewer role list open restricted rows"
+        );
+        assert!(
+            sql.contains("($12::bool = FALSE OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $13::text[])")
+                || sql.contains("($10::bool = FALSE OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $11::text[])"),
+            "{query_name} must carry a separate consumer visibility predicate"
+        );
     }
 }
 

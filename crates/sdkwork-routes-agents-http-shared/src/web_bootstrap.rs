@@ -373,10 +373,14 @@ fn agent_request_context_from_web_request(
     // `AgentRequestContext::with_organization_id`, so the enterprise
     // boundary is preserved there instead of collapsing here.
     let organization_id = principal.organization_id().map(str::to_owned);
-    let roles = principal.scopes.permission_scope.clone();
+    // Permission scopes authorize management actions (`PolicySubject`).
+    // Catalog role visibility uses the separate IAM role projection only.
+    let permission_roles = principal.scopes.permission_scope.clone();
+    let viewer_role_codes = principal.role_codes().to_vec();
     let mut agent_context = AgentRequestContext::new(tenant_id, subject_id.clone())
         .with_subject_id(subject_id)
-        .with_roles(roles);
+        .with_roles(permission_roles)
+        .with_viewer_role_codes(viewer_role_codes);
     if let Some(organization_id) = organization_id {
         agent_context = agent_context.with_organization_id(organization_id);
     }
@@ -467,11 +471,62 @@ pub async fn build_served_combined_router(
 #[cfg(test)]
 mod tests {
     use super::{
-        agents_service_security_policy, parse_agents_web_environment,
-        resolve_agents_web_environment_from_process_env,
+        agent_request_context_from_web_request, agents_service_security_policy,
+        parse_agents_web_environment, resolve_agents_web_environment_from_process_env,
     };
     use sdkwork_agents_contract::env_test_lock;
-    use sdkwork_web_core::WebEnvironment;
+    use sdkwork_web_core::{
+        ServerRequestId, WebApiSurface, WebAuthMode, WebEnvironment, WebRequestContext,
+        WebRequestPrincipal, WebTransportFacts,
+    };
+
+    #[test]
+    fn web_principal_injection_separates_permission_scopes_from_iam_roles() {
+        let principal = WebRequestPrincipal::builder()
+            .tenant_id("100001")
+            .organization_id(Some("0".to_owned()))
+            .user_id("user-1")
+            .session_id(Some("session.auth".to_owned()))
+            .app_id("sdkwork-agents")
+            .permission_scope(vec!["ai.agents.read".to_owned()])
+            .role_codes(vec!["org_finance".to_owned()])
+            .build();
+        let context = WebRequestContext {
+            request_id: ServerRequestId("req-test-fixed".to_owned()),
+            api_surface: WebApiSurface::AppApi,
+            auth_mode: WebAuthMode::DualToken,
+            principal: Some(principal),
+            transport: WebTransportFacts {
+                path: "/app/v3/api/ai/agents".to_owned(),
+                method: "GET".to_owned(),
+                auth_token_present: true,
+                access_token_present: true,
+                api_key_present: false,
+                ingress_token_present: false,
+                oauth_bearer_present: false,
+                agent_token_present: false,
+            },
+            locale: None,
+            client_kind: None,
+            operation: None,
+            trace_id: Some("trace-test-fixed".to_owned()),
+            idempotency_key: None,
+        };
+        let agent_context =
+            agent_request_context_from_web_request(&context).expect("principal projection");
+        assert_eq!(agent_context.roles, vec!["ai.agents.read".to_owned()]);
+        assert_eq!(
+            agent_context.viewer_role_codes,
+            vec!["org_finance".to_owned()]
+        );
+        assert!(
+            !agent_context
+                .viewer_role_codes
+                .iter()
+                .any(|role| role.starts_with("ai.agents.")),
+            "permission scopes must never leak into IAM role visibility"
+        );
+    }
 
     #[test]
     fn dev_security_policy_allows_browser_origins() {

@@ -27,6 +27,7 @@ use crate::task_execution_cursor::{task_scope_fingerprint, TaskCursor};
 use crate::validation::optional_non_blank;
 use crate::workspace::{AgentWorkspaceRecord, AgentWorkspaceStatus};
 use sdkwork_agent_kernel::{KernelError, KernelEvent, KernelResult};
+use sdkwork_utils_rust::data_visibility::VisibilityViewer;
 use sdkwork_utils_rust::CatalogViewFilter;
 use std::collections::HashSet;
 
@@ -327,8 +328,8 @@ pub struct AgentListQuery {
     /// reaches a public listing, while the owner-scoped and admin listings
     /// leave it unset and keep every status.
     pub status: Option<AgentBusinessStatus>,
-    /// Normalized catalog view: the `category_code` selector plus the caller's
-    /// IAM role scope.
+    /// Normalized *administrative* catalog view: the `category_code` selector
+    /// plus an optional role-preview filter.
     ///
     /// The all-data view is the default; populated halves only remove agents
     /// from the already tenant/org/visibility/owner scoped listing, so the view
@@ -336,11 +337,21 @@ pub struct AgentListQuery {
     /// [`CatalogViewFilter::category_code`] / [`CatalogViewFilter::role_codes`]
     /// directly, and the in-memory adapter applies
     /// [`CatalogViewFilter::allows`].
+    ///
+    /// The role half is an explicit management filter: an empty list keeps
+    /// the all-data view. It is never fed from the app API query and never
+    /// substitutes for the server-side visibility policy below.
     pub catalog_view: CatalogViewFilter,
     /// Whether the tenant's "role restriction" switch is on. When false the
-    /// role half of `catalog_view` is ignored and every viewer sees the same
-    /// tenant/audience-scoped catalog.
+    /// consumer visibility rule below is ignored and every viewer sees the
+    /// same tenant/audience-scoped catalog.
     pub role_restriction_enabled: bool,
+    /// Server-resolved IAM roles of the authenticated viewer.
+    ///
+    /// Used only when `role_restriction_enabled` is true. An empty viewer
+    /// reaches open records (`allowed_role_codes` empty) only; it never
+    /// disables the restricted-row predicate.
+    pub viewer_role_codes: VisibilityViewer,
     pub pagination: PaginationParams,
 }
 
@@ -355,7 +366,8 @@ impl AgentListQuery {
             visibility: None,
             status: None,
             catalog_view: CatalogViewFilter::all_data(),
-            role_restriction_enabled: true,
+            role_restriction_enabled: false,
+            viewer_role_codes: VisibilityViewer::default(),
             pagination: PaginationParams::default(),
         }
     }
@@ -424,6 +436,28 @@ impl AgentListQuery {
     pub fn with_catalog_view(mut self, catalog_view: CatalogViewFilter) -> Self {
         self.catalog_view = catalog_view;
         self
+    }
+
+    /// Install the server-resolved viewer roles used by the consumer policy.
+    pub fn with_viewer_role_codes(mut self, role_codes: impl IntoIterator<Item = String>) -> Self {
+        self.viewer_role_codes = VisibilityViewer::new(role_codes);
+        self
+    }
+
+    /// Enable or disable the tenant's consumer role-restriction policy.
+    pub fn with_role_restriction_enabled(mut self, enabled: bool) -> Self {
+        self.role_restriction_enabled = enabled;
+        self
+    }
+
+    /// Whether the current viewer may see an agent record under the consumer
+    /// visibility policy. Open records stay visible to an empty viewer;
+    /// restricted records require a role intersection.
+    pub fn consumer_visibility_allows(&self, allowed_role_codes: &[String]) -> bool {
+        !self.role_restriction_enabled
+            || self
+                .viewer_role_codes
+                .allows(!allowed_role_codes.is_empty(), allowed_role_codes)
     }
 }
 

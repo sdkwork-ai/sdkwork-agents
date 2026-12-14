@@ -9,7 +9,7 @@
     "protocol": "http",
     "packageName": "@sdkwork/agents-app-sdk"
   },
-  "changeFingerprint": "6409cccc532b06d9d5feb032d6bb61f2cd760a3e2d5b2e3c287a30adcad18955",
+  "changeFingerprint": "c00a93059ed61ae796cff7846a7bfbe7c1048851a8cd51414aae4682d9f8012a",
   "changes": {
     "createdGeneratedFiles": [],
     "updatedGeneratedFiles": [

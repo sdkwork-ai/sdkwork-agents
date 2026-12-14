@@ -10,7 +10,17 @@ pub struct AgentRequestContext {
     pub organization_id: Option<String>,
     pub owner_user_id: String,
     pub subject_id: String,
+    /// Permission/OAuth scopes used for `PolicySubject` authorization.
+    ///
+    /// These are **not** IAM roles and must never drive catalog role
+    /// visibility.
     pub roles: Vec<String>,
+    /// IAM role codes resolved by the identity provider from role bindings.
+    ///
+    /// This is the only field catalog visibility may use. It is populated
+    /// from `WebRequestPrincipal::role_codes()` at the real Web Framework
+    /// boundary; an empty list is "no role held", never "all roles".
+    pub viewer_role_codes: Vec<String>,
     /// W3C trace id resolved from `traceparent` or `x-sdkwork-trace-id` at the gateway boundary.
     pub trace_id: Option<String>,
     /// Server request id used as the Problem+json fallback correlation when no trace id is present.
@@ -26,6 +36,7 @@ impl AgentRequestContext {
             subject_id: owner_user_id.clone(),
             owner_user_id,
             roles: Vec::new(),
+            viewer_role_codes: Vec::new(),
             trace_id: None,
             request_id: None,
         }
@@ -47,6 +58,14 @@ impl AgentRequestContext {
 
     pub fn with_roles(mut self, roles: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.roles = roles.into_iter().map(Into::into).collect();
+        self
+    }
+
+    pub fn with_viewer_role_codes(
+        mut self,
+        roles: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.viewer_role_codes = roles.into_iter().map(Into::into).collect();
         self
     }
 
@@ -75,6 +94,8 @@ pub(crate) struct RequestScope {
     pub(crate) organization_id: String,
     pub(crate) owner_user_id: String,
     pub(crate) subject: PolicySubject,
+    /// Server-resolved IAM role codes for catalog visibility only.
+    pub(crate) viewer_role_codes: Vec<String>,
 }
 
 impl RequestScope {
@@ -93,6 +114,7 @@ impl RequestScope {
             organization_id,
             owner_user_id: context.owner_user_id.clone(),
             subject,
+            viewer_role_codes: context.viewer_role_codes.clone(),
         }
     }
 
