@@ -13,6 +13,456 @@ INSERT INTO ai_expert_collection (
   description, description_en, cover_key, status, sort_order, version,
   created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
 ) VALUES (
+  374000000000000018, 'e7ef1193-9f62-41e5-804e-4cc9820ea775', 100001, 0,
+  'collection-k12-foundation', 'K12 学科基础', 'K12 Foundation Subjects',
+  '语文、数学、英语三大学科的基础教学与作业辅导组合。', 'Foundational K12 tutoring for Chinese, mathematics, and English.', 'k12-foundation',
+  1, 6, 0, 1, 1,
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000181, '870f38e7-d93a-4ac5-8fc0-ee1545fca1f3', 100001, 0,
+  'collection-k12-foundation', 'agent.expert.edu-k12-math', 0,
+  'K12 数学', 'K12 Mathematics',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000182, '11f4774d-67a7-4536-87a0-91ce9ce68dd9', 100001, 0,
+  'collection-k12-foundation', 'agent.expert.edu-k12-chinese', 1,
+  'K12 语文', 'K12 Chinese',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000183, '3f6de132-e600-4e68-8621-746fed7ae7cd', 100001, 0,
+  'collection-k12-foundation', 'agent.expert.edu-k12-english', 2,
+  'K12 英语', 'K12 English',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
+  374000000000000019, '93b4af28-9864-42c6-8931-781f01ec7ba3', 100001, 0,
+  'collection-k12-science', 'K12 理科辅导', 'K12 Science Coaching',
+  '物理、化学、生物的学科辅导与实验思维训练。', 'Subject coaching for physics, chemistry, and biology with experiment reasoning.', 'k12-science',
+  1, 7, 0, 1, 1,
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000191, '3456510b-6bfb-4be6-85ab-f949e9b6e255', 100001, 0,
+  'collection-k12-science', 'agent.expert.edu-k12-physics', 0,
+  'K12 物理', 'K12 Physics',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000192, 'd39c968f-6bbb-4789-8911-07ad2ad01a17', 100001, 0,
+  'collection-k12-science', 'agent.expert.edu-k12-chemistry', 1,
+  'K12 化学', 'K12 Chemistry',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000193, '8910047c-28ee-4663-849f-d1e921ae77bc', 100001, 0,
+  'collection-k12-science', 'agent.expert.edu-k12-biology', 2,
+  'K12 生物', 'K12 Biology',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
+  374000000000000020, '0eeb012f-9db5-40d7-86c8-6cf576e97286', 100001, 0,
+  'collection-k12-humanities', 'K12 文科素养', 'K12 Humanities',
+  '历史、地理与道德与法治的阅读、材料分析与素养提升。', 'Reading, source analysis, and subject literacy for history, geography, and ethics and law.', 'k12-humanities',
+  1, 8, 0, 1, 1,
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000201, 'f184894b-1de3-4aad-8991-92807a1a95ae', 100001, 0,
+  'collection-k12-humanities', 'agent.expert.edu-k12-history', 0,
+  'K12 历史', 'K12 History',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000202, '13b74c5e-64de-4afc-85d7-e2656bcf11c9', 100001, 0,
+  'collection-k12-humanities', 'agent.expert.edu-k12-geography', 1,
+  'K12 地理', 'K12 Geography',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000203, 'db95f88b-a39f-4f6e-8edd-95418e4fcb9b', 100001, 0,
+  'collection-k12-humanities', 'agent.expert.edu-k12-politics', 2,
+  'K12 道德与法治', 'K12 Ethics and Law',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
+  374000000000000021, 'ccddae5e-d34f-4b7e-8b5e-3ce0021d4df2', 100001, 0,
+  'collection-university-stem', '大学理工导师', 'University STEM Mentors',
+  '计算机科学、数学与物理的大学课程辅导、证明与建模训练。', 'University course support for computer science, mathematics, and physics, from proofs to modeling.', 'university-stem',
+  1, 9, 0, 1, 1,
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000211, '99f37f10-6115-4941-84fc-2d11ff765051', 100001, 0,
+  'collection-university-stem', 'agent.expert.edu-uni-cs', 0,
+  '大学计算机科学', 'Computer Science',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000212, '89206b0c-7cd0-4df4-8c34-56fdb26bad68', 100001, 0,
+  'collection-university-stem', 'agent.expert.edu-uni-math', 1,
+  '大学数学', 'University Mathematics',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000213, 'c3fc4ff8-f38e-44e0-83e8-0a8021df732c', 100001, 0,
+  'collection-university-stem', 'agent.expert.edu-uni-physics', 2,
+  '大学物理', 'University Physics',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
+  374000000000000022, 'e3b825dd-d93d-4732-85cb-efedcd807527', 100001, 0,
+  'collection-university-professional', '大学专业导师', 'University Professional Mentors',
+  '经济学、法学与医学的专业课学习与案例训练。', 'Course learning and case practice for economics, law, and medicine.', 'university-professional',
+  1, 10, 0, 1, 1,
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000221, '30c41dd8-83c3-45ba-820e-19c9a70e7150', 100001, 0,
+  'collection-university-professional', 'agent.expert.edu-uni-economics', 0,
+  '大学经济学', 'University Economics',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000222, '7151ccb9-6d00-4d35-8d0b-d4deb14875f3', 100001, 0,
+  'collection-university-professional', 'agent.expert.edu-uni-law', 1,
+  '大学法学', 'University Law',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000223, 'f3df0760-bba0-427d-887d-6c50c19a02fa', 100001, 0,
+  'collection-university-professional', 'agent.expert.edu-uni-medicine', 2,
+  '大学医学', 'University Medicine',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
+  374000000000000023, 'f0d9a1de-8a89-47a1-8247-31cf7593b969', 100001, 0,
+  'collection-engineering-practice', '工程与实训', 'Engineering & Practice',
+  '大学工程技术、虚拟仿真与学习工作台的实践训练组合。', 'Hands-on practice across engineering, virtual simulation, and the learning workbench.', 'engineering-practice',
+  1, 11, 0, 1, 1,
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
+  name = EXCLUDED.name,
+  name_en = EXCLUDED.name_en,
+  description = EXCLUDED.description,
+  description_en = EXCLUDED.description_en,
+  cover_key = EXCLUDED.cover_key,
+  status = EXCLUDED.status,
+  sort_order = EXCLUDED.sort_order,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000231, 'cba729d1-9117-4574-827b-ffd1d436d24d', 100001, 0,
+  'collection-engineering-practice', 'agent.expert.edu-uni-engineering', 0,
+  '大学工程技术', 'University Engineering',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000232, '613358c3-7353-445f-8dd1-4ee4ef347dc5', 100001, 0,
+  'collection-engineering-practice', 'agent.expert.virtual-simulation-trainer', 1,
+  '虚拟仿真实训', 'Virtual simulation training',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection_item (
+  id, uuid, tenant_id, organization_id, collection_code, expert_agent_id,
+  position, label, label_en, created_at, updated_at, deleted_at
+) VALUES (
+  375000000000000233, '9b33fb44-9bd9-4e09-8eb6-58eccc927e45', 100001, 0,
+  'collection-engineering-practice', 'agent.expert.learning-workbench-coach', 2,
+  '学习工作台教练', 'Learning workbench',
+  TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL
+)
+ON CONFLICT (tenant_id, organization_id, collection_code, expert_agent_id) DO UPDATE SET
+  position = EXCLUDED.position,
+  label = EXCLUDED.label,
+  label_en = EXCLUDED.label_en,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_collection (
+  id, uuid, tenant_id, organization_id, collection_code, name, name_en,
+  description, description_en, cover_key, status, sort_order, version,
+  created_by, updated_by, created_at, updated_at, deleted_at, deleted_by
+) VALUES (
   374000000000000013, 'c9bd4426-6dab-4ea9-88b1-fad1f4e47614', 100001, 0,
   'collection-admissions', '升学规划', 'Admissions Planning',
   '考研保研、高考志愿与出国留学的升学决策组合。', 'A decision pod for postgraduate admissions, gaokao applications, and study abroad.', 'admissions',
@@ -391,7 +841,7 @@ INSERT INTO ai_expert_collection (
   374000000000000001, '7a9dbcc4-6e3e-426f-8bd3-1b77250857b1', 100001, 0,
   'collection-ecommerce', '电商运营', 'E-commerce Operations',
   '精选电商运营专家，覆盖店铺增长、直播带货与跨境履约。', 'Curated e-commerce operators for storefront growth, livestream commerce and cross-border fulfillment.', 'ecommerce',
-  1, 10, 0, 1, 1,
+  1, 12, 0, 1, 1,
   TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL, NULL
 )
 ON CONFLICT (tenant_id, organization_id, collection_code) DO UPDATE SET
@@ -3340,7 +3790,7 @@ INSERT INTO ai_expert_profile (
 ) VALUES (
   373000000000000126, '6d7b38cb-330b-419c-8707-fc292dd6520e', 100001, 0,
   'agent.expert.gaokao-college-advisor', 21552,
-  NULL, 0, TIMESTAMPTZ '2026-11-20T00:00:00+08:00', 1,
+  NULL, 16, TIMESTAMPTZ '2026-11-20T00:00:00+08:00', 1,
   1, TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL, NULL
 )
 ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
@@ -6660,7 +7110,7 @@ INSERT INTO ai_expert_profile (
 ) VALUES (
   373000000000000292, 'f4c4f2ed-cfff-46be-87d7-cc2de91b53af', 100001, 0,
   'agent.expert.study-abroad-advisor', 31253,
-  NULL, 6, TIMESTAMPTZ '2026-11-20T00:00:00+08:00', 1,
+  NULL, 22, TIMESTAMPTZ '2026-11-20T00:00:00+08:00', 1,
   1, TIMESTAMPTZ '2026-11-20T00:00:00+08:00', TIMESTAMPTZ '2026-11-20T00:00:00+08:00', NULL, NULL
 )
 ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
@@ -7970,7 +8420,7 @@ INSERT INTO ai_expert_profile (
 ) VALUES (
   373000000000000335, 'e0d75f62-69cc-45a7-82a1-cc1e87e36b7d', 100001, 0,
   'agent.expert.learning-diagnosis-assessor', 24120,
-  NULL, 1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  NULL, 17, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
   1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
 )
 ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
@@ -7990,7 +8440,7 @@ INSERT INTO ai_expert_profile (
 ) VALUES (
   373000000000000336, '40dc5fd1-ed2b-43bc-8c4d-5dc33932ce9e', 100001, 0,
   'agent.expert.learning-workbench-coach', 17360,
-  NULL, 2, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  NULL, 18, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
   1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
 )
 ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
@@ -8030,7 +8480,7 @@ INSERT INTO ai_expert_profile (
 ) VALUES (
   373000000000000338, 'c2b45b15-96fd-4191-8586-e9dd1888a494', 100001, 0,
   'agent.expert.personalized-learning-planner', 26730,
-  NULL, 3, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  NULL, 19, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
   1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
 )
 ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
@@ -8050,7 +8500,7 @@ INSERT INTO ai_expert_profile (
 ) VALUES (
   373000000000000339, '9cdbb775-ea9e-4885-8fb6-bda7ed99b6d3', 100001, 0,
   'agent.expert.postgraduate-admissions-mentor', 35820,
-  NULL, 4, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  NULL, 20, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
   1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
 )
 ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
@@ -8070,7 +8520,7 @@ INSERT INTO ai_expert_profile (
 ) VALUES (
   373000000000000340, 'd8df8528-26f7-4bbc-8ebf-cf80e6b0c6e6', 100001, 0,
   'agent.expert.school-and-job-choice-analyst', 21560,
-  NULL, 5, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  NULL, 21, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
   1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
 )
 ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
@@ -8090,7 +8540,7 @@ INSERT INTO ai_expert_profile (
 ) VALUES (
   373000000000000341, '024d00a8-74ed-463a-83d8-9da800b00b7c', 100001, 0,
   'agent.expert.study-companion-tutor', 31940,
-  NULL, 7, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  NULL, 23, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
   1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
 )
 ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
@@ -8110,7 +8560,327 @@ INSERT INTO ai_expert_profile (
 ) VALUES (
   373000000000000342, '633ecd81-d77b-4e7c-85cb-e78f9505c9df', 100001, 0,
   'agent.expert.virtual-simulation-trainer', 15280,
+  NULL, 24, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000343, '841c66c0-96ef-45b8-8b8a-764981a1b160', 100001, 0,
+  'agent.expert.edu-k12-biology', 18080,
+  NULL, 0, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000344, '688d8c31-7ec8-4fdc-832b-65cfb05e5516', 100001, 0,
+  'agent.expert.edu-k12-chemistry', 23466,
+  NULL, 1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000345, 'a91ace73-fc8d-4d25-8284-c79c8c225c89', 100001, 0,
+  'agent.expert.edu-k12-chinese', 19769,
+  NULL, 2, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000346, '8c051d49-1e4d-4ded-8f2b-2c89a739298e', 100001, 0,
+  'agent.expert.edu-k12-english', 20393,
+  NULL, 3, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000347, 'a0e4ef88-1c54-4244-88a2-4088b97c9461', 100001, 0,
+  'agent.expert.edu-k12-geography', 19607,
+  NULL, 4, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000348, '51fbc09b-e4a4-4b49-8b23-d35cd0a612e7', 100001, 0,
+  'agent.expert.edu-k12-history', 26240,
+  NULL, 5, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000349, '36af11f4-29d7-4285-80c2-02de34333b36', 100001, 0,
+  'agent.expert.edu-k12-math', 30768,
+  NULL, 6, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000350, '4fc5a0bc-82e3-459a-8ccb-dac38ce8ebe0', 100001, 0,
+  'agent.expert.edu-k12-physics', 18416,
+  NULL, 7, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000351, '494e1d00-8972-4f22-8397-4060795a911c', 100001, 0,
+  'agent.expert.edu-k12-politics', 21732,
   NULL, 8, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000352, 'd5bed8a1-8e8e-4862-8cf3-7d0561df6ba0', 100001, 0,
+  'agent.expert.edu-uni-cs', 33031,
+  NULL, 9, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000353, '21a64661-c148-44d0-8abc-ac921e237029', 100001, 0,
+  'agent.expert.edu-uni-economics', 20908,
+  NULL, 10, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000354, '9741ffb8-de1f-4fcd-83d1-dbf7b636cac8', 100001, 0,
+  'agent.expert.edu-uni-engineering', 24944,
+  NULL, 11, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000355, 'c8d6b238-b090-45d5-8f0b-a59b5fcb89d6', 100001, 0,
+  'agent.expert.edu-uni-law', 19903,
+  NULL, 12, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000356, 'e62a254f-fd87-4e93-8033-08026f29e217', 100001, 0,
+  'agent.expert.edu-uni-math', 25043,
+  NULL, 13, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000357, 'ebf1c390-6407-42fd-8b89-79d33bc3e53b', 100001, 0,
+  'agent.expert.edu-uni-medicine', 28680,
+  NULL, 14, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
+  1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
+)
+ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET
+  usage_count = EXCLUDED.usage_count,
+  badge_code = EXCLUDED.badge_code,
+  sort_order = EXCLUDED.sort_order,
+  published_at = EXCLUDED.published_at,
+  updated_by = EXCLUDED.updated_by,
+  updated_at = EXCLUDED.updated_at,
+  deleted_at = NULL
+;
+
+INSERT INTO ai_expert_profile (
+  id, uuid, tenant_id, organization_id, expert_agent_id, usage_count,
+  badge_code, sort_order, published_at, created_by, updated_by, created_at,
+  updated_at, deleted_at, deleted_by
+) VALUES (
+  373000000000000358, 'e2a73ace-40bd-4be7-8227-370e9c2ebb44', 100001, 0,
+  'agent.expert.edu-uni-physics', 22709,
+  NULL, 15, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', 1,
   1, TIMESTAMPTZ '2026-12-14T00:00:00+08:00', TIMESTAMPTZ '2026-12-14T00:00:00+08:00', NULL, NULL
 )
 ON CONFLICT (tenant_id, organization_id, expert_agent_id) DO UPDATE SET

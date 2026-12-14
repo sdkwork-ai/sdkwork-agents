@@ -21,7 +21,7 @@
     "zh-CN": {
       "version": "1.7.0",
       "required": true,
-      "checksum": "sha256:da6ab15cc39d7a9eb57e803a5d426a6daf9ca9b7a5136e379a128fe16e2ebd91",
+      "checksum": "sha256:f3d051ac3d466931ff31e6579292f8f597dad1e3670ddd08552e7a3eb6ffaf24",
       "files": [
         "locales/zh-CN/001_agent_catalog_display.sql",
         "locales/zh-CN/002_expert_catalog.sql"
@@ -30,7 +30,7 @@
     "en-US": {
       "version": "1.7.0",
       "required": true,
-      "checksum": "sha256:7faddf1b1ee9f7e3003ca95389109f4d6506a4f9cd4482854eea04818d767101",
+      "checksum": "sha256:596c6144caeb107da892fd5ca9cb25d0dabab9024f91976bca8687ff2840b19e",
       "files": [
         "locales/en-US/001_agent_catalog_display.sql",
         "locales/en-US/002_expert_catalog.sql"
