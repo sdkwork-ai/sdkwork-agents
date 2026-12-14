@@ -145,7 +145,7 @@ export function readCatalog(catalogPath = CATALOG_PATH) {
   assert(existsSync(catalogPath), `missing catalog ${catalogPath}`)
   const catalog = JSON.parse(readText(catalogPath))
   assert(catalog.schemaVersion === '1.0.0', `unexpected schema ${catalog.schemaVersion}`)
-  assert(Array.isArray(catalog.experts) && catalog.experts.length === 358, `expected 358 experts, got ${catalog.experts?.length}`)
+  assert(Array.isArray(catalog.experts) && catalog.experts.length === 390, `expected 390 experts, got ${catalog.experts?.length}`)
   assert(Array.isArray(catalog.taxonomy?.divisions) && catalog.taxonomy.divisions.length === 24, 'expected 24 divisions')
   // The catalog grows with the product; only a floor is fixed here so adding a
   // team never requires editing the generator, while an empty or truncated
