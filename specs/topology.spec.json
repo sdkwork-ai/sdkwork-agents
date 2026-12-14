@@ -551,6 +551,7 @@
         "development": {
           "httpHosts": [
             "api-dev.sdkwork.com",
+            "api-dev.aidaxuesheng.com",
             "api-dev.birdcoder.com",
             "api-dev.dtupay.com",
             "api-dev.noaper.com",
@@ -571,6 +572,7 @@
         "test": {
           "httpHosts": [
             "api-test.sdkwork.com",
+            "api-test.aidaxuesheng.com",
             "api-test.birdcoder.com",
             "api-test.dtupay.com",
             "api-test.noaper.com",
@@ -591,6 +593,7 @@
         "staging": {
           "httpHosts": [
             "api-staging.sdkwork.com",
+            "api-staging.aidaxuesheng.com",
             "api-staging.birdcoder.com",
             "api-staging.dtupay.com",
             "api-staging.noaper.com",
@@ -611,6 +614,7 @@
         "demo": {
           "httpHosts": [
             "api-demo.sdkwork.com",
+            "api-demo.aidaxuesheng.com",
             "api-demo.birdcoder.com",
             "api-demo.dtupay.com",
             "api-demo.noaper.com",
@@ -627,10 +631,32 @@
             "api-demo.86offer.com",
             "api-demo.86offer.cn"
           ]
+        },
+        "production": {
+          "httpHosts": [
+            "api.sdkwork.com",
+            "api.aidaxuesheng.com",
+            "api.birdcoder.com",
+            "api.dtupay.com",
+            "api.noaper.com",
+            "api.sdkwork.cn",
+            "api.birdcoder.cn",
+            "api.dtupay.cn",
+            "api.noaper.cn",
+            "api.skubc.com",
+            "api.skubc.cn",
+            "api.zowalk.com",
+            "api.zowalk.cn",
+            "api.offer86.com",
+            "api.offer86.cn",
+            "api.86offer.com",
+            "api.86offer.cn"
+          ]
         }
       },
       "httpHosts": [
         "api.sdkwork.com",
+        "api.aidaxuesheng.com",
         "api.birdcoder.com",
         "api.dtupay.com",
         "api.noaper.com",
@@ -654,6 +680,7 @@
         "development": {
           "httpHosts": [
             "agents-dev.sdkwork.com",
+            "agents-dev.aidaxuesheng.com",
             "agents-dev.birdcoder.com",
             "agents-dev.dtupay.com",
             "agents-dev.noaper.com",
@@ -674,6 +701,7 @@
         "test": {
           "httpHosts": [
             "agents-test.sdkwork.com",
+            "agents-test.aidaxuesheng.com",
             "agents-test.birdcoder.com",
             "agents-test.dtupay.com",
             "agents-test.noaper.com",
@@ -694,6 +722,7 @@
         "staging": {
           "httpHosts": [
             "agents-staging.sdkwork.com",
+            "agents-staging.aidaxuesheng.com",
             "agents-staging.birdcoder.com",
             "agents-staging.dtupay.com",
             "agents-staging.noaper.com",
@@ -734,6 +763,7 @@
       },
       "httpHosts": [
         "agents.sdkwork.com",
+        "agents.aidaxuesheng.com",
         "agents.birdcoder.com",
         "agents.dtupay.com",
         "agents.noaper.com",
@@ -757,6 +787,7 @@
         "development": {
           "httpHosts": [
             "agents-app-dev.sdkwork.com",
+            "agents-app-dev.aidaxuesheng.com",
             "agents-app-dev.birdcoder.com",
             "agents-app-dev.dtupay.com",
             "agents-app-dev.noaper.com",
@@ -777,6 +808,7 @@
         "test": {
           "httpHosts": [
             "agents-app-test.sdkwork.com",
+            "agents-app-test.aidaxuesheng.com",
             "agents-app-test.birdcoder.com",
             "agents-app-test.dtupay.com",
             "agents-app-test.noaper.com",
@@ -797,6 +829,7 @@
         "staging": {
           "httpHosts": [
             "agents-app-staging.sdkwork.com",
+            "agents-app-staging.aidaxuesheng.com",
             "agents-app-staging.birdcoder.com",
             "agents-app-staging.dtupay.com",
             "agents-app-staging.noaper.com",
@@ -837,6 +870,7 @@
       },
       "httpHosts": [
         "agents-app.sdkwork.com",
+        "agents-app.aidaxuesheng.com",
         "agents-app.birdcoder.com",
         "agents-app.dtupay.com",
         "agents-app.noaper.com",
@@ -860,6 +894,7 @@
         "development": {
           "httpHosts": [
             "agents-admin-dev.sdkwork.com",
+            "agents-admin-dev.aidaxuesheng.com",
             "agents-admin-dev.birdcoder.com",
             "agents-admin-dev.dtupay.com",
             "agents-admin-dev.noaper.com",
@@ -880,6 +915,7 @@
         "test": {
           "httpHosts": [
             "agents-admin-test.sdkwork.com",
+            "agents-admin-test.aidaxuesheng.com",
             "agents-admin-test.birdcoder.com",
             "agents-admin-test.dtupay.com",
             "agents-admin-test.noaper.com",
@@ -900,6 +936,7 @@
         "staging": {
           "httpHosts": [
             "agents-admin-staging.sdkwork.com",
+            "agents-admin-staging.aidaxuesheng.com",
             "agents-admin-staging.birdcoder.com",
             "agents-admin-staging.dtupay.com",
             "agents-admin-staging.noaper.com",
@@ -940,6 +977,7 @@
       },
       "httpHosts": [
         "agents-admin.sdkwork.com",
+        "agents-admin.aidaxuesheng.com",
         "agents-admin.birdcoder.com",
         "agents-admin.dtupay.com",
         "agents-admin.noaper.com",
@@ -963,6 +1001,7 @@
         "development": {
           "httpHosts": [
             "agents-open-dev.sdkwork.com",
+            "agents-open-dev.aidaxuesheng.com",
             "agents-open-dev.birdcoder.com",
             "agents-open-dev.dtupay.com",
             "agents-open-dev.noaper.com",
@@ -983,6 +1022,7 @@
         "test": {
           "httpHosts": [
             "agents-open-test.sdkwork.com",
+            "agents-open-test.aidaxuesheng.com",
             "agents-open-test.birdcoder.com",
             "agents-open-test.dtupay.com",
             "agents-open-test.noaper.com",
@@ -1003,6 +1043,7 @@
         "staging": {
           "httpHosts": [
             "agents-open-staging.sdkwork.com",
+            "agents-open-staging.aidaxuesheng.com",
             "agents-open-staging.birdcoder.com",
             "agents-open-staging.dtupay.com",
             "agents-open-staging.noaper.com",
@@ -1043,6 +1084,7 @@
       },
       "httpHosts": [
         "agents-open.sdkwork.com",
+        "agents-open.aidaxuesheng.com",
         "agents-open.birdcoder.com",
         "agents-open.dtupay.com",
         "agents-open.noaper.com",
