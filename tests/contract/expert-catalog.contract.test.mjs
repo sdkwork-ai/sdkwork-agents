@@ -28,9 +28,9 @@ const marketSeed = readFileSync(
 describe('expert catalog seeds', () => {
   const catalog = readCatalog()
 
-  it('reads the 331-expert, 22-division, multi-team catalog', () => {
-    assert.equal(catalog.experts.length, 331)
-    assert.equal(catalog.taxonomy.divisions.length, 22)
+  it('reads the 342-expert, 24-division, multi-team catalog', () => {
+    assert.equal(catalog.experts.length, 342)
+    assert.equal(catalog.taxonomy.divisions.length, 24)
     // Teams grow with the product; the floor keeps a truncated catalog failing.
     assert.ok(catalog.teams.length >= 5, `expected at least 5 teams, got ${catalog.teams.length}`)
     // Every division the taxonomy declares must offer at least one team, so an
@@ -39,11 +39,40 @@ describe('expert catalog seeds', () => {
     for (const division of catalog.taxonomy.divisions) {
       assert.ok(covered.has(division.code), `no team covers ${division.code}`)
     }
-    assert.equal(new Set(catalog.experts.map(expert => expert.slug)).size, 331)
+    assert.equal(new Set(catalog.experts.map(expert => expert.slug)).size, 342)
   })
 
   it('renders deterministically', () => {
     assert.deepEqual(renderAll(), renderAll())
+  })
+
+  it('derives numeric row ids from catalog keys, not array order', () => {
+    const baseline = renderAll(catalog)
+    const reordered = renderAll({
+      ...catalog,
+      experts: [...catalog.experts].reverse(),
+      taxonomy: {
+        ...catalog.taxonomy,
+        divisions: [...catalog.taxonomy.divisions].reverse(),
+      },
+      teams: [...catalog.teams].reverse(),
+    })
+    const idByRow = (files, table) => new Map(
+      files
+        .flatMap(file => file.content.split(`INSERT INTO ${table} (`).slice(1))
+        .map(block => {
+          const match = block.match(/^[\s\S]*?\) VALUES \(\n  (\d+),([\s\S]*?)\n\)\nON CONFLICT/u)
+          assert.ok(match, `${table} row could not be parsed`)
+          return [match[2], match[1]]
+        }),
+    )
+    for (const table of ['ai_agent', 'ai_agent_version', 'ai_expert_persona', 'ai_expert_translation']) {
+      assert.deepEqual(
+        [...idByRow(reordered, table)].sort(),
+        [...idByRow(baseline, table)].sort(),
+        `${table} ids must not depend on catalog iteration order`,
+      )
+    }
   })
 
   it('renders one default-locale seed and two locale seeds', () => {
@@ -89,6 +118,16 @@ describe('expert catalog seeds', () => {
     }
   })
 
+  it('upserts the catalog manifest so moved divisions and roster versions converge', () => {
+    const common = renderAll().find(file => file.relative === 'common/003_expert_catalog.sql').content
+    const agentUpsert = common.match(/INSERT INTO ai_agent \([\s\S]*?ON CONFLICT \(tenant_id, agent_id\) DO UPDATE SET[\s\S]*?\n;/u)
+    assert.ok(agentUpsert, 'missing ai_agent upsert')
+    assert.match(agentUpsert[0], /\n  manifest_json = EXCLUDED\.manifest_json,/u)
+    const versionUpsert = common.match(/INSERT INTO ai_agent_version \([\s\S]*?ON CONFLICT \(tenant_id, organization_id, agent_id, version_id\) DO UPDATE SET[\s\S]*?\n;/u)
+    assert.ok(versionUpsert, 'missing ai_agent_version upsert')
+    assert.match(versionUpsert[0], /\n  manifest_json = EXCLUDED\.manifest_json,/u)
+  })
+
   it('strips the persona frontmatter from the seeded body', () => {
     assert.equal(personaBody('---\nname: X\n---\n\n# Body\n\ntext\n'), '# Body\n\ntext')
     assert.throws(() => personaBody('no frontmatter'))
@@ -123,7 +162,7 @@ describe('expert catalog seeds', () => {
     try {
       const file = path.join(directory, 'catalog.json')
       writeFileSync(file, JSON.stringify({ schemaVersion: '1.0.0', taxonomy: { divisions: [] }, experts: [], teams: [] }))
-      assert.throws(() => readCatalog(file), /expected 331 experts/u)
+      assert.throws(() => readCatalog(file), /expected 342 experts/u)
     } finally {
       rmSync(directory, { recursive: true, force: true })
     }
@@ -152,6 +191,11 @@ describe('expert catalog seeds', () => {
 
   it('seeds the curated collections of three real catalog experts', () => {
     const codes = [
+      'collection-admissions',
+      'collection-employment',
+      'collection-learning',
+      'collection-interview',
+      'collection-practice',
       'collection-ecommerce',
       'collection-content',
       'collection-investment',

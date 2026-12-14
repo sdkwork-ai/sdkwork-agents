@@ -28,16 +28,16 @@ BEGIN
           AND manifest_json->>'domain' = 'experts';
 
     SELECT count(*) INTO failures FROM expert_agent_ids;
-    IF failures <> 331 THEN
-        RAISE EXCEPTION 'expected 331 expert agents, found %', failures;
+    IF failures <> 342 THEN
+        RAISE EXCEPTION 'expected 342 expert agents, found %', failures;
     END IF;
 
     SELECT count(*) INTO failures
     FROM ai_agent_version v
     JOIN expert_agent_ids c
       ON c.tenant_id = v.tenant_id AND c.agent_id = v.agent_id;
-    IF failures <> 331 THEN
-        RAISE EXCEPTION 'expected 331 expert agent versions, found %', failures;
+    IF failures <> 342 THEN
+        RAISE EXCEPTION 'expected 342 expert agent versions, found %', failures;
     END IF;
 
     SELECT count(*) INTO failures
@@ -45,8 +45,8 @@ BEGIN
     WHERE tenant_id = 100001 AND organization_id = 0
       AND category_code LIKE 'expert-%'
       AND deleted_at IS NULL;
-    IF failures <> 22 THEN
-        RAISE EXCEPTION 'expected 22 expert categories, found %', failures;
+    IF failures <> 24 THEN
+        RAISE EXCEPTION 'expected 24 expert categories, found %', failures;
     END IF;
 
     -- Translation rows are the localized display authority. Every seeded
@@ -265,8 +265,8 @@ BEGIN
     SELECT count(*) INTO failures
     FROM ai_expert_persona
     WHERE tenant_id = 100001 AND organization_id = 0;
-    IF failures <> 331 * locale_count THEN
-        RAISE EXCEPTION 'expected 331 personas per seeded locale (% locales), found %',
+    IF failures <> 342 * locale_count THEN
+        RAISE EXCEPTION 'expected 342 personas per seeded locale (% locales), found %',
             locale_count, failures;
     END IF;
 
@@ -298,8 +298,8 @@ BEGIN
     SELECT count(*) INTO failures
     FROM ai_expert_profile
     WHERE tenant_id = 100001 AND organization_id = 0 AND deleted_at IS NULL;
-    IF failures <> 331 THEN
-        RAISE EXCEPTION 'expected 331 expert market profiles, found %', failures;
+    IF failures <> 342 THEN
+        RAISE EXCEPTION 'expected 342 expert market profiles, found %', failures;
     END IF;
 
     SELECT count(*) INTO failures
@@ -414,7 +414,7 @@ BEGIN
         RAISE EXCEPTION '% collection items reference an unseeded expert or collection', failures;
     END IF;
 
-    RAISE NOTICE 'expert catalog verified: 331 agents, 22 categories, 44 category translations, 1324 expert translations, 57 teams, 266 members, 662 personas, 331 profiles, 12 collections, 36 items, kind/member-count and localized-display contract';
+    RAISE NOTICE 'expert catalog verified: 342 agents, 24 categories, 48 category translations, 1368 expert translations, 59 teams, 278 members, 684 personas, 342 profiles, 17 collections, 51 items, kind/member-count and localized-display contract';
 END
 $$;
 

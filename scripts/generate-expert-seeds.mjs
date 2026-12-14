@@ -89,6 +89,27 @@ function uuidFor(key) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
+/**
+ * One deterministic numeric row id derived from the natural key.
+ *
+ * Index-derived ids were only stable while every catalog array kept its
+ * historical order: adding an expert or a lead division shifted every later
+ * id and collided with rows an already seeded database owns. Keep each
+ * family's reserved range, but hash the natural key so ids stay stable across
+ * catalog additions. The offset floor clears the legacy `base + index` ids so
+ * an existing database's natural-key conflict update can retain its own
+ * primary key.
+ * @param base - the family's reserved id base.
+ * @param key - the stable catalog key the row belongs to.
+ * @returns the stable numeric row id.
+ */
+function stableRowId(base, key) {
+  const floor = 1_000_000n
+  const span = 10_000_000_000_000n - floor
+  const digest = createHash('sha256').update(key).digest()
+  return base + floor + (digest.readBigUInt64BE(0) % span)
+}
+
 export function expertAgentId(slug) {
   return `agent.expert.${slug}`
 }
@@ -124,8 +145,8 @@ export function readCatalog(catalogPath = CATALOG_PATH) {
   assert(existsSync(catalogPath), `missing catalog ${catalogPath}`)
   const catalog = JSON.parse(readText(catalogPath))
   assert(catalog.schemaVersion === '1.0.0', `unexpected schema ${catalog.schemaVersion}`)
-  assert(Array.isArray(catalog.experts) && catalog.experts.length === 331, `expected 331 experts, got ${catalog.experts?.length}`)
-  assert(Array.isArray(catalog.taxonomy?.divisions) && catalog.taxonomy.divisions.length === 22, 'expected 22 divisions')
+  assert(Array.isArray(catalog.experts) && catalog.experts.length === 342, `expected 342 experts, got ${catalog.experts?.length}`)
+  assert(Array.isArray(catalog.taxonomy?.divisions) && catalog.taxonomy.divisions.length === 24, 'expected 24 divisions')
   // The catalog grows with the product; only a floor is fixed here so adding a
   // team never requires editing the generator, while an empty or truncated
   // teams array still fails loudly.
@@ -282,7 +303,7 @@ export function renderCommonSeed(catalog) {
   lines.push('')
 
   for (const [index, division] of divisions.entries()) {
-    const id = EXPERT_CATEGORY_ID_BASE + BigInt(index)
+    const id = stableRowId(EXPERT_CATEGORY_ID_BASE, `expert.category.${division.code}`)
     lines.push('INSERT INTO ai_agent_category (')
     lines.push('  id, uuid, tenant_id, organization_id, category_code, name, description,')
     lines.push('  parent_id, sort_order, icon_ref, status, created_by, updated_by, version,')
@@ -305,7 +326,7 @@ export function renderCommonSeed(catalog) {
     lines.push('')
   }
 
-  for (const [index, expert] of experts.entries()) {
+  for (const expert of experts) {
     const manifest = agentManifest(expert, catalog)
     lines.push('INSERT INTO ai_agent (')
     lines.push('  id, uuid, tenant_id, organization_id, owner_user_id, agent_id, code,')
@@ -314,7 +335,7 @@ export function renderCommonSeed(catalog) {
     lines.push('  implementation_kind, implementation_type, status, visibility, tags_json,')
     lines.push('  allowed_role_codes, created_at, updated_at, deleted_at, version')
     lines.push(') VALUES (')
-    lines.push(`  ${EXPERT_AGENT_ID_BASE + BigInt(index)}, ${sqlText(uuidFor(`expert.agent.${expert.slug}`))}, ${TENANT_ID}, ${ORGANIZATION_ID}, ${OWNER_USER_ID},`)
+    lines.push(`  ${stableRowId(EXPERT_AGENT_ID_BASE, `expert.agent.${expert.slug}`)}, ${sqlText(uuidFor(`expert.agent.${expert.slug}`))}, ${TENANT_ID}, ${ORGANIZATION_ID}, ${OWNER_USER_ID},`)
     lines.push(`  ${sqlText(expertAgentId(expert.slug))}, ${sqlText(expertCode(expert.slug))},`)
     lines.push(`  ${sqlText(expert.name)}, ${sqlText(expert.description)},`)
     lines.push(`  ${sqlJson(manifest)}, '1.0.0', NULL, NULL,`)
@@ -325,6 +346,7 @@ export function renderCommonSeed(catalog) {
     lines.push('  code = EXCLUDED.code,')
     lines.push('  display_name = EXCLUDED.display_name,')
     lines.push('  description = EXCLUDED.description,')
+    lines.push('  manifest_json = EXCLUDED.manifest_json,')
     lines.push('  manifest_schema_version = EXCLUDED.manifest_schema_version,')
     lines.push('  implementation_kind = EXCLUDED.implementation_kind,')
     lines.push('  implementation_type = EXCLUDED.implementation_type,')
@@ -343,12 +365,14 @@ export function renderCommonSeed(catalog) {
     lines.push('  implementation_kind, implementation_type, description, created_by,')
     lines.push('  created_at, activated_at')
     lines.push(') VALUES (')
-    lines.push(`  ${EXPERT_AGENT_VERSION_ID_BASE + BigInt(index)}, ${TENANT_ID}, ${ORGANIZATION_ID},`)
+    lines.push(`  ${stableRowId(EXPERT_AGENT_VERSION_ID_BASE, `expert.agent-version.${expert.slug}`)}, ${TENANT_ID}, ${ORGANIZATION_ID},`)
     lines.push(`  ${sqlText(expertAgentId(expert.slug))}, ${sqlText(`version.${expertCode(expert.slug)}.1`)}, 1,`)
     lines.push(`  ${sqlJson(manifest)}, NULL, NULL, NULL, 'sdkwork-native', NULL,`)
     lines.push(`  ${OWNER_USER_ID}, ${SEED_TIMESTAMP}, ${SEED_TIMESTAMP}`)
     lines.push(')')
-    lines.push('ON CONFLICT (tenant_id, organization_id, agent_id, version_id) DO NOTHING')
+    lines.push('ON CONFLICT (tenant_id, organization_id, agent_id, version_id) DO UPDATE SET')
+    lines.push('  manifest_json = EXCLUDED.manifest_json,')
+    lines.push('  description = EXCLUDED.description')
     lines.push(';')
     lines.push('')
   }
@@ -362,7 +386,7 @@ export function renderCommonSeed(catalog) {
     lines.push('  coordinator_template_version, coordinator_prompt, allowed_role_codes, status, sort_order, version, created_by,')
     lines.push('  updated_by, created_at, updated_at, deleted_at, deleted_by')
     lines.push(') VALUES (')
-    lines.push(`  ${EXPERT_TEAM_ID_BASE + BigInt(index)}, ${sqlText(uuidFor(`expert.team.${team.id}`))}, ${TENANT_ID}, ${ORGANIZATION_ID},`)
+    lines.push(`  ${stableRowId(EXPERT_TEAM_ID_BASE, `expert.team.${team.id}`)}, ${sqlText(uuidFor(`expert.team.${team.id}`))}, ${TENANT_ID}, ${ORGANIZATION_ID},`)
     const teamCategory = team.divisionCode === undefined
       ? 'NULL'
       : sqlText(categoryCode(team.divisionCode))
@@ -412,7 +436,7 @@ export function renderCommonSeed(catalog) {
     lines.push('')
 
     for (const [position, member] of team.members.entries()) {
-      const memberRow = EXPERT_TEAM_MEMBER_ID_BASE + BigInt(index * 10 + position)
+      const memberRow = stableRowId(EXPERT_TEAM_MEMBER_ID_BASE, `expert.team-member.${team.id}.${member.expertSlug}`)
       lines.push('INSERT INTO ai_expert_team_member (')
       lines.push('  id, uuid, tenant_id, organization_id, team_id, expert_agent_id,')
       lines.push('  position, duty, duty_en, instructions, instructions_en, created_at,')
@@ -463,8 +487,8 @@ export function renderLocaleSeed(catalog, locale) {
   lines.push('BEGIN;')
   lines.push('')
 
-  for (const [index, division] of catalog.taxonomy.divisions.entries()) {
-    const rowId = CATEGORY_TRANSLATION_ID_BASE + BigInt(index) * 2n + BigInt(zh ? 0 : 1)
+  for (const division of catalog.taxonomy.divisions) {
+    const rowId = stableRowId(CATEGORY_TRANSLATION_ID_BASE, `expert.category-translation.${division.code}.${locale}`)
     lines.push('INSERT INTO ai_agent_category_translation (')
     lines.push('  id, uuid, tenant_id, organization_id, category_code, locale, field_name,')
     lines.push('  value, version, created_at, updated_at')
@@ -481,13 +505,13 @@ export function renderLocaleSeed(catalog, locale) {
     lines.push('')
   }
 
-  for (const [index, expert] of catalog.experts.entries()) {
+  for (const expert of catalog.experts) {
     const body = readPersona(expert, locale)
     for (const [baseId, field, value] of [
       [EXPERT_NAME_TRANSLATION_ID_BASE, 'name', zh ? expert.name : expert.nameEn],
       [EXPERT_DESCRIPTION_TRANSLATION_ID_BASE, 'description', zh ? expert.description : expert.descriptionEn],
     ]) {
-      const rowId = baseId + BigInt(index) * 2n + BigInt(zh ? 0 : 1)
+      const rowId = stableRowId(baseId, `expert.translation.${expert.slug}.${locale}.${field}`)
       lines.push('INSERT INTO ai_expert_translation (')
       lines.push('  id, uuid, tenant_id, organization_id, expert_agent_id, locale,')
       lines.push('  field_name, value, version, created_at, updated_at')
@@ -503,7 +527,7 @@ export function renderLocaleSeed(catalog, locale) {
       lines.push(';')
       lines.push('')
     }
-    const personaRow = EXPERT_PERSONA_ID_BASE + BigInt(index * 2 + (zh ? 0 : 1))
+    const personaRow = stableRowId(EXPERT_PERSONA_ID_BASE, `expert.persona.${expert.slug}.${locale}`)
     lines.push('INSERT INTO ai_expert_persona (')
     lines.push('  id, uuid, tenant_id, organization_id, expert_agent_id, locale,')
     lines.push('  persona_text, content_sha256, created_at, updated_at')
@@ -558,9 +582,12 @@ export function renderSeedManifest(manifestText, files, readSeed = relative => r
   return `${JSON.stringify(manifest, null, 2)}\n`
 }
 
-/** Render every seed file into memory. */
-export function renderAll() {
-  const catalog = readCatalog()
+/**
+ * Render every seed file into memory.
+ * @param catalog - the authored catalog, defaulting to the committed file.
+ * @returns the three seed files.
+ */
+export function renderAll(catalog = readCatalog()) {
   return [
     { relative: COMMON_SEED, content: renderCommonSeed(catalog) },
     { relative: LOCALE_SEEDS['zh-CN'], content: renderLocaleSeed(catalog, 'zh-CN') },

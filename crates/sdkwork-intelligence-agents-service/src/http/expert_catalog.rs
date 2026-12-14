@@ -550,7 +550,7 @@ async fn list_expert_divisions(
                 ..division
             })
             // No expert_count filter: the taxonomy is the full division list
-            // (EXPERTS_CATALOG_SPEC: the 22 divisions). A division with zero
+            // (EXPERTS_CATALOG_SPEC: the 24 divisions). A division with zero
             // experts yet must stay listed — it is a creation target, and
             // hiding it makes its first expert impossible to create.
             .collect();

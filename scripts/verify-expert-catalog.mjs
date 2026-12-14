@@ -158,7 +158,7 @@ function verifyPersonaHashes(catalog) {
 
 /**
  * Assert the hand-maintained market seed carries one profile per expert and the
- * six curated collections with their three ordered members each.
+ * curated collections with their three ordered members each.
  */
 function verifyMarketSeed(catalog) {
   const market = read('common/004_expert_market.sql')

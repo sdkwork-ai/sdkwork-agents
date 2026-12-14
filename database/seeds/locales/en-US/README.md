@@ -4,7 +4,7 @@
   management profiles, system prompts, and skill instructions for the official
   agent catalog.
 - `002_expert_catalog.sql` — English display names, descriptions and persona
-  bodies for the 331 expert agents, plus the `ai_expert_persona` rows.
+  bodies for the 342 expert agents, plus the `ai_expert_persona` rows.
 
 The language-neutral identities and references live in
 `seeds/common/002_agent_catalog.sql` and `seeds/common/003_expert_catalog.sql`.

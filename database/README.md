@@ -138,21 +138,21 @@ failing the upgrade with a false `checksum_mismatch`.
 `pnpm run db:verify:catalog` runs only the expert catalog check. The expert
 catalog contract asserts:
 
-- 331 expert agents and 331 versions, grouped into 22 expert categories;
-- 44 category translation rows and 1,324 expert translation rows (`name` and
+- 342 expert agents and 342 versions, grouped into 24 expert categories;
+- 48 category translation rows and 1,368 expert translation rows (`name` and
   `description` for both catalog locales);
-- 57 expert teams with 266 ordered members, each member resolving to a seeded
-  expert, every team carrying its authored `category_code`, and all 22 divisions
+- 59 expert teams with 278 ordered members, each member resolving to a seeded
+  expert, every team carrying its authored `category_code`, and all 24 divisions
   covered by at least one team;
-- 662 persona rows (331 per locale, `zh-CN` and `en-US`);
-- 331 editorial market profiles, 12 curated collections and 36 collection items,
+- 684 persona rows (342 per locale, `zh-CN` and `en-US`);
+- 342 editorial market profiles, 17 curated collections and 51 collection items,
   each item resolving to a seeded expert and its own shelf.
 
 The catalog query plan is reviewed against the seeded size: the expert list
 reads `ai_agent` by tenant, organization, status and the manifest's expert
 domain, the profile join uses `uk_ai_expert_profile_expert`, and team, member,
 persona, collection and collection-item reads each use the composite index that
-matches their filter and order columns. At the current 331-expert size the
+  matches their filter and order columns. At the current 342-expert size the
 planner chooses a sequential scan over `ai_agent`, so no speculative index is
 added; the existing tenant/status and category indexes already serve the
 filtered reads as the table grows.
