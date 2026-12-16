@@ -15,7 +15,8 @@
         "action": "read",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_audit"
       },
       {
         "code": "agent.business.category.read",
@@ -24,7 +25,8 @@
         "action": "read",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_agent_category"
       },
       {
         "code": "agent.business.category.manage",
@@ -33,7 +35,8 @@
         "action": "manage",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_agent_category"
       },
       {
         "code": "agent.business.checkpoint.create",
@@ -42,7 +45,8 @@
         "action": "create",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_checkpoint"
       },
       {
         "code": "agent.business.checkpoint.invalidate",
@@ -51,7 +55,8 @@
         "action": "invalidate",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_checkpoint"
       },
       {
         "code": "agent.business.checkpoint.list",
@@ -60,7 +65,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_checkpoint"
       },
       {
         "code": "agent.business.checkpoint.restore",
@@ -69,7 +75,8 @@
         "action": "restore",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_checkpoint"
       },
       {
         "code": "agent.business.checkpoint.retrieve",
@@ -78,7 +85,8 @@
         "action": "retrieve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_checkpoint"
       },
       {
         "code": "agent.business.composition_slot.create",
@@ -87,7 +95,8 @@
         "action": "create",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_composition_slot"
       },
       {
         "code": "agent.business.composition_slot.delete",
@@ -96,7 +105,8 @@
         "action": "delete",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_composition_slot"
       },
       {
         "code": "agent.business.composition_slot.list",
@@ -105,7 +115,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_composition_slot"
       },
       {
         "code": "agent.business.composition_slot.retrieve",
@@ -114,7 +125,8 @@
         "action": "retrieve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_composition_slot"
       },
       {
         "code": "agent.business.composition_slot.update",
@@ -123,7 +135,8 @@
         "action": "update",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_composition_slot"
       },
       {
         "code": "agent.business.create",
@@ -132,7 +145,8 @@
         "action": "create",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_agents"
       },
       {
         "code": "agent.business.interaction.answer",
@@ -141,7 +155,8 @@
         "action": "answer",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_interaction"
       },
       {
         "code": "agent.business.interaction.approve",
@@ -150,7 +165,8 @@
         "action": "approve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_interaction"
       },
       {
         "code": "agent.business.interaction.claim",
@@ -159,7 +175,8 @@
         "action": "claim",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_interaction"
       },
       {
         "code": "agent.business.interaction.create",
@@ -168,7 +185,8 @@
         "action": "create",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_interaction"
       },
       {
         "code": "agent.business.interaction.list",
@@ -177,7 +195,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_interaction"
       },
       {
         "code": "agent.business.interaction.resolve",
@@ -186,7 +205,8 @@
         "action": "resolve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_interaction"
       },
       {
         "code": "agent.business.interaction.retrieve",
@@ -195,7 +215,8 @@
         "action": "retrieve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_interaction"
       },
       {
         "code": "agent.business.list",
@@ -204,7 +225,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_agents"
       },
       {
         "code": "agent.business.provider_binding.activate",
@@ -213,7 +235,8 @@
         "action": "activate",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_provider_binding"
       },
       {
         "code": "agent.business.provider_binding.add",
@@ -222,7 +245,8 @@
         "action": "add",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_provider_binding"
       },
       {
         "code": "agent.business.provider_binding.list",
@@ -231,7 +255,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_provider_binding"
       },
       {
         "code": "agent.business.restore",
@@ -240,7 +265,8 @@
         "action": "restore",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_agents"
       },
       {
         "code": "agent.business.retrieve",
@@ -249,7 +275,8 @@
         "action": "retrieve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_agents"
       },
       {
         "code": "agent.business.session.archive",
@@ -258,7 +285,8 @@
         "action": "archive",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session"
       },
       {
         "code": "agent.business.session.close",
@@ -267,7 +295,8 @@
         "action": "close",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session"
       },
       {
         "code": "agent.business.session.create",
@@ -276,7 +305,8 @@
         "action": "create",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session"
       },
       {
         "code": "agent.business.session.list",
@@ -285,7 +315,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session"
       },
       {
         "code": "agent.business.session.retrieve",
@@ -294,7 +325,8 @@
         "action": "retrieve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session"
       },
       {
         "code": "agent.business.session_item.list",
@@ -303,7 +335,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session_item"
       },
       {
         "code": "agent.business.session_item.retrieve",
@@ -312,7 +345,8 @@
         "action": "retrieve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session_item"
       },
       {
         "code": "agent.business.session_runtime_binding.activate",
@@ -321,7 +355,8 @@
         "action": "activate",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session_runtime_binding"
       },
       {
         "code": "agent.business.session_runtime_binding.create",
@@ -330,7 +365,8 @@
         "action": "create",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session_runtime_binding"
       },
       {
         "code": "agent.business.session_runtime_binding.deactivate",
@@ -339,7 +375,8 @@
         "action": "deactivate",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session_runtime_binding"
       },
       {
         "code": "agent.business.session_runtime_binding.list",
@@ -348,7 +385,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session_runtime_binding"
       },
       {
         "code": "agent.business.session_runtime_binding.retrieve",
@@ -357,7 +395,8 @@
         "action": "retrieve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session_runtime_binding"
       },
       {
         "code": "agent.business.session_runtime_binding.update",
@@ -366,7 +405,8 @@
         "action": "update",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_session_runtime_binding"
       },
       {
         "code": "agent.business.status.update",
@@ -375,7 +415,8 @@
         "action": "update",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_status"
       },
       {
         "code": "agent.business.task.cancel",
@@ -384,7 +425,8 @@
         "action": "cancel",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task"
       },
       {
         "code": "agent.business.task.create",
@@ -393,7 +435,8 @@
         "action": "create",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task"
       },
       {
         "code": "agent.business.task.execute",
@@ -402,7 +445,8 @@
         "action": "execute",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task"
       },
       {
         "code": "agent.business.task.list",
@@ -411,7 +455,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task"
       },
       {
         "code": "agent.business.task.pause",
@@ -420,7 +465,8 @@
         "action": "pause",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task"
       },
       {
         "code": "agent.business.task.resume",
@@ -429,7 +475,8 @@
         "action": "resume",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task"
       },
       {
         "code": "agent.business.task.retrieve",
@@ -438,7 +485,8 @@
         "action": "retrieve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task"
       },
       {
         "code": "agent.business.task.update",
@@ -447,7 +495,8 @@
         "action": "update",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task"
       },
       {
         "code": "agent.business.task_run.cancel",
@@ -456,7 +505,8 @@
         "action": "cancel",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task_run"
       },
       {
         "code": "agent.business.task_run.list",
@@ -465,7 +515,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task_run"
       },
       {
         "code": "agent.business.task_run.reconcile",
@@ -474,7 +525,8 @@
         "action": "reconcile",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task_run"
       },
       {
         "code": "agent.business.task_run.retrieve",
@@ -483,7 +535,8 @@
         "action": "retrieve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task_run"
       },
       {
         "code": "agent.business.task_run.retry",
@@ -492,7 +545,8 @@
         "action": "retry",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task_run"
       },
       {
         "code": "agent.business.task_run_attempt.list",
@@ -501,7 +555,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_task_run_attempt"
       },
       {
         "code": "agent.business.turn.cancel",
@@ -510,7 +565,8 @@
         "action": "cancel",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_turn"
       },
       {
         "code": "agent.business.turn.create",
@@ -519,7 +575,8 @@
         "action": "create",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_turn"
       },
       {
         "code": "agent.business.turn.list",
@@ -528,7 +585,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_turn"
       },
       {
         "code": "agent.business.turn.retrieve",
@@ -537,7 +595,8 @@
         "action": "retrieve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_turn"
       },
       {
         "code": "agent.business.update",
@@ -546,7 +605,8 @@
         "action": "update",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_agents"
       },
       {
         "code": "agent.executionHost.list",
@@ -555,7 +615,8 @@
         "action": "list",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_execution_host"
       },
       {
         "code": "agent.executionHost.manage",
@@ -564,7 +625,8 @@
         "action": "manage",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_execution_host"
       },
       {
         "code": "agent.executionHost.retrieve",
@@ -573,7 +635,154 @@
         "action": "retrieve",
         "status": "active",
         "since": "1.0.0",
-        "replacementCode": null
+        "replacementCode": null,
+        "group": "agent.agents_execution_host"
+      }
+    ],
+    "groups": [
+      {
+        "code": "agent.agents_agent_category",
+        "name": "Agent Category",
+        "description": "Permission bundle owned by agents for agent_category",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_agents",
+        "name": "Agents",
+        "description": "Permission bundle owned by agents for agents",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_audit",
+        "name": "Audit",
+        "description": "Permission bundle owned by agents for audit",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_checkpoint",
+        "name": "Checkpoint",
+        "description": "Permission bundle owned by agents for checkpoint",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_composition_slot",
+        "name": "Composition Slot",
+        "description": "Permission bundle owned by agents for composition_slot",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_execution_host",
+        "name": "ExecutionHost",
+        "description": "Permission bundle owned by agents for executionHost",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_interaction",
+        "name": "Interaction",
+        "description": "Permission bundle owned by agents for interaction",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_provider_binding",
+        "name": "Provider Binding",
+        "description": "Permission bundle owned by agents for provider_binding",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_session",
+        "name": "Session",
+        "description": "Permission bundle owned by agents for session",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_session_item",
+        "name": "Session Item",
+        "description": "Permission bundle owned by agents for session_item",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_session_runtime_binding",
+        "name": "Session Runtime Binding",
+        "description": "Permission bundle owned by agents for session_runtime_binding",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_status",
+        "name": "Status",
+        "description": "Permission bundle owned by agents for status",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_task",
+        "name": "Task",
+        "description": "Permission bundle owned by agents for task",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_task_run",
+        "name": "Task Run",
+        "description": "Permission bundle owned by agents for task_run",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_task_run_attempt",
+        "name": "Task Run Attempt",
+        "description": "Permission bundle owned by agents for task_run_attempt",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
+      },
+      {
+        "code": "agent.agents_turn",
+        "name": "Turn",
+        "description": "Permission bundle owned by agents for turn",
+        "kind": "feature",
+        "status": "active",
+        "since": "1.0.0",
+        "replacementGroup": null
       }
     ]
   },
