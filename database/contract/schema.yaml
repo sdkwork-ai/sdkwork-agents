@@ -223,8 +223,10 @@ tables:
     description: SDKWork expert-team aggregate. A team is a named, ordered set
       of expert agents plus a coordinator template; both display locales are
       stored on the row, the catalog division is persisted as `category_code`
-      (a composite foreign key to `ai_agent_category`), and the team is
-      referenced by the stable `team_id`.
+      (a composite foreign key to `ai_agent_category`), the team is
+      referenced by the stable `team_id`, and `avatar_uri` holds the team's
+      optional avatar locator (a Drive node reference or an `https://` URL;
+      NULL renders the deterministic client fallback).
   - name: ai_expert_team_member
     profile: relation_entity
     lifecycle_status: active

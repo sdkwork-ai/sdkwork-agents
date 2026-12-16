@@ -1031,11 +1031,15 @@ paths:
       - ai
       summary: Aggregate usage totals
       description: >-
-        Aggregated token and turn totals for the current tenant scope,
-        computed from the durable turn facts. Supports optional agent,
-        session, and model filters plus an inclusive-from / exclusive-to
-        RFC 3339 time window. Billing and quota enforcement stay owned by
-        the platform gateway; this surface exposes metering facts only.
+        Aggregated token and turn totals for the server-resolved login scope,
+        computed from the durable turn facts. A TENANT login (organization
+        scope `0`) aggregates every organization row of the verified tenant; an
+        ORGANIZATION login (positive organization scope) aggregates only that
+        organization's rows; the tenant predicate is always bound. Supports
+        optional agent, session, and model filters plus an inclusive-from /
+        exclusive-to RFC 3339 time window. Billing and quota enforcement stay
+        owned by the platform gateway; this surface exposes metering facts
+        only.
       operationId: agents.usage.summary.retrieve
       security:
       - AuthToken: []
@@ -1095,7 +1099,10 @@ paths:
       summary: List usage records
       description: >-
         Turn-level usage feed ordered by (createdAt, id) descending with an
-        opaque scope-bound cursor. Supports the same filters as the summary
+        opaque scope-bound cursor. A TENANT login (organization scope `0`)
+        lists every organization row of the verified tenant; an ORGANIZATION
+        login lists only its own organization's rows; the cursor fingerprint is
+        bound to that resolved scope. Supports the same filters as the summary
         aggregation.
       operationId: agents.usage.records.list
       x-sdkwork-pagination-mode: cursor
@@ -13065,6 +13072,7 @@ components:
       type: object
       required:
       - teamId
+      - avatarUri
       - name
       - description
       - tags
@@ -13084,6 +13092,11 @@ components:
           type: string
           nullable: true
           description: The team's catalog division (bare code). Cross-division builtin teams omit it, and a client matches those through their members.
+        avatarUri:
+          type: string
+          nullable: true
+          maxLength: 2048
+          description: The team's avatar locator (a Drive node reference or an https:// URL); null when no avatar was uploaded and the client renders its deterministic fallback.
         name:
           type: string
         description:

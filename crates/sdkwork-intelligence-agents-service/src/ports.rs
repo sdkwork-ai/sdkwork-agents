@@ -2460,7 +2460,9 @@ pub trait AgentRepository: Send + Sync {
     }
 
     /// Aggregated token/turn usage over the durable turn facts for one
-    /// tenant scope and filter window (`agents.usage.summary`).
+    /// server-resolved login scope and filter window (`agents.usage.summary`).
+    /// Scope `0` (TENANT login) covers every organization inside the tenant;
+    /// a positive scope (ORGANIZATION login) covers only that organization.
     fn summarize_usage(
         &self,
         query: &crate::usage::UsageSummaryQuery,

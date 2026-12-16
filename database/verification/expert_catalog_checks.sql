@@ -171,6 +171,26 @@ BEGIN
         RAISE EXCEPTION '% expert teams carry a non-array role assignment', failures;
     END IF;
 
+    -- An avatar locator, when present, is a Drive node reference or an
+    -- https:// URL within the column bound; NULL is the honest "no uploaded
+    -- avatar" state the clients render a deterministic fallback for. Storage
+    -- enforces both through ck_ai_expert_team_avatar_uri; this check keeps a
+    -- future baseline change from silently relaxing them.
+    SELECT count(*) INTO failures
+    FROM ai_expert_team
+    WHERE tenant_id = 100001 AND organization_id = 0 AND deleted_at IS NULL
+      AND avatar_uri IS NOT NULL
+      AND (
+          char_length(avatar_uri) > 2048
+          OR NOT (
+              avatar_uri ~ '^drive://spaces/[^/[:space:]]+/nodes/[^/[:space:]]+$'
+              OR avatar_uri ~ '^https://[^[:space:]]+$'
+          )
+      );
+    IF failures <> 0 THEN
+        RAISE EXCEPTION '% expert teams carry a malformed avatar locator', failures;
+    END IF;
+
     -- A team's catalog division is a persisted association. Every assigned
     -- category must resolve, and every expert division must be represented so
     -- no market category filter renders an empty team list.

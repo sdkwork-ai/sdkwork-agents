@@ -2746,11 +2746,17 @@ paths:
       - ai
       summary: Aggregate AI usage totals with member, department, and application dimensions
       description: >-
-        Aggregated token and turn totals for the current tenant scope, computed
-        from the durable turn facts. Supports optional agent, session, model,
-        member (`user_id`), department (`department_id`), and application
-        (`application_id`) filters plus an inclusive-from / exclusive-to RFC
-        3339 time window.
+        Aggregated token and turn totals for the server-resolved login scope,
+        computed from the durable turn facts. A TENANT login (organization
+        scope `0`) aggregates every organization row of the verified tenant; an
+        ORGANIZATION login (positive organization scope) aggregates only that
+        organization's rows. The tenant predicate is always bound, so a
+        tenant-wide read never crosses tenants and an organization login never
+        widens to sibling organizations. Supports optional agent, session,
+        model, member (`user_id`), department (`department_id`), and
+        application (`application_id`) filters plus an inclusive-from /
+        exclusive-to RFC 3339 time window. All filters and grouped dimensions
+        apply within the resolved login scope.
 
         The `user_id` dimension is served from the durable `ownerUserId`
         attribution. The `application_id` dimension is the Agents-owned
@@ -2871,7 +2877,10 @@ paths:
       summary: List turn-level AI usage records with member, department, and application filters
       description: >-
         Turn-level usage feed ordered by (createdAt, id) descending with an
-        opaque scope-bound cursor. Supports the same filters as the summary
+        opaque scope-bound cursor. A TENANT login (organization scope `0`)
+        lists every organization row of the verified tenant; an ORGANIZATION
+        login lists only its own organization's rows; the cursor fingerprint is
+        bound to that resolved scope. Supports the same filters as the summary
         aggregation, including the member (`user_id`) and application
         (`application_id`, the managed agent definition id) dimensions. A
         `department_id` filter matches the turn creation-time department
@@ -2970,11 +2979,14 @@ paths:
       summary: Create an audited bounded CSV export of turn-level AI usage records
       description: >-
         Audited export of the same turn-level usage facts as the records list,
-        over the same filters. The export walks the scoped record feed to a
-        hard service-side row cap and reports `truncated: true` explicitly when
-        more rows matched than the cap allowed; it never returns silent partial
-        data. A `department_id` filter matches the turn creation-time
-        department snapshot. Every successful export emits an audit event.
+        over the same filters and the same server-resolved login scope: a
+        TENANT login exports every organization row of the verified tenant, an
+        ORGANIZATION login exports only its own organization's rows. The export
+        walks the scoped record feed to a hard service-side row cap and reports
+        `truncated: true` explicitly when more rows matched than the cap
+        allowed; it never returns silent partial data. A `department_id` filter
+        matches the turn creation-time department snapshot. Every successful
+        export emits an audit event.
       operationId: agents.usage.exports.create
       security:
       - AuthToken: []
@@ -9015,6 +9027,7 @@ components:
       type: object
       required:
       - teamId
+      - avatarUri
       - name
       - description
       - tags
@@ -9035,6 +9048,11 @@ components:
           type: string
           nullable: true
           description: The team's catalog division (bare code). Cross-division builtin teams omit it, and a client matches those through their members.
+        avatarUri:
+          type: string
+          nullable: true
+          maxLength: 2048
+          description: The team's avatar locator (a Drive node reference or an https:// URL); null when no avatar was uploaded and the client renders its deterministic fallback.
         name:
           type: string
         description:
@@ -9140,6 +9158,15 @@ components:
             The team's catalog division (bare code). Absent keeps the stored
             division on update and creates an unclassified team; an empty string
             clears it, and a value must name an existing expert division.
+        avatarUri:
+          type: string
+          nullable: true
+          maxLength: 2048
+          pattern: '^((drive://spaces/[^/\s]+/nodes/[^/\s]+)|(https://\S+))$'
+          description: >-
+            The team's avatar locator. Absent keeps the stored avatar on
+            update; an empty string (or null) clears it; a value must be a
+            Drive node reference or an https:// URL.
         name:
           type: string
           maxLength: 255

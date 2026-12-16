@@ -6,6 +6,8 @@ export interface ExpertTeamUpsertRequest {
   teamId?: string;
   /** The team's catalog division (bare code). Absent keeps the stored division on update and creates an unclassified team; an empty string clears it, and a value must name an existing expert division. */
   divisionCode?: string | null;
+  /** The team's avatar locator. Absent keeps the stored avatar on update; an empty string (or null) clears it; a value must be a Drive node reference or an https:// URL. */
+  avatarUri?: string | null;
   name: string;
   description: string;
   tags?: string[];

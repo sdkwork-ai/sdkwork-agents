@@ -2533,10 +2533,12 @@ where
         Ok(PaginatedResult::new(items, next_page_token, None))
     }
 
-    /// `agents.usage.summary` — aggregated token/turn totals for one tenant
-    /// scope and filter window, computed from the durable turn facts. When a
-    /// `group_by` dimension is requested the summary also carries that
-    /// dimension's grouped totals.
+    /// `agents.usage.summary` — aggregated token/turn totals for one
+    /// server-resolved login scope and filter window, computed from the
+    /// durable turn facts. A `TENANT` login (`organization_id = 0`) covers
+    /// every organization inside the tenant; an `ORGANIZATION` login covers
+    /// only its own organization. When a `group_by` dimension is requested
+    /// the summary also carries that dimension's grouped totals.
     pub fn get_usage_summary(
         &self,
         tenant_id: u64,

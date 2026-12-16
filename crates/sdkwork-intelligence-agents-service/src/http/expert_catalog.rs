@@ -165,6 +165,10 @@ struct ExpertTeamResponse {
     /// leave it absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     division_code: Option<String>,
+    /// The team's avatar locator (Drive node reference or `https://` URL);
+    /// `null` when no avatar was uploaded and the client renders its
+    /// deterministic fallback.
+    avatar_uri: Option<String>,
     name: String,
     description: String,
     tags: Vec<String>,
@@ -266,6 +270,7 @@ fn localized_team(team: &ExpertTeamRow, locale: &str) -> ExpertTeamResponse {
             .category_code
             .as_deref()
             .map(|code| code.strip_prefix("expert-").unwrap_or(code).to_owned()),
+        avatar_uri: team.avatar_uri.clone(),
         name: name.to_owned(),
         description: description.to_owned(),
         tags: tags.to_vec(),
@@ -1316,6 +1321,7 @@ mod tests {
         ExpertTeamRow {
             team_id: "team-product".to_owned(),
             category_code: Some("expert-product".to_owned()),
+            avatar_uri: Some("drive://spaces/space-1/nodes/avatar-1".to_owned()),
             name: "产品评审团".to_owned(),
             name_en: "Product Review Team".to_owned(),
             description: "中文".to_owned(),
@@ -1361,6 +1367,11 @@ mod tests {
         assert_eq!(zh.name, "产品评审团");
         assert_eq!(zh.members[0].duty, "需求");
         assert_eq!(zh.locale, "zh-CN");
+        // The avatar is a single locale-independent locator on the row.
+        assert_eq!(
+            zh.avatar_uri.as_deref(),
+            Some("drive://spaces/space-1/nodes/avatar-1")
+        );
         // The shared constraints are authored once, so both locales serve them.
         assert_eq!(zh.constraints, "only review");
         let en = localized_team(&team("en-US"), "en-US");

@@ -21310,6 +21310,7 @@ mod expert_catalog_http_tests {
             .with_teams(vec![ExpertTeamRow {
                 team_id: "team-product".to_owned(),
                 category_code: Some("expert-design".to_owned()),
+                avatar_uri: Some("https://cdn.example.test/teams/product.png".to_owned()),
                 name: "产品评审团".to_owned(),
                 name_en: "Product review team".to_owned(),
                 description: "评审产品方案".to_owned(),
@@ -21422,6 +21423,7 @@ mod expert_catalog_http_tests {
             ExpertTeamRow {
                 team_id: team_id.to_owned(),
                 category_code: None,
+                avatar_uri: None,
                 name: team_id.to_owned(),
                 name_en: team_id.to_owned(),
                 description: String::new(),
@@ -21683,6 +21685,98 @@ mod expert_catalog_http_tests {
                 { "expertSlug": "design-ui", "duty": "体验评审", "instructions": "检查流程" }
             ]
         })
+    }
+
+    #[tokio::test]
+    async fn backend_expert_team_avatar_round_trips_keeps_and_clears() {
+        let backend = role_router_with(
+            Arc::new(restricted_store()),
+            &[],
+            sdkwork_web_core::WebApiSurface::BackendApi,
+        );
+        let drive_uri = "drive://spaces/space-1/nodes/team-avatar-1";
+        let mut create_body = team_create_body("team-avatar");
+        create_body["avatarUri"] = serde_json::json!(drive_uri);
+        let (status, created) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/expert_teams",
+            Some(create_body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{created}");
+        assert_eq!(created["data"]["item"]["avatarUri"], drive_uri);
+        // The avatar is locale-independent: the English read serves it too.
+        let (_, english) = get_json(
+            &backend,
+            "/backend/v3/api/ai/expert_teams/team-avatar?locale=en-US",
+        )
+        .await;
+        assert_eq!(english["data"]["item"]["avatarUri"], drive_uri);
+
+        // A replacement that omits avatarUri keeps the stored avatar.
+        let mut kept_body = create_body.clone();
+        kept_body["name"] = serde_json::json!("质量保障团（二版）");
+        kept_body.as_object_mut().expect("body").remove("avatarUri");
+        let (status, replaced) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-avatar",
+            Some(kept_body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{replaced}");
+        assert_eq!(replaced["data"]["item"]["avatarUri"], drive_uri);
+
+        // An explicit replacement swaps the locator.
+        let mut swapped_body = create_body.clone();
+        swapped_body["avatarUri"] =
+            serde_json::json!("https://cdn.example.test/teams/avatar-v2.png");
+        let (status, replaced) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-avatar",
+            Some(swapped_body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{replaced}");
+        assert_eq!(
+            replaced["data"]["item"]["avatarUri"],
+            "https://cdn.example.test/teams/avatar-v2.png"
+        );
+
+        // An empty avatarUri is the explicit clear: the field returns null.
+        let mut cleared_body = create_body.clone();
+        cleared_body["avatarUri"] = serde_json::json!("");
+        let (status, replaced) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-avatar",
+            Some(cleared_body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{replaced}");
+        assert!(replaced["data"]["item"]["avatarUri"].is_null());
+
+        // A non-Drive/non-HTTPS locator is a 400 on create and replace alike.
+        let mut invalid_body = create_body.clone();
+        invalid_body["avatarUri"] = serde_json::json!("http://cdn.example.test/a.png");
+        let (status, body) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/expert_teams",
+            Some(invalid_body.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+        let (status, body) = send_json(
+            &backend,
+            "PUT",
+            "/backend/v3/api/ai/expert_teams/team-avatar",
+            Some(invalid_body),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
     }
 
     #[tokio::test]

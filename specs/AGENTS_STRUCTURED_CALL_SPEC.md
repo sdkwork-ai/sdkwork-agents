@@ -96,8 +96,16 @@ Commercial metering facts are exposed over the durable turn token columns
 
 | Surface | Behavior |
 | --- | --- |
-| `GET /app/v3/api/ai/usage/summary` (`agents.usage.summary.retrieve`) | Aggregated `turnCount`, `sessionCount`, and token totals for the tenant scope; optional conjunctive `agentId` / `sessionId` / `modelId` filters plus an inclusive-`from` / exclusive-`to` RFC 3339 window |
-| `GET /app/v3/api/ai/usage/records` (`agents.usage.records.list`) | Turn-level usage feed ordered by `(createdAt, id)` descending with an opaque scope-bound cursor; same filters |
+| `GET /app/v3/api/ai/usage/summary` (`agents.usage.summary.retrieve`) | Aggregated `turnCount`, `sessionCount`, and token totals for the server-resolved login scope; optional conjunctive `agentId` / `sessionId` / `modelId` filters plus an inclusive-`from` / exclusive-`to` RFC 3339 window |
+| `GET /app/v3/api/ai/usage/records` (`agents.usage.records.list`) | Turn-level usage feed ordered by `(createdAt, id)` descending with an opaque scope-bound cursor; same filters and login scope |
+
+The login scope is resolved from the verified credential and is never sent by the client:
+`TENANT` login (`organization_id = 0`) aggregates every organization row inside the verified
+tenant; `ORGANIZATION` login (positive `organization_id`) reads only that organization's rows
+inside the verified tenant. The same rule applies to the backend-admin usage surfaces
+(`/backend/v3/api/ai/usage/summary|records|exports`) and to the grouped summary dimensions.
+`sessionCount` de-duplicates `(organization_id, session_id)` because the session unique key is
+scoped to the organization.
 
 Both responses carry int64 values as strings (API_SPEC §13.6). Billing,
 orders and quota enforcement stay owned by the platform gateway; Agents owns

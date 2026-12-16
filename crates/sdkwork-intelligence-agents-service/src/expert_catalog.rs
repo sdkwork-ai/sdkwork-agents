@@ -256,6 +256,11 @@ pub struct ExpertTeamRow {
     /// The team's catalog division stored as an `ai_agent_category` code
     /// (`expert-<division>`). Cross-division builtin teams leave it `None`.
     pub category_code: Option<String>,
+    /// The team's own avatar locator: a Drive node reference
+    /// (`drive://spaces/<space>/nodes/<node>`) or an `https://` URL.
+    /// `None` means no avatar was uploaded and clients render the
+    /// deterministic fallback; the catalog never stores a placeholder image.
+    pub avatar_uri: Option<String>,
     pub name: String,
     pub name_en: String,
     pub description: String,
@@ -473,6 +478,12 @@ pub struct ExpertTeamCommand {
     /// string clears it.
     #[serde(default)]
     pub division_code: Option<String>,
+    /// The team's avatar locator. Absent keeps the stored avatar on update
+    /// (so a content edit from a client that predates avatars never wipes
+    /// one); a present empty string (or null) clears it; a present value
+    /// must be a Drive node reference or an `https://` URL.
+    #[serde(default)]
+    pub avatar_uri: Option<String>,
     pub name: String,
     pub description: String,
     #[serde(default)]
@@ -518,6 +529,36 @@ pub fn valid_team_id(value: &str) -> bool {
             .all(|value| value.is_ascii_lowercase() || value.is_ascii_digit() || value == '-')
 }
 
+/// Longest avatar locator the `avatar_uri` column accepts.
+pub const EXPERT_TEAM_AVATAR_URI_MAX_CHARS: usize = 2048;
+
+/// Whether `value` (already trimmed, non-empty) is an avatar locator the
+/// catalog accepts: a Drive node reference
+/// `drive://spaces/<space>/nodes/<node>` (both segments non-empty and
+/// slash/whitespace free) or an `https://` URL without whitespace.
+///
+/// Mirrors the `ck_ai_expert_team_avatar_uri` database constraint, so an
+/// in-memory write fails the same way a database write would.
+pub fn valid_team_avatar_uri(value: &str) -> bool {
+    if value.chars().count() > EXPERT_TEAM_AVATAR_URI_MAX_CHARS
+        || value.chars().any(char::is_whitespace)
+    {
+        return false;
+    }
+    if let Some(rest) = value.strip_prefix("drive://spaces/") {
+        let Some((space, node)) = rest.split_once("/nodes/") else {
+            return false;
+        };
+        return !space.is_empty()
+            && !space.contains('/')
+            && !node.is_empty()
+            && !node.contains('/');
+    }
+    value
+        .strip_prefix("https://")
+        .is_some_and(|rest| !rest.is_empty())
+}
+
 /// Reject a text field whose trimmed or raw length breaks its column bound.
 fn require_text(field: &str, value: &str, max_chars: usize, allow_empty: bool) -> KernelResult<()> {
     let raw = value.chars().count();
@@ -556,6 +597,14 @@ pub fn validate_expert_team_command(command: &ExpertTeamCommand) -> KernelResult
         {
             return Err(KernelError::validation(
                 "divisionCode must match ^[a-z][a-z0-9-]{0,63}$",
+            ));
+        }
+    }
+    if let Some(avatar_uri) = command.avatar_uri.as_deref() {
+        let avatar_uri = avatar_uri.trim();
+        if !avatar_uri.is_empty() && !valid_team_avatar_uri(avatar_uri) {
+            return Err(KernelError::validation(
+                "avatarUri must be a drive://spaces/<space>/nodes/<node> reference or an https:// URL",
             ));
         }
     }
@@ -779,6 +828,15 @@ pub fn team_row_from_command(
             Some("") => None,
             Some(division) => Some(format!("expert-{division}")),
             None => existing.and_then(|team| team.category_code.clone()),
+        },
+        avatar_uri: match command.avatar_uri.as_deref().map(str::trim) {
+            // Same tri-state as the division: absent keeps the stored
+            // avatar, an explicit empty value clears it, a value replaces
+            // it. The avatar is locale-independent, so no per-locale pair
+            // is involved.
+            Some("") => None,
+            Some(avatar_uri) => Some(avatar_uri.to_owned()),
+            None => existing.and_then(|team| team.avatar_uri.clone()),
         },
         name: name.0,
         name_en: name.1,
@@ -1958,7 +2016,7 @@ const TEAM_SELECT: &str = "team_id, category_code, name, name_en, description, d
     goal, goal_en, constraints_text, delivery_requirements, delivery_requirements_en, \
     examples_json::text AS examples_json, examples_en_json::text AS examples_en_json, \
     coordinator_mode, coordinator_template_id, coordinator_prompt, sort_order, \
-    COALESCE(allowed_role_codes::text, '[]') AS allowed_role_codes_json";
+    COALESCE(allowed_role_codes::text, '[]') AS allowed_role_codes_json, avatar_uri";
 
 #[cfg(feature = "postgres-sync")]
 const TEAM_MEMBER_SELECT: &str = "m.team_id, m.expert_agent_id, m.position, \
@@ -2588,6 +2646,7 @@ fn team_from_rows(
     Ok(ExpertTeamRow {
         team_id,
         category_code: team.try_get("category_code").map_err(row_error)?,
+        avatar_uri: team.try_get("avatar_uri").map_err(row_error)?,
         name: team.try_get("name").map_err(row_error)?,
         name_en: team.try_get("name_en").map_err(row_error)?,
         description: team.try_get("description").map_err(row_error)?,
@@ -2941,11 +3000,11 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
                     delivery_requirements_en, examples_json, examples_en_json, \
                     coordinator_mode, coordinator_template_id, coordinator_template_version, \
                     allowed_role_codes, status, sort_order, version, created_by, updated_by, \
-                    created_at, updated_at, category_code\
+                    created_at, updated_at, category_code, avatar_uri\
                  ) VALUES (\
                     $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13, \
                     $14, $15, $16, $17, $18::jsonb, $19::jsonb, $20, $21, $22, $23::jsonb, \
-                    1, $24, 1, $25, $25, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, $26\
+                    1, $24, 1, $25, $25, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, $26, $27\
                  )",
             )
             .bind(id)
@@ -2974,6 +3033,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             .bind(team.sort_order)
             .bind(operator_id as i64)
             .bind(team.category_code.as_deref())
+            .bind(team.avatar_uri.as_deref())
             .execute(&mut *transaction)
             .await?;
             write_team_members(
@@ -3032,7 +3092,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
                     examples_en_json = $17::jsonb, coordinator_mode = $18, \
                     coordinator_template_id = $19, allowed_role_codes = $21::jsonb, \
                     sort_order = $22, updated_by = $23, coordinator_template_version = $20, \
-                    category_code = $24, \
+                    category_code = $24, avatar_uri = $25, \
                     status = 1, deleted_at = NULL, \
                     updated_at = CURRENT_TIMESTAMP, version = version + 1 \
                  WHERE tenant_id = $1 AND organization_id = $2 AND team_id = $3 \
@@ -3062,6 +3122,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             .bind(team.sort_order)
             .bind(operator_id as i64)
             .bind(team.category_code.as_deref())
+            .bind(team.avatar_uri.as_deref())
             .execute(&mut *transaction)
             .await?
             .rows_affected();
@@ -3687,6 +3748,7 @@ mod tests {
         ExpertTeamRow {
             team_id: team_id.to_owned(),
             category_code: Some("expert-product".to_owned()),
+            avatar_uri: None,
             name: "团队".to_owned(),
             name_en: "Team".to_owned(),
             description: "描述".to_owned(),
@@ -3715,6 +3777,106 @@ mod tests {
                 instructions_en: "check".to_owned(),
             }],
         }
+    }
+
+    fn team_command(avatar_uri: Option<String>) -> ExpertTeamCommand {
+        ExpertTeamCommand {
+            team_id: "team-product".to_owned(),
+            division_code: Some("product".to_owned()),
+            avatar_uri,
+            name: "团队".to_owned(),
+            description: "描述".to_owned(),
+            tags: Vec::new(),
+            goal: "目标".to_owned(),
+            constraints: String::new(),
+            delivery_requirements: "交付".to_owned(),
+            examples: Vec::new(),
+            coordinator_mode: "template".to_owned(),
+            coordinator_template_id: "general".to_owned(),
+            coordinator_prompt: String::new(),
+            sort_order: None,
+            allowed_role_codes: Vec::new(),
+            members: vec![ExpertTeamMemberCommand {
+                expert_slug: "product-manager".to_owned(),
+                duty: "需求".to_owned(),
+                instructions: "检查".to_owned(),
+            }],
+        }
+    }
+
+    #[test]
+    fn team_avatar_uri_accepts_drive_and_https_locators_only() {
+        assert!(valid_team_avatar_uri(
+            "drive://spaces/space-1/nodes/node-9"
+        ));
+        assert!(valid_team_avatar_uri(
+            "https://cdn.example.test/teams/product.png?v=2"
+        ));
+        for invalid in [
+            "http://cdn.example.test/a.png",
+            "drive://spaces/space-1/avatar-1",
+            "drive://spaces//nodes/node-1",
+            "drive://spaces/space-1/nodes/",
+            "drive://spaces/space-1/nodes/node-1/extra",
+            "https://",
+            "https://cdn.example.test/a b.png",
+            "javascript:alert(1)",
+            "/avatars/team.png",
+        ] {
+            assert!(!valid_team_avatar_uri(invalid), "{invalid}");
+        }
+        let overlong = format!("https://{}", "a".repeat(EXPERT_TEAM_AVATAR_URI_MAX_CHARS));
+        assert!(!valid_team_avatar_uri(&overlong));
+        // A malformed avatar fails command validation before any store write.
+        let command = team_command(Some("http://cdn.example.test/a.png".to_owned()));
+        assert!(validate_expert_team_command(&command).is_err());
+        // An empty avatar is the explicit clear signal and always validates.
+        assert!(validate_expert_team_command(&team_command(Some(String::new()))).is_ok());
+        assert!(validate_expert_team_command(&team_command(None)).is_ok());
+    }
+
+    #[test]
+    fn team_avatar_uri_is_tri_state_on_replace() {
+        let mut existing = team("team-product");
+        existing.avatar_uri =
+            Some("drive://spaces/space-1/nodes/avatar-1".to_owned());
+        let members = vec![(
+            "agent.expert.product-manager".to_owned(),
+            "product-manager".to_owned(),
+        )];
+        // Absent keeps the stored avatar (a content edit never wipes it).
+        let kept = team_row_from_command(
+            Some(&existing),
+            &team_command(None),
+            &members,
+            "zh-CN",
+        );
+        assert_eq!(
+            kept.avatar_uri.as_deref(),
+            Some("drive://spaces/space-1/nodes/avatar-1")
+        );
+        // An explicit empty value clears it.
+        let cleared = team_row_from_command(
+            Some(&existing),
+            &team_command(Some("  ".to_owned())),
+            &members,
+            "zh-CN",
+        );
+        assert_eq!(cleared.avatar_uri, None);
+        // A value replaces it, trimmed.
+        let replaced = team_row_from_command(
+            Some(&existing),
+            &team_command(Some(" https://cdn.example.test/t.png ".to_owned())),
+            &members,
+            "en-US",
+        );
+        assert_eq!(
+            replaced.avatar_uri.as_deref(),
+            Some("https://cdn.example.test/t.png")
+        );
+        // Create without an avatar stores none.
+        let created = team_row_from_command(None, &team_command(None), &members, "zh-CN");
+        assert_eq!(created.avatar_uri, None);
     }
 
     #[test]

@@ -909,6 +909,17 @@ fn runtime_execution_primary_key(
     )
 }
 
+/// Whether a turn row belongs to the server-resolved usage read scope.
+///
+/// The usage read model is an explicitly scoped analytics operation: `0` is the
+/// TENANT login scope and covers every organization row inside the same
+/// tenant; a positive scope is the ORGANIZATION login and covers only that
+/// organization. The tenant predicate is always enforced by the caller, so the
+/// tenant-wide branch never crosses tenants.
+fn usage_scope_matches(scope_organization_id: u64, row_organization_id: u64) -> bool {
+    scope_organization_id == 0 || row_organization_id == scope_organization_id
+}
+
 /// Shared filter predicate for the usage feeds: conjunctive tenant scope,
 /// optional agent/session/model/member/department/application filters and an
 /// inclusive `from` / exclusive `to` window over `created_at`.
@@ -922,7 +933,9 @@ fn usage_turn_matches(turn: &AgentTurnRecord, query: &crate::usage::UsageSummary
             return false;
         }
     }
-    if turn.tenant_id != query.tenant_id || turn.organization_id != query.organization_id {
+    if turn.tenant_id != query.tenant_id
+        || !usage_scope_matches(query.organization_id, turn.organization_id)
+    {
         return false;
     }
     if let Some(agent_id) = query.agent_id.as_deref() {
@@ -1014,7 +1027,9 @@ struct UsageGroupAccumulator {
     input_tokens: u64,
     output_tokens: u64,
     cached_tokens: u64,
-    sessions: std::collections::BTreeSet<String>,
+    /// Distinct sessions are keyed by `(organization_id, session_id)` because
+    /// the session unique key is scoped to the organization.
+    sessions: std::collections::BTreeSet<(u64, String)>,
 }
 
 impl UsageGroupAccumulator {
@@ -1023,7 +1038,8 @@ impl UsageGroupAccumulator {
         self.input_tokens = self.input_tokens.saturating_add(turn.input_tokens);
         self.output_tokens = self.output_tokens.saturating_add(turn.output_tokens);
         self.cached_tokens = self.cached_tokens.saturating_add(turn.cached_tokens);
-        self.sessions.insert(turn.session_id.clone());
+        self.sessions
+            .insert((turn.organization_id, turn.session_id.clone()));
     }
 
     fn into_group(
@@ -5109,7 +5125,10 @@ impl AgentRepository for InMemoryAgentRepository {
             summary.input_tokens = summary.input_tokens.saturating_add(turn.input_tokens);
             summary.output_tokens = summary.output_tokens.saturating_add(turn.output_tokens);
             summary.cached_tokens = summary.cached_tokens.saturating_add(turn.cached_tokens);
-            sessions.insert(turn.session_id.clone());
+            // Session ids are unique per (tenant, organization), not per tenant:
+            // a tenant-wide aggregate must count the same session id in two
+            // organizations as two sessions.
+            sessions.insert((turn.organization_id, turn.session_id.clone()));
             if let Some(group_by) = query.group_by {
                 let key = crate::usage::turn_group_key(
                     group_by,
@@ -7431,6 +7450,200 @@ mod tests {
             .expect("records");
         assert_eq!(filtered.len(), 1);
         assert_eq!(filtered[0].turn_id, "turn.u.3");
+    }
+
+    #[test]
+    fn usage_read_scope_aggregates_whole_tenant_and_isolates_organizations() {
+        let repository = InMemoryAgentRepository::new();
+        let mut organization_a = usage_turn(
+            1,
+            "turn.s.org.a",
+            "session.s.shared",
+            "agent.usage.demo",
+            Some("model.a"),
+            10,
+            5,
+            "2026-09-01T10:00:00.000Z",
+        );
+        organization_a.organization_id = 200001;
+        let mut organization_b = usage_turn(
+            2,
+            "turn.s.org.b",
+            "session.s.shared",
+            "agent.usage.demo",
+            Some("model.b"),
+            20,
+            7,
+            "2026-09-01T11:00:00.000Z",
+        );
+        organization_b.organization_id = 200002;
+        organization_b.owner_user_id = 200;
+        let tenant_sentinel = usage_turn(
+            3,
+            "turn.s.sentinel",
+            "session.s.sentinel",
+            "agent.usage.demo",
+            Some("model.a"),
+            30,
+            9,
+            "2026-09-01T12:00:00.000Z",
+        );
+        let mut other_tenant = usage_turn(
+            4,
+            "turn.s.foreign",
+            "session.s.foreign",
+            "agent.usage.demo",
+            Some("model.a"),
+            1000,
+            1000,
+            "2026-09-01T13:00:00.000Z",
+        );
+        other_tenant.tenant_id = 100002;
+        other_tenant.organization_id = 200001;
+        {
+            let mut map = repository.turns.recovering_write();
+            for turn in [
+                organization_a,
+                organization_b,
+                tenant_sentinel,
+                other_tenant,
+            ] {
+                map.insert(
+                    (turn.tenant_id, turn.organization_id, turn.turn_id.clone()),
+                    turn,
+                );
+            }
+        }
+
+        // TENANT login (scope 0): the whole tenant across every organization,
+        // including the tenant-global sentinel row, and never another tenant.
+        let tenant_summary = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 0)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("tenant summary");
+        assert_eq!(tenant_summary.turn_count, 3);
+        // The same session id in two organizations is two sessions plus the
+        // sentinel-organization session: session ids are unique per
+        // organization, not per tenant, so a plain DISTINCT session_id would
+        // undercount this tenant-wide total.
+        assert_eq!(tenant_summary.session_count, 3);
+        assert_eq!(tenant_summary.input_tokens, 60);
+        assert_eq!(tenant_summary.output_tokens, 21);
+
+        // ORGANIZATION login: only its own organization's rows. The sentinel
+        // row and sibling organizations never leak into the aggregate.
+        let organization_a_summary = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 200001)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("organization summary");
+        assert_eq!(organization_a_summary.turn_count, 1);
+        assert_eq!(organization_a_summary.input_tokens, 10);
+        let organization_b_summary = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 200002)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("organization summary");
+        assert_eq!(organization_b_summary.turn_count, 1);
+        assert_eq!(organization_b_summary.input_tokens, 20);
+        let empty_organization = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 999999)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("empty organization summary");
+        assert_eq!(empty_organization.turn_count, 0);
+
+        // Grouped tenant totals cover every organization row of the tenant and
+        // keep the member split across organizations.
+        let grouped = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 0)
+                    .with_group_by(crate::usage::UsageGroupBy::User)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("grouped summary");
+        let groups = grouped.groups.expect("grouped totals");
+        assert_eq!(groups.len(), 2);
+        assert_eq!(groups[0].key, "100");
+        assert_eq!(groups[0].turn_count, 2);
+        assert_eq!(groups[0].total_tokens, 54);
+        assert_eq!(groups[1].key, "200");
+        assert_eq!(groups[1].turn_count, 1);
+        assert_eq!(groups[1].total_tokens, 27);
+
+        // The grouped organization view only reports the organization's own
+        // member group.
+        let grouped_organization = repository
+            .summarize_usage(
+                &crate::usage::UsageSummaryQuery::for_tenant(100001, 200002)
+                    .with_group_by(crate::usage::UsageGroupBy::User)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("grouped organization summary");
+        let group_rows = grouped_organization.groups.expect("grouped totals");
+        assert_eq!(group_rows.len(), 1);
+        assert_eq!(group_rows[0].key, "200");
+
+        // The records feed obeys the same scope as the summary.
+        let tenant_records = repository
+            .list_usage_records(
+                &crate::usage::UsageRecordListQuery::for_tenant(100001, 0)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("tenant records");
+        assert_eq!(tenant_records.len(), 3);
+        let organization_records = repository
+            .list_usage_records(
+                &crate::usage::UsageRecordListQuery::for_tenant(100001, 200001)
+                    .validated()
+                    .expect("valid"),
+            )
+            .expect("organization records");
+        assert_eq!(organization_records.len(), 1);
+        assert_eq!(organization_records[0].turn_id, "turn.s.org.a");
+
+        // The export walks the same scoped population as summary and records.
+        let service = crate::application::AgentsService::new(
+            repository,
+            InMemoryAgentAuditSink::default(),
+            IamGatedPolicyProvider::default(),
+        );
+        let subject = PolicySubject::new("user.exporter", "100001").with_role("ai.agents.read");
+        let tenant_export = service
+            .export_usage_records(
+                100001,
+                0,
+                crate::usage::UsageFilterSet::default(),
+                subject.clone(),
+            )
+            .expect("tenant export");
+        assert_eq!(tenant_export.row_count, 3);
+        assert!(tenant_export.csv.contains("turn.s.org.a"));
+        assert!(tenant_export.csv.contains("turn.s.org.b"));
+        assert!(!tenant_export.csv.contains("turn.s.foreign"));
+        let organization_export = service
+            .export_usage_records(
+                100001,
+                200001,
+                crate::usage::UsageFilterSet::default(),
+                subject,
+            )
+            .expect("organization export");
+        assert_eq!(organization_export.row_count, 1);
+        assert!(organization_export.csv.contains("turn.s.org.a"));
+        assert!(!organization_export.csv.contains("turn.s.org.b"));
     }
 
     #[test]

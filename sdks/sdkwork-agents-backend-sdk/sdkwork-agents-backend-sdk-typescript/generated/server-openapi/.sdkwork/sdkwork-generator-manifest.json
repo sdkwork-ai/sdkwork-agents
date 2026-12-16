@@ -656,7 +656,7 @@
     },
     {
       "path": "src/types/expert-team-record.ts",
-      "sha256": "7cfea3ed1b309827c545e54a98064c945c0a718a7420b4eb230627ae8e7c5f39"
+      "sha256": "cb3abfb01df897d120afb5368f1e95e98df5efa16c25364fb014bd192b37243d"
     },
     {
       "path": "src/types/expert-team-response.ts",
@@ -668,7 +668,7 @@
     },
     {
       "path": "src/types/expert-team-upsert-request.ts",
-      "sha256": "3e8ddf93897ffb353ef7aa053495a383f9823f7c5eca7a0d8f7e131dd8ef2641"
+      "sha256": "29e286112a2dc0be1ca6eb8eee2c979cbbd652f71255d18f611e21771b43d095"
     },
     {
       "path": "src/types/featured-shelf-item-record.ts",

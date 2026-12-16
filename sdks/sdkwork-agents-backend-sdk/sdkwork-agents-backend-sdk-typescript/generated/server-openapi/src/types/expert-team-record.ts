@@ -4,6 +4,8 @@ export interface ExpertTeamRecord {
   teamId: string;
   /** The team's catalog division (bare code). Cross-division builtin teams omit it, and a client matches those through their members. */
   divisionCode?: string | null;
+  /** The team's avatar locator (a Drive node reference or an https:// URL); null when no avatar was uploaded and the client renders its deterministic fallback. */
+  avatarUri: string | null;
   name: string;
   description: string;
   tags: string[];

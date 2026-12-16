@@ -16033,6 +16033,7 @@ class ExpertTeamMember {
 class ExpertTeamRecord {
   final String teamId;
   final String? divisionCode;
+  final String? avatarUri;
   final String name;
   final String description;
   final List<String> tags;
@@ -16049,6 +16050,7 @@ class ExpertTeamRecord {
   ExpertTeamRecord({
     required this.teamId,
     this.divisionCode,
+    required this.avatarUri,
     required this.name,
     required this.description,
     required this.tags,
@@ -16073,6 +16075,22 @@ class ExpertTeamRecord {
         return value;
       })(),
       divisionCode: json['divisionCode']?.toString(),
+      avatarUri: (() {
+        if (!json.containsKey('avatarUri')) {
+          throw FormatException('ExpertTeamRecord.avatarUri is required');
+        }
+        final _sdkworkRequiredValue = json['avatarUri'];
+        if (_sdkworkRequiredValue == null) {
+          return null;
+        }
+        return (() {
+        final value = _sdkworkRequiredValue?.toString();
+        if (value == null) {
+          throw FormatException('ExpertTeamRecord.avatarUri is required');
+        }
+        return value;
+      })();
+      })(),
       name: (() {
         final value = json['name']?.toString();
         if (value == null) {
@@ -16176,6 +16194,7 @@ class ExpertTeamRecord {
     return <String, dynamic>{
       'teamId': teamId,
       'divisionCode': divisionCode,
+      'avatarUri': avatarUri,
       'name': name,
       'description': description,
       'tags': tags.map((item) => item).toList(),

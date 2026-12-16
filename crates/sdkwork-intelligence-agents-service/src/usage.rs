@@ -35,6 +35,23 @@
 //! presentation concern of the calling console. Group `label` therefore mirrors
 //! the group key (the member id and the agent id are stable, resolvable
 //! identifiers) and never carries a fabricated name.
+//!
+//! # Login scope
+//!
+//! The usage read model is an explicitly scoped analytics operation over the
+//! server-resolved login scope:
+//!
+//! - a `TENANT` login resolves `organization_id = 0` and aggregates every
+//!   organization row belonging to the verified `tenant_id` (the whole-tenant
+//!   statistics of the console analytics page);
+//! - an `ORGANIZATION` login resolves a positive `organization_id` and reads
+//!   only that organization's rows inside the verified `tenant_id`.
+//!
+//! The tenant predicate is always bound, so the tenant-wide branch never reads
+//! another tenant's data, and an organization login never falls back to the
+//! sentinel or widens to sibling organizations. The same resolved scope is
+//! applied by the summary, grouped summary, record feed, export, and cursor
+//! fingerprint so every usage surface reports the same population.
 
 use sdkwork_agent_kernel::{KernelError, KernelResult};
 use sdkwork_utils_rust::{parse_datetime, sha256_hash};
@@ -88,7 +105,9 @@ impl UsageGroupBy {
     }
 }
 
-/// Aggregated usage totals for one tenant scope and filter window.
+/// Aggregated usage totals for one server-resolved login scope and filter
+/// window. A tenant login covers every organization inside the tenant; an
+/// organization login covers only its own organization.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentUsageSummary {
@@ -237,6 +256,9 @@ pub struct UsageFilterSet {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct UsageSummaryQuery {
     pub tenant_id: u64,
+    /// Server-resolved login scope: `0` (TENANT login) aggregates every
+    /// organization inside the tenant; a positive value (ORGANIZATION login)
+    /// restricts the aggregate to that organization.
     pub organization_id: u64,
     pub agent_id: Option<String>,
     pub session_id: Option<String>,
@@ -335,6 +357,9 @@ impl UsageSummaryQuery {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UsageRecordListQuery {
     pub tenant_id: u64,
+    /// Server-resolved login scope: `0` (TENANT login) lists every
+    /// organization inside the tenant; a positive value (ORGANIZATION login)
+    /// restricts the feed to that organization.
     pub organization_id: u64,
     pub agent_id: Option<String>,
     pub session_id: Option<String>,

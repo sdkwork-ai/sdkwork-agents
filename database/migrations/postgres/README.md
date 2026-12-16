@@ -75,6 +75,11 @@ them via `IF NOT EXISTS`:
   value)`. The catalog page is now selected by SQL (`LIMIT`/`OFFSET`) and
   aggregates one expert's four localized display values in a single index-only
   probe instead of four correlated subqueries per row.
+- `0021` adds `ai_expert_team.avatar_uri`, the team's optional avatar locator
+  (a `drive://spaces/<space>/nodes/<node>` reference or an `https://` URL,
+  length-bounded by a check constraint). NULL is the honest "no uploaded
+  avatar" state: clients render a deterministic fallback instead of a stored
+  placeholder, so seeded and pre-existing teams converge without a backfill.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate
