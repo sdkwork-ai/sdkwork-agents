@@ -49,3 +49,11 @@
   每日趋势若要完全服务端化，需要为 summary 增加按模型/日期分组的契约能力。
 - 生产组合根尚未接入 IAM-backed `TurnDepartmentResolver`（既有缺口），所以 `group_by=department`
   在真实部署里仍可能全部落入 `unattributed`；组织登录下的部门明细继续由控制台使用 IAM 目录组合。
+
+## 2026-12-17 规范登记
+
+该读模型已登记为 `sdkwork-specs/API_SPEC.md` §10.4.1 的「Declared Cross-Scope Analytics Read
+Models」：只有该表列出的只读操作（本模块的 `agents.usage.summary.retrieve`、
+`agents.usage.records.list`、`agents.usage.exports.create`）可以在 `TENANT` 登录下聚合已验证租户内
+全部组织的数据，`ORGANIZATION` 登录始终只绑定本组织，`tenant_id` 谓词始终必填。其它读写操作不受此
+特例影响，仍遵循 `TENANT` 绑定 `organization_id = 0` 的通用规则。
