@@ -7170,10 +7170,10 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
     fn list_rows(&self, query: &AgentListQuery) -> KernelResult<Vec<AgentBusinessRow>> {
         let tenant_id = u64_to_i64(query.tenant_id, "tenant_id")?;
 
-        let organization_id = query
-            .organization_id
-            .map(|value| u64_to_i64(value, "organization_id"))
-            .transpose()?;
+        // A resolved TENANT login carries scope 0; a missing organization
+        // context resolves to the same tenant-level sentinel. The SQL binds
+        // exactly one organization, never "all organizations".
+        let organization_id = u64_to_i64(query.organization_id.unwrap_or(0), "organization_id")?;
         let owner_user_id = query
             .owner_user_id
             .map(|value| u64_to_i64(value, "owner_user_id"))
@@ -7222,10 +7222,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
     fn count_rows(&self, query: &AgentListQuery) -> KernelResult<u64> {
         let tenant_id = u64_to_i64(query.tenant_id, "tenant_id")?;
 
-        let organization_id = query
-            .organization_id
-            .map(|value| u64_to_i64(value, "organization_id"))
-            .transpose()?;
+        let organization_id = u64_to_i64(query.organization_id.unwrap_or(0), "organization_id")?;
         let owner_user_id = query
             .owner_user_id
             .map(|value| u64_to_i64(value, "owner_user_id"))

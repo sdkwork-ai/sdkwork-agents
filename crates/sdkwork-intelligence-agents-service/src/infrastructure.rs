@@ -7059,10 +7059,11 @@ fn session_matches_list_query(
     if record.deleted_at.is_some() {
         return false;
     }
-    if let Some(organization_id) = query.organization_id {
-        if record.organization_id != organization_id {
-            return false;
-        }
+    // A missing organization context resolves to the tenant-level sentinel,
+    // matching the SQL adapter: a tenant-wide query is never "all
+    // organizations".
+    if record.organization_id != query.organization_id.unwrap_or(0) {
+        return false;
     }
     if let Some(agent_id) = query.agent_id.as_ref() {
         if record.agent_id != *agent_id {
