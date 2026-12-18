@@ -29,6 +29,30 @@ fn backend_route_manifest_covers_all_openapi_operations() {
     }
 }
 
+#[test]
+fn backend_summary_routes_reuse_their_list_permissions() {
+    let manifest = backend_route_manifest();
+    for (path, operation_id, permission) in [
+        (
+            "/backend/v3/api/ai/agents/summary",
+            "agents.summary.retrieve",
+            "agent.business.list",
+        ),
+        (
+            "/backend/v3/api/ai/experts/summary",
+            "agents.experts.summary.retrieve",
+            "ai.agents.read",
+        ),
+    ] {
+        let matched = manifest
+            .match_route("GET", path)
+            .unwrap_or_else(|| panic!("missing backend summary route {path}"));
+        assert_eq!(matched.operation_id, operation_id);
+        assert_eq!(matched.auth, RouteAuth::DualToken);
+        assert_eq!(matched.required_permission, Some(permission));
+    }
+}
+
 /// The backend-admin expert catalog reads are gated by the module's registered
 /// agent read permission (`ai.agents.read`). The app-api catalog classification
 /// is `ai.experts.read`, which is a consumer tier 0-2 code and is intentionally

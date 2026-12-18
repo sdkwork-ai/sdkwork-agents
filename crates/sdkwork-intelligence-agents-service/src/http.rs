@@ -35,7 +35,7 @@ use crate::application::{
     GetProjectSessionCommand, GetSessionCheckpointCommand, GetSessionCommand,
     GetSessionItemCommand, GetSessionRuntimeBindingCommand, GetSessionUserStateCommand,
     GetTaskCommand, GetTaskRunCommand, GetTurnByIdempotencyCommand, GetTurnCommand,
-    GetWorkspaceCommand, ImportProjectCommand, ListAgentAuditEventsCommand,
+    GetWorkspaceCommand, ImportProjectCommand, ListAgentAuditEventsCommand, ListAgentsCommand,
     ListItemFeedbackCommand, ListMcpMarketplaceCommand, ListProjectCompositionSlotsCommand,
     ListProjectsCommand, ListSessionActivitySummariesCommand, ListSessionCheckpointsCommand,
     ListSessionRuntimeBindingsCommand, ListSessionUserStatesCommand,
@@ -272,6 +272,13 @@ impl AgentRepository for DynAgentRepository {
 
     fn count_agents(&self, query: &crate::ports::AgentListQuery) -> KernelResult<u64> {
         self.0.count_agents(query)
+    }
+
+    fn summarize_agents(
+        &self,
+        query: &crate::ports::AgentListQuery,
+    ) -> KernelResult<crate::ports::AgentSummaryRecord> {
+        self.0.summarize_agents(query)
     }
 
     fn get_visibility_policy(
@@ -4045,6 +4052,10 @@ pub fn build_backend_routes() -> Router<AgentHttpState> {
             get(backend_list_agents).post(backend_create_agent),
         )
         .route(
+            "/backend/v3/api/ai/agents/summary",
+            get(backend_get_agent_summary),
+        )
+        .route(
             "/backend/v3/api/ai/agents/visibility_policy",
             get(backend_get_agent_visibility_policy)
                 .put(backend_update_agent_visibility_policy),
@@ -5306,6 +5317,38 @@ struct ListAgentsQueryParams {
     page_size: Option<usize>,
 }
 
+/// `agents.summary.retrieve` accepts the list filters but not pagination: the
+/// counters always describe every matching row.
+#[derive(Debug, Clone, Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct AgentSummaryQueryParams {
+    scope: Option<String>,
+    include_deleted: Option<bool>,
+    status: Option<String>,
+    q: Option<String>,
+    #[serde(alias = "categoryCode")]
+    category_code: Option<String>,
+    #[serde(alias = "roleCodes")]
+    role_codes: Option<String>,
+}
+
+impl AgentSummaryQueryParams {
+    /// Project the summary filters into the list query shape (with default
+    /// pagination, which the aggregate must ignore).
+    fn as_list_query(&self) -> ListAgentsQueryParams {
+        ListAgentsQueryParams {
+            scope: self.scope.clone(),
+            include_deleted: self.include_deleted,
+            status: self.status.clone(),
+            q: self.q.clone(),
+            category_code: self.category_code.clone(),
+            role_codes: self.role_codes.clone(),
+            page: None,
+            page_size: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AppListAgentsQueryParams {
@@ -6290,6 +6333,19 @@ struct BackendAgentUsageRecordResponse {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+struct AgentSummaryResponse {
+    #[serde(with = "sdkwork_utils_rust::serde_uint64")]
+    total: u64,
+    #[serde(with = "sdkwork_utils_rust::serde_uint64")]
+    active: u64,
+    #[serde(with = "sdkwork_utils_rust::serde_uint64")]
+    local_execution: u64,
+    #[serde(with = "sdkwork_utils_rust::serde_uint64")]
+    archived: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct AgentRecordResponse {
     id: String,
     agent_id: String,
@@ -7139,6 +7195,33 @@ async fn backend_list_agents(
     let result: ApiResult<PageData<AgentRecordResponse>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         execute_list(state, query, RequestScope::from_context(context), false).await
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// `agents.summary.retrieve`: count every managed agent row matching the same
+/// filters as `agents.list`, across all pages, within the caller's resolved
+/// tenant/organization scope.
+async fn backend_get_agent_summary(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<sdkwork_web_core::WebRequestContext>,
+    query: Result<Query<AgentSummaryQueryParams>, QueryRejection>,
+) -> Response {
+    let result: ApiResult<AgentSummaryResponse> = async {
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let list_query = query.as_list_query();
+        let command = build_agent_list_command(&state, &list_query, &scope, false).await?;
+        let summary =
+            with_service(&state, move |service| service.summarize_agents(command)).await?;
+        Ok(AgentSummaryResponse {
+            total: summary.total,
+            active: summary.active,
+            local_execution: summary.local_execution,
+            archived: summary.archived,
+        })
     }
     .await;
     finish_api_json(&web_ctx, result)
@@ -15113,73 +15196,11 @@ async fn execute_list(
     scope: RequestScope,
     owner_scoped: bool,
 ) -> ApiResult<PageData<AgentRecordResponse>> {
-    let include_deleted = query.include_deleted.unwrap_or(false);
-    let viewer_role_codes = scope.viewer_role_codes.clone();
-    let policy_tenant_id = scope
-        .tenant_id
-        .parse::<u64>()
-        .map_err(|_| ApiProblem::validation("tenant scope must be numeric"))?;
     let (page, page_size) = normalized_pagination(query.page, query.page_size)?;
-    // The marketplace scope is the public storefront: it lists only public
-    // agents that are actually published, so a draft or archived agent the
-    // console still owns never surfaces there.
-    let market_scope = matches!(
-        query.scope.as_deref(),
-        Some("market" | "public" | "published")
-    );
-    let visibility = if market_scope {
-        Some("public".to_string())
-    } else {
-        None
-    };
-    let request_dto = ListAgentsRequestDto {
-        tenant_id: scope.tenant_id,
-        organization_id: Some(scope.organization_id),
-        owner_user_id: if owner_scoped && visibility.is_none() {
-            Some(scope.owner_user_id)
-        } else {
-            None
-        },
-        include_deleted,
-        search_query: query.q,
-        visibility,
-        category_code: query.category_code,
-        // Management/Open API keeps its explicit view filter; the app surface
-        // never forwards a client-supplied role selector.
-        role_codes: if owner_scoped { None } else { query.role_codes },
-        pagination: PaginationParams::default()
-            .with_page_size(page_size)
-            .with_page(page),
-    };
-    let mut command = request_dto
-        .into_command(scope.subject)
-        .map_err(ApiProblem::from_kernel_error)?;
-    command.query.viewer_role_codes =
-        sdkwork_utils_rust::data_visibility::VisibilityViewer::new(viewer_role_codes);
-    // The tenant switch only governs the public marketplace listing. An
-    // owner-scoped console listing keeps the owner's view (the owner can see
-    // their own records), and the backend management view keeps its explicit
-    // `role_codes` preview filter instead of the consumer policy.
-    command.query.role_restriction_enabled = false;
-    if market_scope {
-        let policy = with_service(&state, move |service| {
-            service.get_visibility_policy(policy_tenant_id)
-        })
-        .await?;
-        if owner_scoped {
-            command.query.role_restriction_enabled = policy.role_restriction_enabled;
-        }
-    }
-    if market_scope {
-        command.query.status = Some(crate::domain::AgentBusinessStatus::Active);
-    } else if let Some(raw_status) = query.status.as_deref() {
-        let parsed = crate::domain::AgentBusinessStatus::from_code(raw_status).ok_or_else(|| {
-            ApiProblem::validation(format!(
-                "status must be one of draft, active, disabled, archived, deleted; got {raw_status}"
-            ))
-        })?;
-        command.query.status = Some(parsed);
-    }
+    let mut command = build_agent_list_command(&state, &query, &scope, owner_scoped).await?;
+    command.query.pagination = PaginationParams::default()
+        .with_page_size(page_size)
+        .with_page(page);
 
     let result = with_service(&state, move |service| service.list_agents(command)).await?;
     let total_items = result.total_count.unwrap_or(0) as usize;
@@ -15203,6 +15224,88 @@ async fn execute_list(
             has_more: Some(result.has_more),
         },
     })
+}
+
+/// Resolve the list filters shared by `agents.list` and
+/// `agents.summary.retrieve`. Both operations build the exact same
+/// [`ListAgentsCommand`]; the summary only ignores the pagination window, so
+/// its `total` equals the list total for the same filters.
+async fn build_agent_list_command(
+    state: &AgentHttpState,
+    query: &ListAgentsQueryParams,
+    scope: &RequestScope,
+    owner_scoped: bool,
+) -> ApiResult<ListAgentsCommand> {
+    let include_deleted = query.include_deleted.unwrap_or(false);
+    let viewer_role_codes = scope.viewer_role_codes.clone();
+    let policy_tenant_id = scope
+        .tenant_id
+        .parse::<u64>()
+        .map_err(|_| ApiProblem::validation("tenant scope must be numeric"))?;
+    // The marketplace scope is the public storefront: it lists only public
+    // agents that are actually published, so a draft or archived agent the
+    // console still owns never surfaces there.
+    let market_scope = matches!(
+        query.scope.as_deref(),
+        Some("market" | "public" | "published")
+    );
+    let visibility = if market_scope {
+        Some("public".to_string())
+    } else {
+        None
+    };
+    let request_dto = ListAgentsRequestDto {
+        tenant_id: scope.tenant_id.clone(),
+        organization_id: Some(scope.organization_id.clone()),
+        owner_user_id: if owner_scoped && visibility.is_none() {
+            Some(scope.owner_user_id.clone())
+        } else {
+            None
+        },
+        include_deleted,
+        search_query: query.q.clone(),
+        visibility,
+        category_code: query.category_code.clone(),
+        // Management/Open API keeps its explicit view filter; the app surface
+        // never forwards a client-supplied role selector.
+        role_codes: if owner_scoped {
+            None
+        } else {
+            query.role_codes.clone()
+        },
+        pagination: PaginationParams::default(),
+    };
+    let mut command = request_dto
+        .into_command(scope.subject.clone())
+        .map_err(ApiProblem::from_kernel_error)?;
+    command.query.viewer_role_codes =
+        sdkwork_utils_rust::data_visibility::VisibilityViewer::new(viewer_role_codes);
+    // The tenant switch only governs the public marketplace listing. An
+    // owner-scoped console listing keeps the owner's view (the owner can see
+    // their own records), and the backend management view keeps its explicit
+    // `role_codes` preview filter instead of the consumer policy.
+    command.query.role_restriction_enabled = false;
+    if market_scope {
+        let policy = with_service(state, move |service| {
+            service.get_visibility_policy(policy_tenant_id)
+        })
+        .await?;
+        if owner_scoped {
+            command.query.role_restriction_enabled = policy.role_restriction_enabled;
+        }
+    }
+    if market_scope {
+        command.query.status = Some(crate::domain::AgentBusinessStatus::Active);
+    } else if let Some(raw_status) = query.status.as_deref() {
+        let parsed =
+            crate::domain::AgentBusinessStatus::from_code(raw_status).ok_or_else(|| {
+                ApiProblem::validation(format!(
+                    "status must be one of draft, active, disabled, archived, deleted; got {raw_status}"
+                ))
+            })?;
+        command.query.status = Some(parsed);
+    }
+    Ok(command)
 }
 
 async fn execute_create(
@@ -21166,6 +21269,272 @@ mod tests {
             vec!["org_admin".to_string(), "org_operations".to_string()]
         );
     }
+
+    fn summary_agent_record(
+        id: u64,
+        agent_id: &str,
+        tenant_id: u64,
+        organization_id: u64,
+        status: crate::domain::AgentBusinessStatus,
+        kind: Option<&str>,
+        category_code: Option<&str>,
+        allowed_role_codes: &[&str],
+        deleted: bool,
+    ) -> crate::domain::AgentBusinessRecord {
+        let mut manifest_extension = crate::domain::AgentManifestExtension::new();
+        if let Some(kind) = kind {
+            manifest_extension.insert("agent_kind".to_string(), json!(kind));
+        }
+        crate::domain::AgentBusinessRecord {
+            id,
+            agent_id: agent_id.to_string(),
+            tenant_id,
+            organization_id,
+            owner_user_id: 100,
+            code: agent_id.replace('.', "_"),
+            display_name: agent_id.to_string(),
+            description: Some(format!("summary fixture {agent_id}")),
+            manifest: parse_manifest(test_manifest()).expect("test manifest should parse"),
+            manifest_extension,
+            category_code: category_code.map(str::to_string),
+            default_code_task_intent: None,
+            implementation_provider_id: None,
+            implementation_kind: None,
+            implementation_type: crate::domain::AgentImplementationType::default(),
+            status,
+            visibility: crate::domain::AgentVisibility::Organization,
+            tags: Vec::new(),
+            allowed_role_codes: allowed_role_codes
+                .iter()
+                .map(|code| (*code).to_string())
+                .collect(),
+            version: 1,
+            created_at: format!("2026-06-01T00:00:{id:02}Z"),
+            updated_at: format!("2026-06-01T00:00:{id:02}Z"),
+            deleted_at: deleted.then(|| "2026-06-02T00:00:00Z".to_string()),
+        }
+    }
+
+    fn seeded_agent_summary_state() -> AgentHttpState {
+        use crate::domain::AgentBusinessStatus::{Active, Archived, Draft};
+
+        let repository = InMemoryAgentRepository::new();
+        for record in [
+            summary_agent_record(
+                1,
+                "agent.alpha-local",
+                100001,
+                0,
+                Active,
+                Some("local-execution"),
+                Some("cat-a"),
+                &["org_finance"],
+                false,
+            ),
+            summary_agent_record(
+                2,
+                "agent.alpha-conv",
+                100001,
+                0,
+                Active,
+                None,
+                Some("cat-a"),
+                &[],
+                false,
+            ),
+            summary_agent_record(
+                3,
+                "agent.beta-archived-local",
+                100001,
+                0,
+                Archived,
+                Some("local-execution"),
+                Some("cat-a"),
+                &[],
+                false,
+            ),
+            summary_agent_record(
+                4,
+                "agent.beta-draft",
+                100001,
+                0,
+                Draft,
+                None,
+                Some("cat-b"),
+                &[],
+                false,
+            ),
+            summary_agent_record(
+                5,
+                "agent.alpha-deleted",
+                100001,
+                0,
+                Active,
+                Some("local-execution"),
+                Some("cat-a"),
+                &[],
+                true,
+            ),
+            summary_agent_record(
+                6,
+                "agent.alpha-other-org",
+                100001,
+                42,
+                Active,
+                Some("local-execution"),
+                Some("cat-a"),
+                &[],
+                false,
+            ),
+            summary_agent_record(
+                7,
+                "agent.alpha-other-tenant",
+                200002,
+                0,
+                Active,
+                Some("local-execution"),
+                Some("cat-a"),
+                &[],
+                false,
+            ),
+        ] {
+            repository.insert(record).expect("seed agent summary row");
+        }
+        AgentHttpState::new(
+            repository,
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        )
+    }
+
+    fn assert_agent_summary(
+        body: &Value,
+        total: &str,
+        active: &str,
+        local_execution: &str,
+        archived: &str,
+    ) {
+        let data = body["data"]
+            .as_object()
+            .unwrap_or_else(|| panic!("summary data object: {body}"));
+        assert_eq!(
+            data.len(),
+            4,
+            "summary data must have exactly four counters"
+        );
+        for (key, expected) in [
+            ("total", total),
+            ("active", active),
+            ("localExecution", local_execution),
+            ("archived", archived),
+        ] {
+            let value = data
+                .get(key)
+                .and_then(Value::as_str)
+                .unwrap_or_else(|| panic!("{key} must be a decimal string: {body}"));
+            assert!(value.chars().all(|ch| ch.is_ascii_digit()), "{key}={value}");
+            assert_eq!(value, expected, "{key} in {body}");
+        }
+    }
+
+    #[tokio::test]
+    async fn backend_agent_summary_aggregates_every_matching_row_across_pages() {
+        let app = build_test_router(seeded_agent_summary_state());
+        // The page shows one row while the aggregate covers all four rows of
+        // the backend list's default scope.
+        let page = agent_page_at(&app, "/backend/v3/api/ai/agents?page=1&page_size=1").await;
+        assert_eq!(page["data"]["items"].as_array().expect("items").len(), 1);
+        assert_eq!(page["data"]["pageInfo"]["totalItems"], "4");
+
+        let cases = [
+            ("", ("4", "2", "2", "1")),
+            ("category_code=cat-a", ("3", "2", "2", "1")),
+            ("category_code=cat-b", ("1", "0", "0", "0")),
+            ("status=active", ("2", "2", "1", "0")),
+            ("status=archived", ("1", "0", "1", "1")),
+            ("q=alpha", ("2", "2", "1", "0")),
+            ("role_codes=org_finance", ("4", "2", "2", "1")),
+            ("role_codes=org_unknown", ("3", "1", "1", "1")),
+            ("include_deleted=true", ("5", "3", "3", "1")),
+        ];
+        for (filter, (total, active, local_execution, archived)) in cases {
+            let summary_uri = if filter.is_empty() {
+                "/backend/v3/api/ai/agents/summary".to_string()
+            } else {
+                format!("/backend/v3/api/ai/agents/summary?{filter}")
+            };
+            let summary = agent_page_at(&app, &summary_uri).await;
+            assert_agent_summary(&summary, total, active, local_execution, archived);
+
+            let list_uri = if filter.is_empty() {
+                "/backend/v3/api/ai/agents?page_size=1".to_string()
+            } else {
+                format!("/backend/v3/api/ai/agents?page_size=1&{filter}")
+            };
+            let list = agent_page_at(&app, &list_uri).await;
+            assert_eq!(
+                list["data"]["pageInfo"]["totalItems"], total,
+                "summary total must equal the list total for filter {filter:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn backend_agent_summary_keeps_the_resolved_tenant_and_organization_scope() {
+        let state = seeded_agent_summary_state();
+        let tenant_app = build_test_router(state.clone());
+        let summary = agent_page_at(&tenant_app, "/backend/v3/api/ai/agents/summary").await;
+        assert_agent_summary(&summary, "4", "2", "2", "1");
+
+        let organization_app = build_test_router_with_context(
+            state.clone(),
+            test_agent_context().with_organization_id("42"),
+        );
+        let summary = agent_page_at(&organization_app, "/backend/v3/api/ai/agents/summary").await;
+        assert_agent_summary(&summary, "1", "1", "1", "0");
+        let list = agent_page_at(&organization_app, "/backend/v3/api/ai/agents?page_size=1").await;
+        assert_eq!(list["data"]["pageInfo"]["totalItems"], "1");
+
+        let other_tenant_app = build_test_router_with_context(
+            state,
+            AgentRequestContext::new("200002", "100")
+                .with_organization_id("0")
+                .with_subject_id("100")
+                .with_roles(["ai.agents.manage"])
+                .with_trace_id("trace-test-fixed")
+                .with_request_id("req-test-fixed"),
+        );
+        let summary = agent_page_at(&other_tenant_app, "/backend/v3/api/ai/agents/summary").await;
+        assert_agent_summary(&summary, "1", "1", "1", "0");
+    }
+
+    #[tokio::test]
+    async fn backend_agent_summary_requires_the_same_read_permission_as_the_list() {
+        let state = seeded_agent_summary_state();
+        let read_app = build_test_router_with_context(
+            state.clone(),
+            test_agent_context().with_roles(["ai.agents.read"]),
+        );
+        let summary = agent_page_at(&read_app, "/backend/v3/api/ai/agents/summary").await;
+        assert_agent_summary(&summary, "4", "2", "2", "1");
+        let list = agent_page_at(&read_app, "/backend/v3/api/ai/agents?page_size=1").await;
+        assert_eq!(list["data"]["pageInfo"]["totalItems"], "4");
+
+        let denied_app = build_test_router_with_context(
+            state,
+            test_agent_context().with_roles(Vec::<String>::new()),
+        );
+        let request = Request::builder()
+            .method("GET")
+            .uri("/backend/v3/api/ai/agents/summary")
+            .body(Body::empty())
+            .expect("request should be built");
+        let response = denied_app
+            .oneshot(request)
+            .await
+            .expect("summary request should be served");
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
 }
 
 #[cfg(test)]
@@ -21241,16 +21610,21 @@ mod expert_catalog_http_tests {
     use super::testing::test_web_context;
     use super::{build_combined_routes, AgentHttpState};
     use crate::expert_catalog::{
-        ExpertCollectionItemRow, ExpertCollectionRow, ExpertDivisionRecord, ExpertPersonaRecord,
-        ExpertRecord, ExpertTeamMemberRow, ExpertTeamRow, InMemoryExpertCatalogStore,
+        ExpertCatalogStore, ExpertCollectionItemRow, ExpertCollectionRow, ExpertDivisionRecord,
+        ExpertFeaturedShelfCommand, ExpertFeaturedShelfRecord, ExpertPageFilter, ExpertPageRecord,
+        ExpertPersonaRecord, ExpertRecord, ExpertSummaryRecord, ExpertTeamMemberRow, ExpertTeamRow,
+        InMemoryExpertCatalogStore,
     };
     use crate::infrastructure::{
         IamGatedPolicyProvider, InMemoryAgentAuditSink, InMemoryAgentRepository,
     };
+    use sdkwork_agent_kernel::KernelResult;
 
     fn store() -> InMemoryExpertCatalogStore {
         InMemoryExpertCatalogStore::new()
             .with_personas(vec![ExpertPersonaRecord {
+                id: 1,
+                created_at: "2026-11-20T00:00:00.000Z".to_owned(),
                 expert_agent_id: "agent.expert.design-ui".to_owned(),
                 expert_slug: "design-ui".to_owned(),
                 locale: "zh-CN".to_owned(),
@@ -21308,6 +21682,8 @@ mod expert_catalog_http_tests {
                 },
             ])
             .with_teams(vec![ExpertTeamRow {
+                id: 1,
+                created_at: "2026-11-20T00:00:00.000Z".to_owned(),
                 team_id: "team-product".to_owned(),
                 category_code: Some("expert-design".to_owned()),
                 avatar_uri: Some("https://cdn.example.test/teams/product.png".to_owned()),
@@ -21341,6 +21717,7 @@ mod expert_catalog_http_tests {
             }])
             .with_collections(vec![ExpertCollectionRow {
                 id: 1,
+                created_at: "2026-11-20T00:00:00.000Z".to_owned(),
                 uuid: "uuid-collection-ecommerce".to_owned(),
                 tenant_id: 100001,
                 organization_id: 0,
@@ -21421,6 +21798,8 @@ mod expert_catalog_http_tests {
         }
         fn team(team_id: &str, roles: &[&str]) -> ExpertTeamRow {
             ExpertTeamRow {
+                id: 1,
+                created_at: "2026-11-20T00:00:00.000Z".to_owned(),
                 team_id: team_id.to_owned(),
                 category_code: None,
                 avatar_uri: None,
@@ -21473,6 +21852,7 @@ mod expert_catalog_http_tests {
             ])
             .with_collections(vec![ExpertCollectionRow {
                 id: 1,
+                created_at: "2026-11-20T00:00:00.000Z".to_owned(),
                 uuid: "collection-1".to_owned(),
                 tenant_id: 100001,
                 organization_id: 0,
@@ -21511,6 +21891,49 @@ mod expert_catalog_http_tests {
             }])
     }
 
+    fn summary_store() -> InMemoryExpertCatalogStore {
+        fn expert(slug: &str, division: &str, badge: Option<&str>) -> ExpertRecord {
+            ExpertRecord {
+                slug: slug.to_owned(),
+                agent_id: format!("agent.expert.{slug}"),
+                name: slug.to_owned(),
+                name_en: slug.to_owned(),
+                description: String::new(),
+                description_en: String::new(),
+                emoji: "馃З".to_owned(),
+                division_code: division.to_owned(),
+                tags: Vec::new(),
+                usage_count: 0,
+                badge_code: badge.map(str::to_owned),
+                sort_order: 0,
+                published_at: None,
+                allowed_role_codes: Vec::new(),
+            }
+        }
+        InMemoryExpertCatalogStore::new().with_experts(vec![
+            expert("alpha-designer", "design", Some("leader")),
+            expert("beta-designer", "design", Some("   ")),
+            expert("gamma-engineer", "engineering", Some("")),
+            expert("delta-engineer", "engineering", None),
+            expert("epsilon-product", "product", Some("rising")),
+        ])
+    }
+
+    fn assert_expert_summary(body: &Value, total: &str, featured: &str) {
+        let data = body["data"]
+            .as_object()
+            .unwrap_or_else(|| panic!("expert summary data object: {body}"));
+        assert_eq!(data.len(), 2, "summary data must have exactly two counters");
+        for (key, expected) in [("total", total), ("featured", featured)] {
+            let value = data
+                .get(key)
+                .and_then(Value::as_str)
+                .unwrap_or_else(|| panic!("{key} must be a decimal string: {body}"));
+            assert!(value.chars().all(|ch| ch.is_ascii_digit()), "{key}={value}");
+            assert_eq!(value, expected, "{key} in {body}");
+        }
+    }
+
     fn role_router(roles: &[&str], surface: sdkwork_web_core::WebApiSurface) -> axum::Router {
         role_router_with(Arc::new(restricted_store()), roles, surface)
     }
@@ -21523,6 +21946,7 @@ mod expert_catalog_http_tests {
          -> ExpertCollectionRow {
             ExpertCollectionRow {
                 id,
+                created_at: "2026-11-20T00:00:00.000Z".to_owned(),
                 uuid: format!("uuid-{code}"),
                 tenant_id: 100001,
                 organization_id: 0,
@@ -22265,6 +22689,273 @@ mod expert_catalog_http_tests {
                 .len(),
             2
         );
+    }
+
+    /// Test-only catalog store that records the tenant/organization scope the
+    /// summary handler hands to the store. Only the two read paths the summary
+    /// uses are implemented; every other catalog operation is unreachable here.
+    struct ScopeRecordingExpertStore {
+        inner: InMemoryExpertCatalogStore,
+        scopes: std::sync::Mutex<Vec<(u64, u64)>>,
+    }
+
+    impl ExpertCatalogStore for ScopeRecordingExpertStore {
+        fn divisions(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+        ) -> KernelResult<Vec<ExpertDivisionRecord>> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn experts(&self, tenant_id: u64, organization_id: u64) -> KernelResult<Vec<ExpertRecord>> {
+            self.scopes
+                .lock()
+                .unwrap()
+                .push((tenant_id, organization_id));
+            self.inner.experts(tenant_id, organization_id)
+        }
+
+        fn expert_page(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _filter: &ExpertPageFilter,
+            _page: i64,
+            _page_size: i64,
+        ) -> KernelResult<ExpertPageRecord> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn expert_summary(
+            &self,
+            tenant_id: u64,
+            organization_id: u64,
+            filter: &ExpertPageFilter,
+        ) -> KernelResult<ExpertSummaryRecord> {
+            self.scopes
+                .lock()
+                .unwrap()
+                .push((tenant_id, organization_id));
+            self.inner
+                .expert_summary(tenant_id, organization_id, filter)
+        }
+
+        fn expert(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _slug: &str,
+        ) -> KernelResult<Option<ExpertRecord>> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn persona(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _expert_agent_id: &str,
+            _locale: &str,
+        ) -> KernelResult<Option<ExpertPersonaRecord>> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn personas(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _locale: &str,
+        ) -> KernelResult<Vec<ExpertPersonaRecord>> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn teams(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+        ) -> KernelResult<Vec<ExpertTeamRow>> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn team(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _team_id: &str,
+        ) -> KernelResult<Option<ExpertTeamRow>> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn set_team_role_codes(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _team_id: &str,
+            _role_codes: &[String],
+        ) -> KernelResult<bool> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn insert_team(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _operator_id: u64,
+            _team: &ExpertTeamRow,
+        ) -> KernelResult<()> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn replace_team(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _operator_id: u64,
+            _team: &ExpertTeamRow,
+        ) -> KernelResult<bool> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn delete_team(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _operator_id: u64,
+            _team_id: &str,
+        ) -> KernelResult<bool> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn collections(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+        ) -> KernelResult<Vec<ExpertCollectionRow>> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn collection(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _collection_code: &str,
+        ) -> KernelResult<Option<ExpertCollectionRow>> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn featured_shelves(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+        ) -> KernelResult<Vec<ExpertFeaturedShelfRecord>> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn upsert_featured_shelf(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _operator_id: u64,
+            _command: &ExpertFeaturedShelfCommand,
+        ) -> KernelResult<ExpertFeaturedShelfRecord> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+
+        fn delete_featured_shelf(
+            &self,
+            _tenant_id: u64,
+            _organization_id: u64,
+            _shelf_code: &str,
+        ) -> KernelResult<()> {
+            unimplemented!("summary test store only serves the summary read")
+        }
+    }
+
+    #[tokio::test]
+    async fn backend_expert_summary_passes_the_resolved_tenant_and_organization_scope() {
+        let store = Arc::new(ScopeRecordingExpertStore {
+            inner: summary_store(),
+            scopes: std::sync::Mutex::new(Vec::new()),
+        });
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            IamGatedPolicyProvider::new("policy.agents.test.iam-gated"),
+        )
+        .with_expert_catalog_store(store.clone());
+        let context = AgentRequestContext::new("300301", "100")
+            .with_organization_id("77")
+            .with_subject_id("100")
+            .with_roles(["ai.agents.read"])
+            .with_trace_id("trace-test-fixed")
+            .with_request_id("req-test-fixed");
+        let mut web = test_web_context();
+        web.api_surface = sdkwork_web_core::WebApiSurface::BackendApi;
+        let app = build_combined_routes()
+            .with_state(state)
+            .layer(Extension(context))
+            .layer(Extension(web));
+
+        let (status, body) =
+            get_json(&app, "/backend/v3/api/ai/experts/summary?division=design").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_expert_summary(&body, "2", "1");
+        let (status, body) = get_json(&app, "/backend/v3/api/ai/experts/summary?q=designer").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_expert_summary(&body, "2", "1");
+        assert_eq!(
+            store.scopes.lock().unwrap().as_slice(),
+            [(300301_u64, 77_u64), (300301, 77)],
+            "both the aggregate and keyword read must bind the resolved tenant/organization scope"
+        );
+    }
+
+    #[tokio::test]
+    async fn backend_expert_summary_aggregates_every_filtered_expert_across_pages() {
+        let backend = role_router_with(
+            Arc::new(summary_store()),
+            &[],
+            sdkwork_web_core::WebApiSurface::BackendApi,
+        );
+        // One row on the page, five rows in the aggregate: the counters never
+        // come from the requested page window.
+        let (_, page) = get_json(&backend, "/backend/v3/api/ai/experts?page=1&page_size=1").await;
+        assert_eq!(page["data"]["items"].as_array().expect("experts").len(), 1);
+        assert_eq!(page["data"]["pageInfo"]["totalItems"], "5");
+
+        let cases = [
+            ("", ("5", "2")),
+            ("division=design", ("2", "1")),
+            ("division=expert-design", ("2", "1")),
+            ("division=engineering", ("2", "0")),
+            ("q=designer", ("2", "1")),
+            ("q=engineer", ("2", "0")),
+            ("q=epsilon", ("1", "1")),
+            ("q=missing", ("0", "0")),
+            ("division=design&q=alpha", ("1", "1")),
+        ];
+        for (filter, (total, featured)) in cases {
+            let summary_uri = if filter.is_empty() {
+                "/backend/v3/api/ai/experts/summary".to_string()
+            } else {
+                format!("/backend/v3/api/ai/experts/summary?{filter}")
+            };
+            let (status, body) = get_json(&backend, &summary_uri).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert_expert_summary(&body, total, featured);
+
+            let list_uri = if filter.is_empty() {
+                "/backend/v3/api/ai/experts?page=1&page_size=1".to_string()
+            } else {
+                format!("/backend/v3/api/ai/experts?page=1&page_size=1&{filter}")
+            };
+            let (list_status, list) = get_json(&backend, &list_uri).await;
+            assert_eq!(list_status, StatusCode::OK, "{list}");
+            assert_eq!(
+                list["data"]["pageInfo"]["totalItems"], total,
+                "summary total must equal the list total for filter {filter:?}"
+            );
+        }
     }
 
     #[tokio::test]

@@ -1165,6 +1165,12 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
     },
     ApiOperation {
         method: "GET",
+        path: "/backend/v3/api/ai/agents/summary",
+        tag: "ai",
+        operation_id: "agents.summary.retrieve",
+    },
+    ApiOperation {
+        method: "GET",
         path: "/backend/v3/api/ai/agents/visibility_policy",
         tag: "ai",
         operation_id: "agents.visibilityPolicy.retrieve",
@@ -1612,6 +1618,12 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         path: "/backend/v3/api/ai/experts",
         tag: "ai",
         operation_id: "agents.experts.list",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/experts/summary",
+        tag: "ai",
+        operation_id: "agents.experts.summary.retrieve",
     },
     ApiOperation {
         method: "GET",
@@ -2209,7 +2221,7 @@ mod tests {
 
         assert_eq!(AGENT_OPEN_API_OPERATIONS.len(), 56);
         assert_eq!(AGENT_APP_API_OPERATIONS.len(), 134);
-        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 88);
+        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 90);
 
         assert_eq!(
             AGENT_OPEN_API_OPERATIONS.len(),

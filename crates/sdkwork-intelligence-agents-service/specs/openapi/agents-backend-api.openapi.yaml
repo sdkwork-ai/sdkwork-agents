@@ -114,6 +114,46 @@ paths:
                 traceId: 00000000-0000-0000-0000-000000000000
         default:
           $ref: '#/components/responses/Problem'
+  /backend/v3/api/ai/agents/summary:
+    get:
+      tags:
+      - ai
+      summary: Summarize managed agents for backend administration
+      description: >-
+        Tenant-wide aggregate counters over every managed agent row matching
+        the same non-pagination filters as `agents.list`.
+
+        The server-resolved login scope binds the tenant and organization, so
+        this operation never widens beyond the rows `agents.list` would return
+        for the same filters. Deleted rows follow the list default: they are
+        excluded unless `include_deleted=true`. `active` and `archived` count
+        rows whose `status` is that lifecycle value; `localExecution` counts
+        rows whose `kind` is `local-execution`; `total` counts every matching
+        row, regardless of status.
+      operationId: agents.summary.retrieve
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agents
+      x-sdkwork-permission: agent.business.list
+      x-sdkwork-tenant-scope: tenant
+      x-sdkwork-audit-event: agent.business.listed
+      parameters:
+      - $ref: '#/components/parameters/IncludeDeleted'
+      - $ref: '#/components/parameters/SearchQ'
+      - $ref: '#/components/parameters/CategoryCode'
+      - $ref: '#/components/parameters/RoleCodes'
+      - $ref: '#/components/parameters/AgentStatusFilter'
+      responses:
+        '200':
+          description: Managed agent summary response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSummaryResponse'
+        default:
+          $ref: '#/components/responses/Problem'
   /backend/v3/api/ai/agents/visibility_policy:
     get:
       tags:
@@ -2944,6 +2984,48 @@ paths:
                 $ref: '#/components/schemas/ExpertListResponse'
         default:
           $ref: '#/components/responses/Problem'
+  /backend/v3/api/ai/experts/summary:
+    get:
+      tags:
+      - ai
+      summary: Summarize experts (admin)
+      description: >-
+        Tenant-wide aggregate counters over every expert catalog row matching
+        the same non-pagination filters as `agents.experts.list`.
+
+        The catalog is read-only seed data owned by this module. The
+        server-resolved login scope binds the same tenant and organization
+        scopes as the list; this summary never widens beyond the rows the list
+        would return for the same filters. `total` counts every matching
+        expert; `featured` counts matching experts with a non-empty
+        `badgeCode`.
+      operationId: agents.experts.summary.retrieve
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: experts
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - $ref: '#/components/parameters/SearchQ'
+      - name: division
+        in: query
+        required: false
+        description: Expert division code (`expert-<division>` or the bare division
+          code).
+        schema:
+          type: string
+          maxLength: 64
+      responses:
+        '200':
+          description: Expert summary response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertSummaryResponse'
+        default:
+          $ref: '#/components/responses/Problem'
   /backend/v3/api/ai/experts/{slug}:
     get:
       tags:
@@ -4692,6 +4774,51 @@ components:
                   type: array
                   items:
                     $ref: '#/components/schemas/AgentRecord'
+    AgentSummaryResponse:
+      description: Managed agent summary response following SdkWorkApiResponse
+        envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            $ref: '#/components/schemas/AgentSummary'
+    AgentSummary:
+      description: Tenant-wide managed agent counters for the list filters.
+      type: object
+      additionalProperties: false
+      required:
+      - total
+      - active
+      - localExecution
+      - archived
+      properties:
+        total:
+          description: Every matching row, regardless of status.
+          type: string
+          format: int64
+          pattern: '^[0-9]+$'
+          x-sdkwork-int64-string: true
+        active:
+          description: Matching rows whose status is `active`.
+          type: string
+          format: int64
+          pattern: '^[0-9]+$'
+          x-sdkwork-int64-string: true
+        localExecution:
+          description: Matching rows whose kind is `local-execution`.
+          type: string
+          format: int64
+          pattern: '^[0-9]+$'
+          x-sdkwork-int64-string: true
+        archived:
+          description: Matching rows whose status is `archived`.
+          type: string
+          format: int64
+          pattern: '^[0-9]+$'
+          x-sdkwork-int64-string: true
     AgentCategoryRecord:
       type: object
       additionalProperties: false
@@ -8785,6 +8912,36 @@ components:
                   type: array
                   items:
                     $ref: '#/components/schemas/ExpertRecord'
+    ExpertSummaryResponse:
+      description: Expert summary response following SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            $ref: '#/components/schemas/ExpertSummary'
+    ExpertSummary:
+      description: Tenant-wide expert catalog counters for the list filters.
+      type: object
+      additionalProperties: false
+      required:
+      - total
+      - featured
+      properties:
+        total:
+          description: Every matching expert row.
+          type: string
+          format: int64
+          pattern: '^[0-9]+$'
+          x-sdkwork-int64-string: true
+        featured:
+          description: Matching expert rows with a non-empty `badgeCode`.
+          type: string
+          format: int64
+          pattern: '^[0-9]+$'
+          x-sdkwork-int64-string: true
     ExpertDetailRecord:
       description: One expert summary plus the persona served for the resolved
         locale.

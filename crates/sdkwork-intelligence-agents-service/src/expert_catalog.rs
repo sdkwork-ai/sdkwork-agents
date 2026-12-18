@@ -130,13 +130,41 @@ pub struct ExpertPageRecord {
     pub total_items: u64,
 }
 
+/// Tenant-wide expert catalog counters for one [`ExpertPageFilter`].
+///
+/// `total` counts every matching expert; `featured` counts matching experts
+/// whose `badge_code` is present and non-blank after trimming.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ExpertSummaryRecord {
+    pub total: u64,
+    pub featured: u64,
+}
+
+/// Count one already-filtered expert row set.
+pub(crate) fn summarize_expert_rows<'a>(
+    rows: impl Iterator<Item = &'a ExpertRecord>,
+) -> ExpertSummaryRecord {
+    let mut summary = ExpertSummaryRecord::default();
+    for expert in rows {
+        summary.total = summary.total.saturating_add(1);
+        if expert
+            .badge_code
+            .as_deref()
+            .is_some_and(|badge| !badge.trim().is_empty())
+        {
+            summary.featured = summary.featured.saturating_add(1);
+        }
+    }
+    summary
+}
+
 /// One immutable snapshot of the whole published expert catalog of one scope.
 ///
 /// The market is a seeded catalog of a few hundred experts, so the entire
 /// catalog fits in process memory. Serving a page from the snapshot turns the
 /// unfiltered read into one filtered slice and keeps the statement's semantics:
-/// the rows keep the catalog order (`display_name`, `agent_id`) they were read
-/// in, and the division and viewer-role filters are the same in-memory
+/// the rows keep the creation-time order (`created_at DESC`, `id DESC`) they
+/// were read in, and the division and viewer-role filters are the same in-memory
 /// predicate the page statement applies ([`ExpertPageFilter::matches`]), so a
 /// page and its total describe the same row set they described in SQL.
 ///
@@ -150,7 +178,7 @@ pub struct ExpertCatalogSnapshot {
     pub tenant_id: u64,
     /// Organization the snapshot was filled for.
     pub organization_id: u64,
-    /// Every published expert of the scope, in catalog order.
+    /// Every published expert of the scope, in creation-time order.
     pub rows: Vec<ExpertRecord>,
     /// `slug` mapped to its index in [`Self::rows`].
     pub by_slug: HashMap<String, usize>,
@@ -230,6 +258,8 @@ impl ExpertCatalogSnapshot {
 /// One localized expert persona body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExpertPersonaRecord {
+    pub id: i64,
+    pub created_at: String,
     pub expert_agent_id: String,
     pub expert_slug: String,
     pub locale: String,
@@ -252,6 +282,8 @@ pub struct ExpertTeamMemberRow {
 /// One expert team, both display locales and its ordered members.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExpertTeamRow {
+    pub id: i64,
+    pub created_at: String,
     pub team_id: String,
     /// The team's catalog division stored as an `ai_agent_category` code
     /// (`expert-<division>`). Cross-division builtin teams leave it `None`.
@@ -342,6 +374,7 @@ pub struct ExpertCollectionItemRow {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExpertCollectionRow {
     pub id: i64,
+    pub created_at: String,
     pub uuid: String,
     pub tenant_id: u64,
     pub organization_id: u64,
@@ -815,6 +848,10 @@ pub fn team_row_from_command(
         .collect::<Vec<_>>();
 
     ExpertTeamRow {
+        id: existing.map(|team| team.id).unwrap_or(0),
+        created_at: existing
+            .map(|team| team.created_at.clone())
+            .unwrap_or_default(),
         team_id: if command.team_id.trim().is_empty() {
             existing
                 .map(|team| team.team_id.clone())
@@ -1158,6 +1195,15 @@ pub trait ExpertCatalogStore: Send + Sync {
         page_size: i64,
     ) -> KernelResult<ExpertPageRecord>;
 
+    /// Aggregate the page filters over every matching expert row. Pagination is
+    /// deliberately absent: the counters describe the full filtered row set.
+    fn expert_summary(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        filter: &ExpertPageFilter,
+    ) -> KernelResult<ExpertSummaryRecord>;
+
     fn expert(
         &self,
         tenant_id: u64,
@@ -1371,6 +1417,18 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
         })
     }
 
+    fn expert_summary(
+        &self,
+        _tenant_id: u64,
+        _organization_id: u64,
+        filter: &ExpertPageFilter,
+    ) -> KernelResult<ExpertSummaryRecord> {
+        let experts = self.experts.lock().unwrap();
+        Ok(summarize_expert_rows(
+            experts.iter().filter(|expert| filter.matches(expert)),
+        ))
+    }
+
     fn expert(
         &self,
         _tenant_id: u64,
@@ -1408,18 +1466,32 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
         _organization_id: u64,
         locale: &str,
     ) -> KernelResult<Vec<ExpertPersonaRecord>> {
-        Ok(self
+        let mut rows = self
             .personas
             .lock()
             .unwrap()
             .iter()
             .filter(|persona| persona.locale == locale)
             .cloned()
-            .collect())
+            .collect::<Vec<_>>();
+        rows.sort_by(|left, right| {
+            right
+                .created_at
+                .cmp(&left.created_at)
+                .then_with(|| right.id.cmp(&left.id))
+        });
+        Ok(rows)
     }
 
     fn teams(&self, _tenant_id: u64, _organization_id: u64) -> KernelResult<Vec<ExpertTeamRow>> {
-        Ok(self.teams.lock().unwrap().clone())
+        let mut rows = self.teams.lock().unwrap().clone();
+        rows.sort_by(|left, right| {
+            left.sort_order
+                .cmp(&right.sort_order)
+                .then_with(|| right.created_at.cmp(&left.created_at))
+                .then_with(|| right.id.cmp(&left.id))
+        });
+        Ok(rows)
     }
 
     fn team(
@@ -1522,7 +1594,14 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
         _tenant_id: u64,
         _organization_id: u64,
     ) -> KernelResult<Vec<ExpertCollectionRow>> {
-        Ok(self.collections.lock().unwrap().clone())
+        let mut rows = self.collections.lock().unwrap().clone();
+        rows.sort_by(|left, right| {
+            left.sort_order
+                .cmp(&right.sort_order)
+                .then_with(|| right.created_at.cmp(&left.created_at))
+                .then_with(|| right.id.cmp(&left.id))
+        });
+        Ok(rows)
     }
 
     fn collection(
@@ -1559,7 +1638,8 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
         rows.sort_by(|left, right| {
             left.sort_order
                 .cmp(&right.sort_order)
-                .then(left.collection_code.cmp(&right.collection_code))
+                .then_with(|| right.created_at.cmp(&left.created_at))
+                .then_with(|| right.id.cmp(&left.id))
         });
         Ok(rows.iter().map(featured_shelf_record).collect())
     }
@@ -1641,6 +1721,10 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
             id: existing
                 .as_ref()
                 .map_or_else(next_in_memory_collection_id, |row| row.id),
+            created_at: existing
+                .as_ref()
+                .map(|row| row.created_at.clone())
+                .unwrap_or_default(),
             uuid: existing.as_ref().map_or_else(
                 || featured_shelf_uuid(tenant_id, organization_id, &command.shelf_code),
                 |row| row.uuid.clone(),
@@ -1808,11 +1892,12 @@ const EXPERT_PROFILE_JOIN: &str = "LEFT JOIN ai_expert_profile p \
 /// `$1`/`$2` are the tenant scope, `$3`/`$4` the `LIMIT`/`OFFSET`, `$5` the
 /// bare division code and `$6` the viewer's role codes: `NULL` turns a filter
 /// off. The `page` CTE applies the same predicates as the partial index
-/// `idx_ai_agent_expert_catalog_order` (migration `0017`), so PostgreSQL proves
-/// the implication, scans only the expert rows in catalog order, and stops at
-/// the page boundary before any translation or profile row is read. Dropping a
-/// predicate here silently turns every page back into a full agent scan, which
-/// is what `catalog_sql_matches_the_partial_index_predicates` guards.
+/// `idx_ai_agent_expert_catalog_order` (migration `0017`), so PostgreSQL can
+/// serve the filter from that partial index; the page is then ordered newest
+/// first (`created_at DESC`, `id DESC`) and cut at the page boundary before any
+/// translation or profile row is read. Dropping a predicate here silently turns
+/// every page back into a full agent scan, which
+/// `catalog_sql_matches_the_partial_index_predicates` guards.
 ///
 /// `count(*) OVER ()` is evaluated before `LIMIT`, so the same statement also
 /// carries the exact number of rows the filters match. A page past the end has
@@ -1836,7 +1921,7 @@ static EXPERT_PAGE_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|
                AND ($6::text[] IS NULL \
                     OR jsonb_array_length(a.allowed_role_codes) = 0 \
                     OR a.allowed_role_codes ?| $6::text[]) \
-             ORDER BY a.display_name ASC, a.agent_id ASC \
+             ORDER BY a.created_at DESC, a.id DESC \
              LIMIT $3 OFFSET $4 \
          ) \
          SELECT {EXPERT_SELECT}, a.total_items FROM page a \
@@ -1857,6 +1942,29 @@ const EXPERT_PAGE_COUNT_SQL: &str = "SELECT count(*) AS total_items FROM ai_agen
             OR jsonb_array_length(a.allowed_role_codes) = 0 \
             OR a.allowed_role_codes ?| $4::text[])";
 
+/// Whole-catalog expert counters for the shared tenant-wide lane, with the same
+/// filters and tenant/organization predicate as [`EXPERT_PAGE_COUNT_SQL`].
+/// `featured_items` mirrors the admin badge check: a present profile badge
+/// that is non-blank after trimming.
+#[cfg(feature = "postgres-sync")]
+static EXPERT_SUMMARY_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    format!(
+        "SELECT count(*)::bigint AS total_items, \
+                count(*) FILTER (WHERE p.badge_code IS NOT NULL \
+                    AND btrim(p.badge_code) <> '')::bigint AS featured_items \
+         FROM ai_agent a {EXPERT_PROFILE_JOIN} \
+         WHERE a.tenant_id = $1 AND a.organization_id = $2 \
+           AND a.deleted_at IS NULL AND a.status = 1 \
+           AND a.manifest_json->>'domain' = 'experts' \
+           AND a.manifest_json->>'manifest_type' = 'agent' \
+           AND ($3::text IS NULL \
+                OR a.expert_division_code IN ($3, 'expert-' || $3)) \
+           AND ($4::text[] IS NULL \
+                OR jsonb_array_length(a.allowed_role_codes) = 0 \
+                OR a.allowed_role_codes ?| $4::text[])"
+    )
+});
+
 /// The whole-catalog internal fill read.
 ///
 /// Teams, collections, personas and the role-restricted division counts need
@@ -1870,7 +1978,7 @@ static EXPERT_FILL_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|
            AND a.deleted_at IS NULL AND a.status = 1 \
            AND a.manifest_json->>'domain' = 'experts' \
            AND a.manifest_json->>'manifest_type' = 'agent' \
-         ORDER BY a.display_name ASC, a.agent_id ASC"
+         ORDER BY a.created_at DESC, a.id DESC"
     )
 });
 
@@ -1949,9 +2057,9 @@ const EXPERT_DIVISIONS_SQL: &str = "WITH visible_categories AS ( \
         GROUP BY 1 \
     ) AS counts ON counts.division_category_code = vc.category_code \
     WHERE vc.status = 1 AND vc.deleted_at IS NULL \
-    ORDER BY vc.sort_order ASC, vc.category_code ASC";
+    ORDER BY vc.sort_order ASC, vc.created_at DESC, vc.id DESC";
 
-/// Every published expert of one tenant scope, in catalog order.
+/// Every published expert of one tenant scope, in creation-time order.
 ///
 /// One statement feeds both the keyword search and the snapshot fill, so the
 /// two paths can never serve a different row set.
@@ -2003,7 +2111,8 @@ fn load_scope_divisions(
 #[cfg(feature = "postgres-sync")]
 const COLLECTION_SELECT: &str = "id, uuid, tenant_id, organization_id, collection_code, kind, \
     name, name_en, description, description_en, cover_key, artwork_url, visibility, \
-    allowed_role_codes_json::text AS allowed_role_codes_json, version, sort_order";
+    allowed_role_codes_json::text AS allowed_role_codes_json, version, sort_order, \
+    created_at::text AS created_at";
 
 #[cfg(feature = "postgres-sync")]
 const COLLECTION_ITEM_SELECT: &str = "i.collection_code, i.expert_agent_id, i.position, \
@@ -2011,7 +2120,8 @@ const COLLECTION_ITEM_SELECT: &str = "i.collection_code, i.expert_agent_id, i.po
     COALESCE(a.manifest_json #>> '{expert,slug}', '') AS expert_slug";
 
 #[cfg(feature = "postgres-sync")]
-const TEAM_SELECT: &str = "team_id, category_code, name, name_en, description, description_en, \
+const TEAM_SELECT: &str = "id, created_at::text AS created_at, \
+    team_id, category_code, name, name_en, description, description_en, \
     tags_json::text AS tags_json, tags_en_json::text AS tags_en_json, \
     goal, goal_en, constraints_text, delivery_requirements, delivery_requirements_en, \
     examples_json::text AS examples_json, examples_en_json::text AS examples_en_json, \
@@ -2107,7 +2217,7 @@ impl PostgresExpertCatalogStore {
         expert_agent_id: &str,
         locale: &str,
     ) -> KernelResult<Option<ExpertPersonaRecord>> {
-        let query = "SELECT p.expert_agent_id, \
+        let query = "SELECT p.id, p.created_at::text AS created_at, p.expert_agent_id, \
             COALESCE(a.manifest_json #>> '{expert,slug}', '') AS expert_slug, \
             p.locale, p.persona_text, p.content_sha256 \
             FROM ai_expert_persona p \
@@ -2128,6 +2238,8 @@ impl PostgresExpertCatalogStore {
         row.as_ref()
             .map(|row| {
                 Ok(ExpertPersonaRecord {
+                    id: row.try_get("id").map_err(row_error)?,
+                    created_at: row.try_get("created_at").map_err(row_error)?,
                     expert_agent_id: row.try_get("expert_agent_id").map_err(row_error)?,
                     expert_slug: row.try_get("expert_slug").map_err(row_error)?,
                     locale: row.try_get("locale").map_err(row_error)?,
@@ -2145,7 +2257,7 @@ impl PostgresExpertCatalogStore {
         organization_id: u64,
         locale: &str,
     ) -> KernelResult<Vec<ExpertPersonaRecord>> {
-        let query = "SELECT p.expert_agent_id, \
+        let query = "SELECT p.id, p.created_at::text AS created_at, p.expert_agent_id, \
             COALESCE(a.manifest_json #>> '{expert,slug}', '') AS expert_slug, \
             p.locale, p.persona_text, p.content_sha256 \
             FROM ai_expert_persona p \
@@ -2153,7 +2265,7 @@ impl PostgresExpertCatalogStore {
               ON a.tenant_id = p.tenant_id AND a.organization_id = p.organization_id \
              AND a.agent_id = p.expert_agent_id \
             WHERE p.tenant_id = $1 AND p.organization_id = $2 AND p.locale = $3 \
-            ORDER BY p.expert_agent_id ASC";
+            ORDER BY p.created_at DESC, p.id DESC";
         let rows = crate::pg_query!(
             self.pool,
             sqlx::AssertSqlSafe(query),
@@ -2164,6 +2276,8 @@ impl PostgresExpertCatalogStore {
         rows.iter()
             .map(|row| {
                 Ok(ExpertPersonaRecord {
+                    id: row.try_get("id").map_err(row_error)?,
+                    created_at: row.try_get("created_at").map_err(row_error)?,
                     expert_agent_id: row.try_get("expert_agent_id").map_err(row_error)?,
                     expert_slug: row.try_get("expert_slug").map_err(row_error)?,
                     locale: row.try_get("locale").map_err(row_error)?,
@@ -2184,7 +2298,7 @@ impl PostgresExpertCatalogStore {
         let teams_query = format!(
             "SELECT {TEAM_SELECT} FROM ai_expert_team \
              WHERE tenant_id = $1 AND organization_id = $2 AND deleted_at IS NULL AND status = 1 \
-             ORDER BY sort_order ASC, team_id ASC"
+             ORDER BY sort_order ASC, created_at DESC, id DESC"
         );
         let members_query = format!(
             "SELECT {TEAM_MEMBER_SELECT} \
@@ -2265,7 +2379,7 @@ impl PostgresExpertCatalogStore {
         let collections_query = format!(
             "SELECT {COLLECTION_SELECT} FROM ai_expert_collection \
              WHERE tenant_id = $1 AND organization_id = $2 AND deleted_at IS NULL AND status = 1 \
-             ORDER BY sort_order ASC, collection_code ASC"
+             ORDER BY sort_order ASC, created_at DESC, id DESC"
         );
         let items_query = format!(
             "SELECT {COLLECTION_ITEM_SELECT} \
@@ -2644,6 +2758,8 @@ fn team_from_rows(
         });
     }
     Ok(ExpertTeamRow {
+        id: team.try_get("id").map_err(row_error)?,
+        created_at: team.try_get("created_at").map_err(row_error)?,
         team_id,
         category_code: team.try_get("category_code").map_err(row_error)?,
         avatar_uri: team.try_get("avatar_uri").map_err(row_error)?,
@@ -2839,6 +2955,47 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         })
     }
 
+    fn expert_summary(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        filter: &ExpertPageFilter,
+    ) -> KernelResult<ExpertSummaryRecord> {
+        // A published snapshot already holds every row of this scope, so the
+        // counters are one in-memory filter over exactly the rows the page
+        // would be sliced from.
+        if let Some(snapshot) = self.snapshot(tenant_id, organization_id) {
+            return Ok(summarize_expert_rows(
+                snapshot.rows.iter().filter(|expert| filter.matches(expert)),
+            ));
+        }
+        if !is_shared_catalog_scope(organization_id) {
+            // Mirror `expert_page`: an organization-scoped read merges its own
+            // lane with the tenant-wide seeded lane before applying filters.
+            let rows = self.experts(tenant_id, organization_id)?;
+            return Ok(summarize_expert_rows(
+                rows.iter().filter(|expert| filter.matches(expert)),
+            ));
+        }
+        let row = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(EXPERT_SUMMARY_SQL.as_str()),
+            tenant_id as i64,
+            organization_id as i64,
+            filter.division_code.as_deref(),
+            filter.viewer_role_codes.clone(),
+        )?
+        .into_iter()
+        .next();
+        let Some(row) = row else {
+            return Ok(ExpertSummaryRecord::default());
+        };
+        Ok(ExpertSummaryRecord {
+            total: row.try_get::<i64, _>("total_items").map_err(row_error)? as u64,
+            featured: row.try_get::<i64, _>("featured_items").map_err(row_error)? as u64,
+        })
+    }
+
     fn expert(
         &self,
         tenant_id: u64,
@@ -2885,7 +3042,12 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         let mut rows = merge_catalog_scopes(own, shared, |row: &ExpertPersonaRecord| {
             row.expert_agent_id.clone()
         });
-        rows.sort_by(|left, right| left.expert_agent_id.cmp(&right.expert_agent_id));
+        rows.sort_by(|left, right| {
+            right
+                .created_at
+                .cmp(&left.created_at)
+                .then_with(|| right.id.cmp(&left.id))
+        });
         Ok(rows)
     }
 
@@ -2901,7 +3063,10 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         let shared = self.teams_in(tenant_id, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID)?;
         let mut rows = merge_catalog_scopes(own, shared, |team: &ExpertTeamRow| team.team_id.clone());
         rows.sort_by(|left, right| {
-            (left.sort_order, left.team_id.as_str()).cmp(&(right.sort_order, right.team_id.as_str()))
+            left.sort_order
+                .cmp(&right.sort_order)
+                .then_with(|| right.created_at.cmp(&left.created_at))
+                .then_with(|| right.id.cmp(&left.id))
         });
         Ok(rows)
     }
@@ -3197,8 +3362,10 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             collection.collection_code.clone()
         });
         rows.sort_by(|left, right| {
-            (left.sort_order, left.collection_code.as_str())
-                .cmp(&(right.sort_order, right.collection_code.as_str()))
+            left.sort_order
+                .cmp(&right.sort_order)
+                .then_with(|| right.created_at.cmp(&left.created_at))
+                .then_with(|| right.id.cmp(&left.id))
         });
         Ok(rows)
     }
@@ -3482,6 +3649,7 @@ fn collection_from_rows(
     }
     Ok(ExpertCollectionRow {
         id: collection.try_get("id").map_err(row_error)?,
+        created_at: collection.try_get("created_at").map_err(row_error)?,
         uuid: collection.try_get("uuid").map_err(row_error)?,
         tenant_id: collection
             .try_get::<i64, _>("tenant_id")
@@ -3714,6 +3882,7 @@ mod tests {
     fn collection(collection_code: &str) -> ExpertCollectionRow {
         ExpertCollectionRow {
             id: 1,
+            created_at: "2026-11-20T00:00:00.000Z".to_owned(),
             uuid: format!("uuid-{collection_code}"),
             tenant_id: 1,
             organization_id: 0,
@@ -3746,6 +3915,8 @@ mod tests {
 
     fn team(team_id: &str) -> ExpertTeamRow {
         ExpertTeamRow {
+            id: 1,
+            created_at: "2026-11-20T00:00:00.000Z".to_owned(),
             team_id: team_id.to_owned(),
             category_code: Some("expert-product".to_owned()),
             avatar_uri: None,
@@ -3884,6 +4055,8 @@ mod tests {
         let store = InMemoryExpertCatalogStore::new()
             .with_experts(vec![expert("product-manager", "product")])
             .with_personas(vec![ExpertPersonaRecord {
+                id: 1,
+                created_at: "2026-11-20T00:00:00.000Z".to_owned(),
                 expert_agent_id: "agent.expert.product-manager".to_owned(),
                 expert_slug: "product-manager".to_owned(),
                 locale: "zh-CN".to_owned(),
@@ -3936,6 +4109,166 @@ mod tests {
             1
         );
         assert!(store.collection(1, 0, "missing").unwrap().is_none());
+    }
+
+    #[test]
+    fn in_memory_expert_summary_counts_every_filtered_row_and_non_blank_badges() {
+        let mut blank = expert("beta", "design");
+        blank.badge_code = Some("   ".to_owned());
+        let mut empty = expert("gamma", "engineering");
+        empty.badge_code = Some(String::new());
+        let mut unbadged = expert("delta", "engineering");
+        unbadged.badge_code = None;
+        let mut featured = expert("epsilon", "product");
+        featured.badge_code = Some("rising".to_owned());
+        let mut restricted = expert("zeta", "design");
+        restricted.allowed_role_codes = vec!["org_finance".to_owned()];
+
+        let store = InMemoryExpertCatalogStore::new().with_experts(vec![
+            expert("alpha", "design"),
+            blank,
+            empty,
+            unbadged,
+            featured,
+            restricted,
+        ]);
+
+        let all = store
+            .expert_summary(100001, 0, &ExpertPageFilter::default())
+            .unwrap();
+        // Six rows match, including the blank/empty badges that are not
+        // featured: the counters cover every row, not one page.
+        assert_eq!((all.total, all.featured), (6, 3));
+        let page = store
+            .expert_page(100001, 0, &ExpertPageFilter::default(), 1, 1)
+            .unwrap();
+        assert_eq!(page.items.len(), 1);
+        assert_eq!(page.total_items, all.total);
+
+        let design = store
+            .expert_summary(
+                100001,
+                0,
+                &ExpertPageFilter {
+                    division_code: Some("design".to_owned()),
+                    viewer_role_codes: None,
+                },
+            )
+            .unwrap();
+        assert_eq!((design.total, design.featured), (3, 2));
+
+        let engineering = store
+            .expert_summary(
+                100001,
+                0,
+                &ExpertPageFilter {
+                    division_code: Some("engineering".to_owned()),
+                    viewer_role_codes: None,
+                },
+            )
+            .unwrap();
+        assert_eq!((engineering.total, engineering.featured), (2, 0));
+
+        // An empty viewer excludes the role-restricted expert from both
+        // counters; a matching role includes it again.
+        let denied = store
+            .expert_summary(
+                100001,
+                0,
+                &ExpertPageFilter {
+                    division_code: Some("design".to_owned()),
+                    viewer_role_codes: Some(Vec::new()),
+                },
+            )
+            .unwrap();
+        assert_eq!((denied.total, denied.featured), (2, 1));
+        let granted = store
+            .expert_summary(
+                100001,
+                0,
+                &ExpertPageFilter {
+                    division_code: Some("design".to_owned()),
+                    viewer_role_codes: Some(vec!["org_finance".to_owned()]),
+                },
+            )
+            .unwrap();
+        assert_eq!((granted.total, granted.featured), (3, 2));
+    }
+
+    #[test]
+    fn in_memory_lists_keep_editorial_order_and_fall_back_to_newest() {
+        let mut team_curated = team("team-curated");
+        team_curated.id = 1;
+        team_curated.sort_order = 5;
+        team_curated.created_at = "2026-01-01T00:00:00.000Z".to_owned();
+        let mut team_newer = team("team-newer");
+        team_newer.id = 2;
+        team_newer.sort_order = 0;
+        team_newer.created_at = "2026-03-01T00:00:00.000Z".to_owned();
+        let mut team_older = team("team-older");
+        team_older.id = 3;
+        team_older.sort_order = 0;
+        team_older.created_at = "2026-02-01T00:00:00.000Z".to_owned();
+
+        let mut collection_curated = collection("collection-curated");
+        collection_curated.id = 1;
+        collection_curated.sort_order = 5;
+        collection_curated.created_at = "2026-01-01T00:00:00.000Z".to_owned();
+        let mut collection_newer = collection("collection-newer");
+        collection_newer.id = 2;
+        collection_newer.sort_order = 0;
+        collection_newer.created_at = "2026-03-01T00:00:00.000Z".to_owned();
+
+        let persona_newer = ExpertPersonaRecord {
+            id: 2,
+            created_at: "2026-03-01T00:00:00.000Z".to_owned(),
+            expert_agent_id: "agent.expert.newer".to_owned(),
+            expert_slug: "newer".to_owned(),
+            locale: "zh-CN".to_owned(),
+            persona_text: "newer".to_owned(),
+            content_sha256: "b".repeat(64),
+        };
+        let persona_older = ExpertPersonaRecord {
+            id: 1,
+            created_at: "2026-01-01T00:00:00.000Z".to_owned(),
+            expert_agent_id: "agent.expert.older".to_owned(),
+            expert_slug: "older".to_owned(),
+            locale: "zh-CN".to_owned(),
+            persona_text: "older".to_owned(),
+            content_sha256: "a".repeat(64),
+        };
+
+        let store = InMemoryExpertCatalogStore::new()
+            .with_teams(vec![team_curated, team_older, team_newer])
+            .with_collections(vec![collection_curated, collection_newer])
+            .with_personas(vec![persona_older, persona_newer]);
+
+        let teams = store
+            .teams(1, 0)
+            .unwrap()
+            .into_iter()
+            .map(|row| row.team_id)
+            .collect::<Vec<_>>();
+        assert_eq!(teams, vec!["team-newer", "team-older", "team-curated"]);
+
+        let collections = store
+            .collections(1, 0)
+            .unwrap()
+            .into_iter()
+            .map(|row| row.collection_code)
+            .collect::<Vec<_>>();
+        assert_eq!(collections, vec!["collection-newer", "collection-curated"]);
+
+        let personas = store
+            .personas(1, 0, "zh-CN")
+            .unwrap()
+            .into_iter()
+            .map(|row| row.expert_agent_id)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            personas,
+            vec!["agent.expert.newer", "agent.expert.older"]
+        );
     }
 
     #[test]
@@ -4260,7 +4593,7 @@ mod tests {
         assert!(page_sql.contains("AND a.deleted_at IS NULL AND a.status = 1"));
         assert!(page_sql.contains("a.manifest_json->>'domain' = 'experts'"));
         assert!(page_sql.contains("a.manifest_json->>'manifest_type' = 'agent'"));
-        assert!(page_sql.contains("ORDER BY a.display_name ASC, a.agent_id ASC"));
+        assert!(page_sql.contains("ORDER BY a.created_at DESC, a.id DESC"));
         assert!(page_sql.contains("LIMIT $3 OFFSET $4"));
         assert!(page_sql.contains("count(*) OVER () AS total_items"));
         assert!(page_sql.contains(EXPERT_PAGE_TRANSLATIONS));
@@ -4276,7 +4609,7 @@ mod tests {
         assert!(fill_sql.contains("AND a.deleted_at IS NULL AND a.status = 1"));
         assert!(fill_sql.contains("a.manifest_json->>'domain' = 'experts'"));
         assert!(fill_sql.contains("a.manifest_json->>'manifest_type' = 'agent'"));
-        assert!(fill_sql.contains("ORDER BY a.display_name ASC, a.agent_id ASC"));
+        assert!(fill_sql.contains("ORDER BY a.created_at DESC, a.id DESC"));
         assert!(fill_sql.contains("GROUP BY t.tenant_id, t.organization_id, t.expert_agent_id"));
         assert!(fill_sql.contains(EXPERT_PROFILE_JOIN));
         assert!(!fill_sql.contains("(SELECT t.value"));
@@ -4305,6 +4638,31 @@ mod tests {
         // instead of resurrecting it.
         assert!(EXPERT_DIVISIONS_SQL.contains("WHERE vc.status = 1 AND vc.deleted_at IS NULL"));
         assert!(!EXPERT_DIVISIONS_SQL.contains("AND c.deleted_at IS NULL AND c.status = 1"));
+        assert!(EXPERT_DIVISIONS_SQL
+            .contains("ORDER BY vc.sort_order ASC, vc.created_at DESC, vc.id DESC"));
+    }
+
+    /// The summary aggregate binds the same tenant/organization/filter
+    /// predicates as the list count and never paginates: the counters must
+    /// cover every matching row, never one page.
+    #[cfg(feature = "postgres-sync")]
+    #[test]
+    fn expert_summary_sql_is_scoped_and_counts_all_matching_rows() {
+        let sql = EXPERT_SUMMARY_SQL.as_str();
+        assert!(sql.contains("a.tenant_id = $1 AND a.organization_id = $2"));
+        assert!(sql.contains("a.deleted_at IS NULL AND a.status = 1"));
+        assert!(sql.contains("a.manifest_json->>'domain' = 'experts'"));
+        assert!(sql.contains("a.manifest_json->>'manifest_type' = 'agent'"));
+        assert!(sql.contains("AND ($3::text IS NULL"));
+        assert!(sql.contains("a.expert_division_code IN ($3, 'expert-' || $3)"));
+        assert!(sql.contains("AND ($4::text[] IS NULL"));
+        assert!(sql.contains("a.allowed_role_codes ?| $4::text[]"));
+        assert!(sql.contains("count(*)::bigint AS total_items"));
+        assert!(sql.contains("count(*) FILTER (WHERE p.badge_code IS NOT NULL"));
+        assert!(sql.contains("btrim(p.badge_code) <> ''"));
+        assert!(sql.contains(EXPERT_PROFILE_JOIN));
+        assert!(!sql.contains("LIMIT"));
+        assert!(!sql.contains("OFFSET"));
     }
 
     /// The catalog projection reads the generated manifest columns and keeps

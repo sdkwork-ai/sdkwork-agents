@@ -139,8 +139,8 @@ pub use expert_catalog::{
     featured_shelf_record, validate_featured_shelf_command, ExpertCatalogStore,
     ExpertCatalogSnapshot, ExpertDivisionRecord, ExpertFeaturedShelfCommand,
     ExpertFeaturedShelfMemberCommand, ExpertFeaturedShelfRecord, ExpertPageFilter, ExpertPageRecord,
-    ExpertPersonaRecord, ExpertRecord, ExpertTeamMemberRow, ExpertTeamRow, InMemoryExpertCatalogStore,
-    EXPERT_FEATURED_KINDS, EXPERT_FEATURED_VISIBILITIES,
+    ExpertPersonaRecord, ExpertRecord, ExpertSummaryRecord, ExpertTeamMemberRow, ExpertTeamRow,
+    InMemoryExpertCatalogStore, EXPERT_FEATURED_KINDS, EXPERT_FEATURED_VISIBILITIES,
 };
 pub use generations_tool_port::{
     image_parameters, music_parameters, speech_parameters, video_parameters, GenerationsApiClient,
@@ -242,8 +242,8 @@ pub use persistence::{
     SQL_INSERT_AGENT_PROVIDER_BINDING, SQL_INSERT_AUDIT_EVENT, SQL_LIST_AGENT,
     SQL_LIST_AGENT_COMPOSITION_SLOTS, SQL_LIST_AGENT_PROVIDER_BINDINGS,
     SQL_LIST_MCP_MARKETPLACE_SLOTS, SQL_SELECT_AGENT_BY_TENANT_AND_AGENT_ID,
-    SQL_SELECT_AGENT_COMPOSITION_SLOT, SQL_SELECT_AGENT_PROVIDER_BINDING, SQL_UPDATE_AGENT,
-    SQL_UPDATE_AGENT_COMPOSITION_SLOT, SQL_UPDATE_AGENT_PROVIDER_BINDING,
+    SQL_SELECT_AGENT_COMPOSITION_SLOT, SQL_SELECT_AGENT_PROVIDER_BINDING, SQL_SUMMARIZE_AGENT,
+    SQL_UPDATE_AGENT, SQL_UPDATE_AGENT_COMPOSITION_SLOT, SQL_UPDATE_AGENT_PROVIDER_BINDING,
 };
 #[cfg(feature = "postgres-sync")]
 pub use persistence::{SyncPostgresAdapter, AGENTS_DATABASE_SERVICE};
@@ -277,12 +277,13 @@ pub use persistence::{
 pub use ports::AgentVersionListQuery;
 pub use ports::WorkspaceListQuery;
 pub use ports::{
-    offset_paginated_result, AgentAuditSink, AgentListQuery, AgentRepository, AuditEventListQuery,
-    CompositionSlotListQuery, InteractionListQuery, ItemFeedbackListQuery, McpMarketplaceListQuery,
-    PaginatedResult, PaginationParams, ProjectCompositionSlotListQuery, ProjectListQuery,
-    ProviderBindingListQuery, ResourceUserStateListQuery, RuntimeExecutionListQuery,
-    SessionActivitySummaryListQuery, SessionItemListQuery, SessionItemListSort, SessionListQuery,
-    DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MAX_TURN_INPUT_CONTENT_BYTES, TURN_CONTEXT_ITEM_LIMIT,
+    offset_paginated_result, AgentAuditSink, AgentListQuery, AgentRepository, AgentSummaryRecord,
+    AuditEventListQuery, CompositionSlotListQuery, InteractionListQuery, ItemFeedbackListQuery,
+    McpMarketplaceListQuery, PaginatedResult, PaginationParams, ProjectCompositionSlotListQuery,
+    ProjectListQuery, ProviderBindingListQuery, ResourceUserStateListQuery,
+    RuntimeExecutionListQuery, SessionActivitySummaryListQuery, SessionItemListQuery,
+    SessionItemListSort, SessionListQuery, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE,
+    MAX_TURN_INPUT_CONTENT_BYTES, TURN_CONTEXT_ITEM_LIMIT,
 };
 pub use ports::{
     ExecutionHostListQuery, ExecutionPlacementListQuery, SessionCheckpointListQuery,

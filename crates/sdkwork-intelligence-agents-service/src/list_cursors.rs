@@ -16,10 +16,10 @@ use serde::{Deserialize, Serialize};
 pub(crate) const LIST_CURSOR_VERSION: u8 = 1;
 const MAX_LIST_CURSOR_BYTES: usize = 2048;
 
-/// Keyset position for `ORDER BY updated_at DESC, id DESC` lists (sessions).
+/// Keyset position for `ORDER BY created_at DESC, id DESC` lists (sessions).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SessionListCursor {
-    pub updated_at: String,
+    pub created_at: String,
     pub session_internal_id: u64,
     pub scope_fingerprint: String,
 }
@@ -69,7 +69,7 @@ pub(crate) fn encode_session_list_cursor(cursor: &SessionListCursor) -> KernelRe
     encode_cursor(ListCursorPayload {
         version: LIST_CURSOR_VERSION,
         kind: "session".to_string(),
-        position: cursor.updated_at.clone(),
+        position: cursor.created_at.clone(),
         internal_id: cursor.session_internal_id.to_string(),
         scope_fingerprint: cursor.scope_fingerprint.clone(),
     })
@@ -81,7 +81,7 @@ pub(crate) fn decode_session_list_cursor(value: &str) -> KernelResult<SessionLis
         return Err(invalid_cursor());
     }
     Ok(SessionListCursor {
-        updated_at: payload.position,
+        created_at: payload.position,
         session_internal_id: parse_positive_u64(&payload.internal_id)?,
         scope_fingerprint: payload.scope_fingerprint,
     })
@@ -184,7 +184,7 @@ pub(crate) fn admin_list_scope_fingerprint(kind: &str, filters: serde_json::Valu
 }
 
 /// Scope fingerprint for the Session list feed
-/// (`ORDER BY updated_at DESC, id DESC`).
+/// (`ORDER BY created_at DESC, id DESC`).
 pub(crate) fn session_list_scope_fingerprint(
     tenant_id: u64,
     organization_id: Option<u64>,
@@ -207,7 +207,7 @@ pub(crate) fn session_list_scope_fingerprint(
             "ownerUserId": owner_user_id.map(|value| value.to_string()),
             "status": status,
             "includeArchived": include_archived,
-            "sort": ["-updatedAt", "-id"],
+            "sort": ["-createdAt", "-id"],
         })
         .to_string()
         .as_bytes(),
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn session_cursor_is_opaque_and_scope_bound() {
         let cursor = SessionListCursor {
-            updated_at: "2026-08-01T10:00:00.000Z".to_string(),
+            created_at: "2026-08-01T10:00:00.000Z".to_string(),
             session_internal_id: 77,
             scope_fingerprint: session_list_scope_fingerprint(
                 10,

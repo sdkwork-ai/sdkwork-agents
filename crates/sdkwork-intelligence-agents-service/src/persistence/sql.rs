@@ -5,7 +5,7 @@ pub const SQL_INSERT_AGENT: &str =
 pub const SQL_UPDATE_AGENT: &str =
     "UPDATE ai_agent SET organization_id = $1, owner_user_id = $2, code = $3, display_name = $4, description = $5, manifest_json = $6::jsonb, default_code_task_intent_json = $7::jsonb, implementation_provider_id = $8, implementation_kind = $9, implementation_type = $10, status = $11, visibility = $12, tags_json = $13::jsonb, allowed_role_codes = $14::jsonb, updated_at = $15::timestamptz, deleted_at = $16::timestamptz, version = $17 WHERE tenant_id = $18 AND agent_id = $19 AND version = $20";
 pub const SQL_LIST_AGENT: &str =
-    "SELECT id, uuid, tenant_id, organization_id, owner_user_id, agent_id, code, display_name, description, manifest_json::text AS manifest_json, default_code_task_intent_json::text AS default_code_task_intent_json, implementation_provider_id, implementation_kind, implementation_type, status, visibility, tags_json::text AS tags_json, allowed_role_codes::text AS allowed_role_codes_json, created_at::text AS created_at, updated_at::text AS updated_at, deleted_at::text AS deleted_at, version FROM ai_agent WHERE tenant_id = $1 AND organization_id = $2 AND ($3 IS NULL OR owner_user_id = $3) AND (deleted_at IS NULL OR $4::bool = true) AND ($5::text IS NULL OR LOWER(agent_id) LIKE LOWER($5::text) OR LOWER(code) LIKE LOWER($5::text) OR LOWER(display_name) LIKE LOWER($5::text) OR LOWER(COALESCE(description, '')) LIKE LOWER($5::text)) AND ($6::smallint IS NULL OR visibility = $6) AND ($11::smallint IS NULL OR status = $11) AND ($9::text IS NULL OR category_code = $9) AND (array_length($10::text[], 1) IS NULL OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $10::text[]) AND ($12::bool = FALSE OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $13::text[]) ORDER BY updated_at DESC, id DESC LIMIT $7 OFFSET $8";
+    "SELECT id, uuid, tenant_id, organization_id, owner_user_id, agent_id, code, display_name, description, manifest_json::text AS manifest_json, default_code_task_intent_json::text AS default_code_task_intent_json, implementation_provider_id, implementation_kind, implementation_type, status, visibility, tags_json::text AS tags_json, allowed_role_codes::text AS allowed_role_codes_json, created_at::text AS created_at, updated_at::text AS updated_at, deleted_at::text AS deleted_at, version FROM ai_agent WHERE tenant_id = $1 AND organization_id = $2 AND ($3 IS NULL OR owner_user_id = $3) AND (deleted_at IS NULL OR $4::bool = true) AND ($5::text IS NULL OR LOWER(agent_id) LIKE LOWER($5::text) OR LOWER(code) LIKE LOWER($5::text) OR LOWER(display_name) LIKE LOWER($5::text) OR LOWER(COALESCE(description, '')) LIKE LOWER($5::text)) AND ($6::smallint IS NULL OR visibility = $6) AND ($11::smallint IS NULL OR status = $11) AND ($9::text IS NULL OR category_code = $9) AND (array_length($10::text[], 1) IS NULL OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $10::text[]) AND ($12::bool = FALSE OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $13::text[]) ORDER BY created_at DESC, id DESC LIMIT $7 OFFSET $8";
 
 // All filtering (organization_id, owner_user_id, include_deleted, search_query, visibility,
 // status, category_code, role_codes) is pushed to SQL WHERE clause. Parameters: $1=tenant_id,
@@ -24,6 +24,15 @@ pub const SQL_LIST_AGENT: &str =
 // canonical lowercase IAM role codes and viewers are normalized the same way.
 pub const SQL_COUNT_AGENT: &str =
     "SELECT COUNT(*)::bigint AS total_count FROM ai_agent WHERE tenant_id = $1 AND organization_id = $2 AND ($3 IS NULL OR owner_user_id = $3) AND (deleted_at IS NULL OR $4::bool = true) AND ($5::text IS NULL OR LOWER(agent_id) LIKE LOWER($5::text) OR LOWER(code) LIKE LOWER($5::text) OR LOWER(display_name) LIKE LOWER($5::text) OR LOWER(COALESCE(description, '')) LIKE LOWER($5::text)) AND ($6::smallint IS NULL OR visibility = $6) AND ($9::smallint IS NULL OR status = $9) AND ($7::text IS NULL OR category_code = $7) AND (array_length($8::text[], 1) IS NULL OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $8::text[]) AND ($10::bool = FALSE OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $11::text[])";
+
+/// One-statement managed-agent counters over the same filtered row set as
+/// [`SQL_COUNT_AGENT`]. The WHERE predicate and parameter numbering are kept
+/// identical so `total_count` equals the list total for the same filters;
+/// `active_count`/`archived_count` count the matching lifecycle statuses and
+/// `local_execution_count` counts the derived `agent_kind` value. Pagination is
+/// intentionally absent: the counters always cover every matching row.
+pub const SQL_SUMMARIZE_AGENT: &str =
+    "SELECT COUNT(*)::bigint AS total_count, COUNT(*) FILTER (WHERE status = 1)::bigint AS active_count, COUNT(*) FILTER (WHERE agent_kind = 'local-execution')::bigint AS local_execution_count, COUNT(*) FILTER (WHERE status = 3)::bigint AS archived_count FROM ai_agent WHERE tenant_id = $1 AND organization_id = $2 AND ($3 IS NULL OR owner_user_id = $3) AND (deleted_at IS NULL OR $4::bool = true) AND ($5::text IS NULL OR LOWER(agent_id) LIKE LOWER($5::text) OR LOWER(code) LIKE LOWER($5::text) OR LOWER(display_name) LIKE LOWER($5::text) OR LOWER(COALESCE(description, '')) LIKE LOWER($5::text)) AND ($6::smallint IS NULL OR visibility = $6) AND ($9::smallint IS NULL OR status = $9) AND ($7::text IS NULL OR category_code = $7) AND (array_length($8::text[], 1) IS NULL OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $8::text[]) AND ($10::bool = FALSE OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $11::text[])";
 
 pub const SQL_SELECT_AGENT_VISIBILITY_POLICY: &str =
     "SELECT role_restriction_enabled, version, updated_at::text AS updated_at, updated_by FROM agent_visibility_policy WHERE tenant_id = $1";
@@ -104,7 +113,7 @@ pub const SQL_SELECT_AGENT_PROVIDER_BINDING: &str =
 pub const SQL_SELECT_ACTIVE_AGENT_PROVIDER_BINDING: &str =
     "SELECT id, uuid, tenant_id, agent_id, binding_id, provider_id, implementation_kind, configuration_profile_id, capabilities_json::text AS capabilities_json, active, version, created_at::text AS created_at, updated_at::text AS updated_at FROM ai_agent_runtime_binding WHERE tenant_id = $1 AND agent_id = $2 AND active = TRUE LIMIT 1";
 pub const SQL_LIST_AGENT_PROVIDER_BINDINGS: &str =
-    "SELECT id, uuid, tenant_id, agent_id, binding_id, provider_id, implementation_kind, configuration_profile_id, capabilities_json::text AS capabilities_json, active, version, created_at::text AS created_at, updated_at::text AS updated_at FROM ai_agent_runtime_binding WHERE tenant_id = $1 AND agent_id = $2 ORDER BY active DESC, updated_at DESC, binding_id ASC LIMIT $3 OFFSET $4";
+    "SELECT id, uuid, tenant_id, agent_id, binding_id, provider_id, implementation_kind, configuration_profile_id, capabilities_json::text AS capabilities_json, active, version, created_at::text AS created_at, updated_at::text AS updated_at FROM ai_agent_runtime_binding WHERE tenant_id = $1 AND agent_id = $2 ORDER BY active DESC, created_at DESC, id DESC LIMIT $3 OFFSET $4";
 pub const SQL_COUNT_AGENT_PROVIDER_BINDINGS: &str =
     "SELECT COUNT(*)::bigint AS total_count FROM ai_agent_runtime_binding WHERE tenant_id = $1 AND agent_id = $2";
 pub const SQL_INSERT_AUDIT_EVENT: &str =
@@ -141,33 +150,54 @@ pub const SQL_LIST_AGENT_VERSIONS: &str =
 #[cfg(feature = "postgres-sync")]
 pub const SQL_ACTIVATE_AGENT_VERSION: &str =
     "UPDATE ai_agent_version SET activated_at = CASE WHEN version_id = $3 THEN $4::timestamptz ELSE NULL END WHERE tenant_id = $1 AND organization_id = $2 AND agent_id = $5 AND (activated_at IS NOT NULL OR version_id = $3)";
-/// Usage read-model scope: `$2` is the server-resolved organization scope.
-/// `0` is the TENANT login scope and aggregates every organization row inside
-/// the bound `tenant_id`; a positive value is the ORGANIZATION login scope and
-/// restricts the aggregate to that organization only. The tenant predicate is
-/// always bound, so a tenant-wide read never crosses tenant boundaries.
+/// Usage read-model scope, per API_SPEC §10.4.1 (the declared cross-scope
+/// analytics read model for `agents.usage.summary.retrieve`,
+/// `agents.usage.records.list`, and `agents.usage.exports.create`).
+///
+/// The resolved login scope selects the statement; the SQL never infers a
+/// scope from a sentinel parameter value:
+/// - `_TENANT` statements bind only the verified `tenant_id` and aggregate
+///   every organization row (including the tenant-global sentinel row) of
+///   that tenant for a TENANT login (`organization_id = 0`);
+/// - the organization statements bind `tenant_id = $1 AND organization_id = $2`
+///   exactly for an ORGANIZATION login and never admit a sentinel row.
 #[cfg(feature = "postgres-sync")]
 pub const SQL_SUMMARIZE_AGENT_USAGE: &str =
-    "SELECT COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND ($2::bigint = 0 OR organization_id = $2) AND ($3::text IS NULL OR agent_id = $3) AND ($4::text IS NULL OR session_id = $4) AND ($5::text IS NULL OR model_id = $5) AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz) AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz) AND ($8::bigint IS NULL OR owner_user_id = $8::bigint) AND ($9::text IS NULL OR agent_id = $9) AND ($10::text IS NULL OR department_id = $10)";
+    "SELECT COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND organization_id = $2 AND ($3::text IS NULL OR agent_id = $3) AND ($4::text IS NULL OR session_id = $4) AND ($5::text IS NULL OR model_id = $5) AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz) AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz) AND ($8::bigint IS NULL OR owner_user_id = $8::bigint) AND ($9::text IS NULL OR agent_id = $9) AND ($10::text IS NULL OR department_id = $10)";
+#[cfg(feature = "postgres-sync")]
+pub const SQL_SUMMARIZE_AGENT_USAGE_TENANT: &str =
+    "SELECT COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND ($2::text IS NULL OR agent_id = $2) AND ($3::text IS NULL OR session_id = $3) AND ($4::text IS NULL OR model_id = $4) AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz) AND ($6::timestamptz IS NULL OR created_at < $6::timestamptz) AND ($7::bigint IS NULL OR owner_user_id = $7::bigint) AND ($8::text IS NULL OR agent_id = $8) AND ($9::text IS NULL OR department_id = $9)";
 /// Usage summary grouped by the member dimension (`owner_user_id`, the durable
 /// member attribution on the turn facts).
 #[cfg(feature = "postgres-sync")]
 pub const SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER: &str =
-    "SELECT owner_user_id::text AS group_key, COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND ($2::bigint = 0 OR organization_id = $2) AND ($3::text IS NULL OR agent_id = $3) AND ($4::text IS NULL OR session_id = $4) AND ($5::text IS NULL OR model_id = $5) AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz) AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz) AND ($8::bigint IS NULL OR owner_user_id = $8::bigint) AND ($9::text IS NULL OR agent_id = $9) AND ($10::text IS NULL OR department_id = $10) GROUP BY owner_user_id ORDER BY SUM(input_tokens + output_tokens) DESC, owner_user_id ASC";
+    "SELECT owner_user_id::text AS group_key, COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND organization_id = $2 AND ($3::text IS NULL OR agent_id = $3) AND ($4::text IS NULL OR session_id = $4) AND ($5::text IS NULL OR model_id = $5) AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz) AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz) AND ($8::bigint IS NULL OR owner_user_id = $8::bigint) AND ($9::text IS NULL OR agent_id = $9) AND ($10::text IS NULL OR department_id = $10) GROUP BY owner_user_id ORDER BY SUM(input_tokens + output_tokens) DESC, owner_user_id ASC";
+#[cfg(feature = "postgres-sync")]
+pub const SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER_TENANT: &str =
+    "SELECT owner_user_id::text AS group_key, COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND ($2::text IS NULL OR agent_id = $2) AND ($3::text IS NULL OR session_id = $3) AND ($4::text IS NULL OR model_id = $4) AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz) AND ($6::timestamptz IS NULL OR created_at < $6::timestamptz) AND ($7::bigint IS NULL OR owner_user_id = $7::bigint) AND ($8::text IS NULL OR agent_id = $8) AND ($9::text IS NULL OR department_id = $9) GROUP BY owner_user_id ORDER BY SUM(input_tokens + output_tokens) DESC, owner_user_id ASC";
 /// Usage summary grouped by the application dimension. The Agents-owned
 /// application identity is the managed agent definition (`agent_id`).
 #[cfg(feature = "postgres-sync")]
 pub const SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION: &str =
-    "SELECT agent_id AS group_key, COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND ($2::bigint = 0 OR organization_id = $2) AND ($3::text IS NULL OR agent_id = $3) AND ($4::text IS NULL OR session_id = $4) AND ($5::text IS NULL OR model_id = $5) AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz) AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz) AND ($8::bigint IS NULL OR owner_user_id = $8::bigint) AND ($9::text IS NULL OR agent_id = $9) AND ($10::text IS NULL OR department_id = $10) GROUP BY agent_id ORDER BY SUM(input_tokens + output_tokens) DESC, agent_id ASC";
+    "SELECT agent_id AS group_key, COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND organization_id = $2 AND ($3::text IS NULL OR agent_id = $3) AND ($4::text IS NULL OR session_id = $4) AND ($5::text IS NULL OR model_id = $5) AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz) AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz) AND ($8::bigint IS NULL OR owner_user_id = $8::bigint) AND ($9::text IS NULL OR agent_id = $9) AND ($10::text IS NULL OR department_id = $10) GROUP BY agent_id ORDER BY SUM(input_tokens + output_tokens) DESC, agent_id ASC";
+#[cfg(feature = "postgres-sync")]
+pub const SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION_TENANT: &str =
+    "SELECT agent_id AS group_key, COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND ($2::text IS NULL OR agent_id = $2) AND ($3::text IS NULL OR session_id = $3) AND ($4::text IS NULL OR model_id = $4) AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz) AND ($6::timestamptz IS NULL OR created_at < $6::timestamptz) AND ($7::bigint IS NULL OR owner_user_id = $7::bigint) AND ($8::text IS NULL OR agent_id = $8) AND ($9::text IS NULL OR department_id = $9) GROUP BY agent_id ORDER BY SUM(input_tokens + output_tokens) DESC, agent_id ASC";
 /// Usage summary grouped by the department dimension: the turn's
 /// creation-time department snapshot, with snapshot-less rows coalesced into
 /// the single `unattributed` group the service reports verbatim.
 #[cfg(feature = "postgres-sync")]
 pub const SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT: &str =
-    "SELECT COALESCE(department_id, 'unattributed') AS group_key, COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND ($2::bigint = 0 OR organization_id = $2) AND ($3::text IS NULL OR agent_id = $3) AND ($4::text IS NULL OR session_id = $4) AND ($5::text IS NULL OR model_id = $5) AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz) AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz) AND ($8::bigint IS NULL OR owner_user_id = $8::bigint) AND ($9::text IS NULL OR agent_id = $9) AND ($10::text IS NULL OR department_id = $10) GROUP BY COALESCE(department_id, 'unattributed') ORDER BY SUM(input_tokens + output_tokens) DESC, COALESCE(department_id, 'unattributed') ASC";
+    "SELECT COALESCE(department_id, 'unattributed') AS group_key, COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND organization_id = $2 AND ($3::text IS NULL OR agent_id = $3) AND ($4::text IS NULL OR session_id = $4) AND ($5::text IS NULL OR model_id = $5) AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz) AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz) AND ($8::bigint IS NULL OR owner_user_id = $8::bigint) AND ($9::text IS NULL OR agent_id = $9) AND ($10::text IS NULL OR department_id = $10) GROUP BY COALESCE(department_id, 'unattributed') ORDER BY SUM(input_tokens + output_tokens) DESC, COALESCE(department_id, 'unattributed') ASC";
+#[cfg(feature = "postgres-sync")]
+pub const SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT_TENANT: &str =
+    "SELECT COALESCE(department_id, 'unattributed') AS group_key, COUNT(*)::bigint AS turn_count, COUNT(DISTINCT (organization_id, session_id))::bigint AS session_count, COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens, COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens, COALESCE(SUM(cached_tokens), 0)::bigint AS cached_tokens FROM ai_agent_turn WHERE tenant_id = $1 AND ($2::text IS NULL OR agent_id = $2) AND ($3::text IS NULL OR session_id = $3) AND ($4::text IS NULL OR model_id = $4) AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz) AND ($6::timestamptz IS NULL OR created_at < $6::timestamptz) AND ($7::bigint IS NULL OR owner_user_id = $7::bigint) AND ($8::text IS NULL OR agent_id = $8) AND ($9::text IS NULL OR department_id = $9) GROUP BY COALESCE(department_id, 'unattributed') ORDER BY SUM(input_tokens + output_tokens) DESC, COALESCE(department_id, 'unattributed') ASC";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_LIST_AGENT_USAGE_RECORDS: &str =
-    "SELECT id, turn_id, session_id, agent_id, owner_user_id, department_id, status, model_id, provider_id, input_tokens, output_tokens, cached_tokens, created_at::text AS created_at, completed_at::text AS completed_at FROM ai_agent_turn WHERE tenant_id = $1 AND ($2::bigint = 0 OR organization_id = $2) AND ($3::text IS NULL OR agent_id = $3) AND ($4::text IS NULL OR session_id = $4) AND ($5::text IS NULL OR model_id = $5) AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz) AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz) AND ($8::timestamptz IS NULL OR (created_at, id) < ($8::timestamptz, $9::bigint)) AND ($11::bigint IS NULL OR owner_user_id = $11::bigint) AND ($12::text IS NULL OR agent_id = $12) AND ($13::text IS NULL OR department_id = $13) ORDER BY created_at DESC, id DESC LIMIT $10";
+    "SELECT id, turn_id, session_id, agent_id, owner_user_id, department_id, status, model_id, provider_id, input_tokens, output_tokens, cached_tokens, created_at::text AS created_at, completed_at::text AS completed_at FROM ai_agent_turn WHERE tenant_id = $1 AND organization_id = $2 AND ($3::text IS NULL OR agent_id = $3) AND ($4::text IS NULL OR session_id = $4) AND ($5::text IS NULL OR model_id = $5) AND ($6::timestamptz IS NULL OR created_at >= $6::timestamptz) AND ($7::timestamptz IS NULL OR created_at < $7::timestamptz) AND ($8::timestamptz IS NULL OR (created_at, id) < ($8::timestamptz, $9::bigint)) AND ($11::bigint IS NULL OR owner_user_id = $11::bigint) AND ($12::text IS NULL OR agent_id = $12) AND ($13::text IS NULL OR department_id = $13) ORDER BY created_at DESC, id DESC LIMIT $10";
+#[cfg(feature = "postgres-sync")]
+pub const SQL_LIST_AGENT_USAGE_RECORDS_TENANT: &str =
+    "SELECT id, turn_id, session_id, agent_id, owner_user_id, department_id, status, model_id, provider_id, input_tokens, output_tokens, cached_tokens, created_at::text AS created_at, completed_at::text AS completed_at FROM ai_agent_turn WHERE tenant_id = $1 AND ($2::text IS NULL OR agent_id = $2) AND ($3::text IS NULL OR session_id = $3) AND ($4::text IS NULL OR model_id = $4) AND ($5::timestamptz IS NULL OR created_at >= $5::timestamptz) AND ($6::timestamptz IS NULL OR created_at < $6::timestamptz) AND ($7::timestamptz IS NULL OR (created_at, id) < ($7::timestamptz, $8::bigint)) AND ($10::bigint IS NULL OR owner_user_id = $10::bigint) AND ($11::text IS NULL OR agent_id = $11) AND ($12::text IS NULL OR department_id = $12) ORDER BY created_at DESC, id DESC LIMIT $9";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_INSERT_WEBHOOK_SUBSCRIPTION: &str =
     "INSERT INTO ai_agent_webhook_subscription (id, tenant_id, organization_id, webhook_id, url, event_types_json, status, secret, description, created_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11::timestamptz, $12::timestamptz)";
@@ -222,7 +252,7 @@ pub const SQL_SELECT_AGENT_SESSION_BY_CREATE_IDEMPOTENCY: &str =
     "SELECT id, uuid, tenant_id, organization_id, session_id, agent_id, owner_user_id, project_id, session_kind, entry_surface, source_module, source_context_kind, source_context_id, parent_session_id, forked_from_turn_id, title, title_source, status, item_count, last_item_sequence, total_input_tokens, total_output_tokens, idempotency_key, payload_hash, created_by, updated_by, version, created_at::text AS created_at, updated_at::text AS updated_at, last_item_at::text AS last_item_at, closed_at::text AS closed_at, archived_at::text AS archived_at, archived_by, deleted_at::text AS deleted_at, deleted_by, retention_until::text AS retention_until FROM ai_agent_session WHERE tenant_id = $1 AND organization_id = $2 AND owner_user_id = $3 AND idempotency_key = $4 LIMIT 1";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_LIST_AGENT_SESSIONS: &str =
-    "SELECT s.id, s.uuid, s.tenant_id, s.organization_id, s.session_id, s.agent_id, s.owner_user_id, s.project_id, s.session_kind, s.entry_surface, s.source_module, s.source_context_kind, s.source_context_id, s.parent_session_id, s.forked_from_turn_id, s.title, s.title_source, s.status, s.item_count, s.last_item_sequence, s.total_input_tokens, s.total_output_tokens, s.idempotency_key, s.payload_hash, s.created_by, s.updated_by, s.version, s.created_at::text AS created_at, s.updated_at::text AS updated_at, s.last_item_at::text AS last_item_at, s.closed_at::text AS closed_at, s.archived_at::text AS archived_at, s.archived_by, s.deleted_at::text AS deleted_at, s.deleted_by, s.retention_until::text AS retention_until FROM ai_agent_session s WHERE s.tenant_id = $1 AND s.deleted_at IS NULL AND (s.organization_id = $2) AND ($3::text IS NULL OR s.agent_id = $3) AND ($4::text IS NULL OR s.project_id = $4) AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM ai_agent_project p WHERE p.tenant_id = s.tenant_id AND p.organization_id = s.organization_id AND p.project_id = s.project_id AND p.workspace_id = $5 AND p.deleted_at IS NULL)) AND ($6::bigint IS NULL OR s.owner_user_id = $6) AND ($7::smallint IS NULL OR s.status = $7) AND ($8::bool = true OR s.status != 3) AND ($9::timestamptz IS NULL OR (s.updated_at, s.id) < ($9::timestamptz, $10::bigint)) ORDER BY s.updated_at DESC, s.id DESC LIMIT $11";
+    "SELECT s.id, s.uuid, s.tenant_id, s.organization_id, s.session_id, s.agent_id, s.owner_user_id, s.project_id, s.session_kind, s.entry_surface, s.source_module, s.source_context_kind, s.source_context_id, s.parent_session_id, s.forked_from_turn_id, s.title, s.title_source, s.status, s.item_count, s.last_item_sequence, s.total_input_tokens, s.total_output_tokens, s.idempotency_key, s.payload_hash, s.created_by, s.updated_by, s.version, s.created_at::text AS created_at, s.updated_at::text AS updated_at, s.last_item_at::text AS last_item_at, s.closed_at::text AS closed_at, s.archived_at::text AS archived_at, s.archived_by, s.deleted_at::text AS deleted_at, s.deleted_by, s.retention_until::text AS retention_until FROM ai_agent_session s WHERE s.tenant_id = $1 AND s.deleted_at IS NULL AND (s.organization_id = $2) AND ($3::text IS NULL OR s.agent_id = $3) AND ($4::text IS NULL OR s.project_id = $4) AND ($5::text IS NULL OR EXISTS (SELECT 1 FROM ai_agent_project p WHERE p.tenant_id = s.tenant_id AND p.organization_id = s.organization_id AND p.project_id = s.project_id AND p.workspace_id = $5 AND p.deleted_at IS NULL)) AND ($6::bigint IS NULL OR s.owner_user_id = $6) AND ($7::smallint IS NULL OR s.status = $7) AND ($8::bool = true OR s.status != 3) AND ($9::timestamptz IS NULL OR (s.created_at, s.id) < ($9::timestamptz, $10::bigint)) ORDER BY s.created_at DESC, s.id DESC LIMIT $11";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_LIST_AGENT_SESSION_ACTIVITY_HEADS: &str = r#"WITH page AS (
         SELECT s.*
@@ -622,7 +652,7 @@ pub const SQL_SELECT_AGENT_TASK: &str =
     "SELECT id, uuid, tenant_id, organization_id, agent_id, task_id, owner_user_id, session_id, title, prompt, schedule_kind, cron_expression, timezone, scheduled_at::text AS scheduled_at, starts_at::text AS starts_at, ends_at::text AS ends_at, next_fire_at::text AS next_fire_at, misfire_policy, overlap_policy, max_concurrent_runs, max_catch_up_runs, max_attempts, retry_initial_delay_seconds, retry_max_delay_seconds, timeout_seconds, priority, status, generation, external_ref, metadata_json::text AS metadata_json, version, created_at::text AS created_at, updated_at::text AS updated_at, completed_at::text AS completed_at, paused_at::text AS paused_at, cancelled_at::text AS cancelled_at FROM ai_agent_task WHERE tenant_id = $1 AND organization_id = $2 AND task_id = $3 LIMIT 1";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_LIST_AGENT_TASKS: &str =
-    "SELECT id, uuid, tenant_id, organization_id, agent_id, task_id, owner_user_id, session_id, title, prompt, schedule_kind, cron_expression, timezone, scheduled_at::text AS scheduled_at, starts_at::text AS starts_at, ends_at::text AS ends_at, next_fire_at::text AS next_fire_at, misfire_policy, overlap_policy, max_concurrent_runs, max_catch_up_runs, max_attempts, retry_initial_delay_seconds, retry_max_delay_seconds, timeout_seconds, priority, status, generation, external_ref, metadata_json::text AS metadata_json, version, created_at::text AS created_at, updated_at::text AS updated_at, completed_at::text AS completed_at, paused_at::text AS paused_at, cancelled_at::text AS cancelled_at FROM ai_agent_task WHERE tenant_id = $1 AND organization_id = $2 AND ($3::text IS NULL OR agent_id = $3) AND ($4::bigint IS NULL OR owner_user_id = $4) AND ($5::smallint IS NULL OR status = $5) AND ($6::timestamptz IS NULL OR (updated_at, id) < ($6::timestamptz, $7::bigint)) ORDER BY updated_at DESC, id DESC LIMIT $8";
+    "SELECT id, uuid, tenant_id, organization_id, agent_id, task_id, owner_user_id, session_id, title, prompt, schedule_kind, cron_expression, timezone, scheduled_at::text AS scheduled_at, starts_at::text AS starts_at, ends_at::text AS ends_at, next_fire_at::text AS next_fire_at, misfire_policy, overlap_policy, max_concurrent_runs, max_catch_up_runs, max_attempts, retry_initial_delay_seconds, retry_max_delay_seconds, timeout_seconds, priority, status, generation, external_ref, metadata_json::text AS metadata_json, version, created_at::text AS created_at, updated_at::text AS updated_at, completed_at::text AS completed_at, paused_at::text AS paused_at, cancelled_at::text AS cancelled_at FROM ai_agent_task WHERE tenant_id = $1 AND organization_id = $2 AND ($3::text IS NULL OR agent_id = $3) AND ($4::bigint IS NULL OR owner_user_id = $4) AND ($5::smallint IS NULL OR status = $5) AND ($6::timestamptz IS NULL OR (created_at, id) < ($6::timestamptz, $7::bigint)) ORDER BY created_at DESC, id DESC LIMIT $8";
 
 #[cfg(feature = "postgres-sync")]
 pub const SQL_SELECT_TASK_SCHEDULER_METRICS_SNAPSHOT: &str = r#"
@@ -699,14 +729,19 @@ pub const SQL_LIST_AGENT_TOOL_ASSETS: &str =
 #[cfg(all(test, feature = "postgres-sync"))]
 mod tests {
     use super::{
-        SQL_LIST_AGENT_USAGE_RECORDS, SQL_SUMMARIZE_AGENT_USAGE,
+        SQL_LIST_AGENT_USAGE_RECORDS, SQL_LIST_AGENT_USAGE_RECORDS_TENANT,
+        SQL_SUMMARIZE_AGENT_USAGE,
         SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION,
-        SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT, SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER,
+        SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION_TENANT,
+        SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT,
+        SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT_TENANT,
+        SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER,
+        SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER_TENANT, SQL_SUMMARIZE_AGENT_USAGE_TENANT,
     };
 
     #[test]
-    fn usage_read_models_bind_tenant_wide_or_single_organization_scope() {
-        let statements = [
+    fn usage_read_models_select_tenant_wide_or_exact_organization_statement() {
+        let organization_statements = [
             ("summary", SQL_SUMMARIZE_AGENT_USAGE),
             ("summary by user", SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER),
             (
@@ -719,18 +754,56 @@ mod tests {
             ),
             ("records", SQL_LIST_AGENT_USAGE_RECORDS),
         ];
-        for (name, sql) in statements {
+        let tenant_statements = [
+            ("summary", SQL_SUMMARIZE_AGENT_USAGE_TENANT),
+            (
+                "summary by user",
+                SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER_TENANT,
+            ),
+            (
+                "summary by application",
+                SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION_TENANT,
+            ),
+            (
+                "summary by department",
+                SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT_TENANT,
+            ),
+            ("records", SQL_LIST_AGENT_USAGE_RECORDS_TENANT),
+        ];
+        for (name, sql) in organization_statements {
             assert!(
                 sql.contains("tenant_id = $1"),
                 "{name} must always bind the verified tenant"
             );
             assert!(
-                sql.contains("($2::bigint = 0 OR organization_id = $2)"),
-                "{name} must serve the whole tenant for the TENANT scope 0 and only the own organization for a positive scope"
+                sql.contains("organization_id = $2"),
+                "{name} must bind the resolved organization scope exactly"
             );
             assert!(
-                !sql.contains("organization_id = $2 AND ($3"),
-                "{name} must not require the organization predicate, which hides every organization row from a TENANT login"
+                !sql.contains("$2::bigint = 0")
+                    && !sql.contains("organization_id = $2 OR")
+                    && !sql.contains("OR organization_id = $2"),
+                "{name} must not turn a TENANT sentinel scope into every-organization access"
+            );
+            if name != "records" {
+                assert!(
+                    sql.contains("COUNT(DISTINCT (organization_id, session_id))"),
+                    "{name} must count sessions by the organization-scoped session key"
+                );
+            }
+        }
+        for (name, sql) in tenant_statements {
+            assert!(
+                sql.contains("tenant_id = $1"),
+                "{name} (TENANT) must always bind the verified tenant"
+            );
+            assert!(
+                !sql.contains("organization_id = $"),
+                "{name} (TENANT) is the declared §10.4.1 tenant-wide analytics statement and must not add an organization predicate"
+            );
+            assert!(
+                !sql.contains("$2::bigint = 0") && !sql.contains("$2 = 0"),
+                "{name} (TENANT) must not infer scope from a sentinel parameter branch"
             );
             if name != "records" {
                 assert!(

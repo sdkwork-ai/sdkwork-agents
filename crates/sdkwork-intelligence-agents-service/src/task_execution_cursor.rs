@@ -10,20 +10,21 @@ const MAX_TASK_EXECUTION_CURSOR_BYTES: usize = 2048;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskCursor {
-    pub updated_at: String,
+    pub created_at: String,
     pub task_internal_id: u64,
     pub scope_fingerprint: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskRunCursor {
+    pub created_at: String,
     pub run_internal_id: u64,
     pub scope_fingerprint: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskRunAttemptCursor {
-    pub attempt_no: u16,
+    pub created_at: String,
     pub attempt_internal_id: u64,
     pub scope_fingerprint: String,
 }
@@ -42,7 +43,7 @@ pub(crate) fn encode_task_cursor(cursor: &TaskCursor) -> KernelResult<String> {
     encode_cursor(TaskExecutionCursorPayload {
         version: TASK_EXECUTION_CURSOR_VERSION,
         kind: "task".to_string(),
-        position: cursor.updated_at.clone(),
+        position: cursor.created_at.clone(),
         internal_id: cursor.task_internal_id.to_string(),
         scope_fingerprint: cursor.scope_fingerprint.clone(),
     })
@@ -54,7 +55,7 @@ pub(crate) fn decode_task_cursor(value: &str) -> KernelResult<TaskCursor> {
         return Err(invalid_cursor());
     }
     Ok(TaskCursor {
-        updated_at: payload.position,
+        created_at: payload.position,
         task_internal_id: parse_positive_u64(&payload.internal_id)?,
         scope_fingerprint: payload.scope_fingerprint,
     })
@@ -64,7 +65,7 @@ pub(crate) fn encode_task_run_cursor(cursor: &TaskRunCursor) -> KernelResult<Str
     encode_cursor(TaskExecutionCursorPayload {
         version: TASK_EXECUTION_CURSOR_VERSION,
         kind: "run".to_string(),
-        position: cursor.run_internal_id.to_string(),
+        position: cursor.created_at.clone(),
         internal_id: cursor.run_internal_id.to_string(),
         scope_fingerprint: cursor.scope_fingerprint.clone(),
     })
@@ -72,12 +73,12 @@ pub(crate) fn encode_task_run_cursor(cursor: &TaskRunCursor) -> KernelResult<Str
 
 pub(crate) fn decode_task_run_cursor(value: &str) -> KernelResult<TaskRunCursor> {
     let payload = decode_cursor(value, "run")?;
-    let run_internal_id = parse_positive_u64(&payload.internal_id)?;
-    if parse_positive_u64(&payload.position)? != run_internal_id {
+    if parse_datetime(&payload.position, None).is_none() {
         return Err(invalid_cursor());
     }
     Ok(TaskRunCursor {
-        run_internal_id,
+        created_at: payload.position,
+        run_internal_id: parse_positive_u64(&payload.internal_id)?,
         scope_fingerprint: payload.scope_fingerprint,
     })
 }
@@ -88,7 +89,7 @@ pub(crate) fn encode_task_run_attempt_cursor(
     encode_cursor(TaskExecutionCursorPayload {
         version: TASK_EXECUTION_CURSOR_VERSION,
         kind: "attempt".to_string(),
-        position: cursor.attempt_no.to_string(),
+        position: cursor.created_at.clone(),
         internal_id: cursor.attempt_internal_id.to_string(),
         scope_fingerprint: cursor.scope_fingerprint.clone(),
     })
@@ -96,14 +97,11 @@ pub(crate) fn encode_task_run_attempt_cursor(
 
 pub(crate) fn decode_task_run_attempt_cursor(value: &str) -> KernelResult<TaskRunAttemptCursor> {
     let payload = decode_cursor(value, "attempt")?;
-    let attempt_no = payload
-        .position
-        .parse::<u16>()
-        .ok()
-        .filter(|value| *value > 0)
-        .ok_or_else(invalid_cursor)?;
+    if parse_datetime(&payload.position, None).is_none() {
+        return Err(invalid_cursor());
+    }
     Ok(TaskRunAttemptCursor {
-        attempt_no,
+        created_at: payload.position,
         attempt_internal_id: parse_positive_u64(&payload.internal_id)?,
         scope_fingerprint: payload.scope_fingerprint,
     })
@@ -127,7 +125,7 @@ pub(crate) fn task_run_scope_fingerprint(
             "ownerUserId": owner_user_id.map(|value| value.to_string()),
             "status": status,
             "triggerKind": trigger_kind,
-            "sort": "-id",
+            "sort": ["-createdAt", "-id"],
         })
         .to_string()
         .as_bytes(),
@@ -150,7 +148,7 @@ pub(crate) fn task_scope_fingerprint(
             "agentId": agent_id,
             "ownerUserId": owner_user_id.map(|value| value.to_string()),
             "status": status,
-            "sort": ["-updatedAt", "-id"],
+            "sort": ["-createdAt", "-id"],
         })
         .to_string()
         .as_bytes(),
@@ -169,7 +167,7 @@ pub(crate) fn task_run_attempt_scope_fingerprint(
             "tenantId": tenant_id.to_string(),
             "organizationId": organization_id.to_string(),
             "runId": run_id,
-            "sort": ["-attemptNo", "-id"],
+            "sort": ["-createdAt", "-id"],
         })
         .to_string()
         .as_bytes(),
@@ -222,7 +220,7 @@ mod tests {
     #[test]
     fn task_cursor_preserves_keyset_and_rejects_other_kinds() {
         let cursor = TaskCursor {
-            updated_at: "2026-07-31T09:30:00.000Z".to_string(),
+            created_at: "2026-07-31T09:30:00.000Z".to_string(),
             task_internal_id: 21,
             scope_fingerprint: task_scope_fingerprint(
                 10,
@@ -242,6 +240,7 @@ mod tests {
     #[test]
     fn run_cursor_is_versioned_opaque_and_scope_bound() {
         let cursor = TaskRunCursor {
+            created_at: "2026-07-31T09:30:00.000Z".to_string(),
             run_internal_id: 42,
             scope_fingerprint: task_run_scope_fingerprint(
                 10,
@@ -262,7 +261,7 @@ mod tests {
     #[test]
     fn attempt_cursor_preserves_compound_order_position() {
         let cursor = TaskRunAttemptCursor {
-            attempt_no: 3,
+            created_at: "2026-07-31T09:31:00.000Z".to_string(),
             attempt_internal_id: 84,
             scope_fingerprint: task_run_attempt_scope_fingerprint(10, 20, "run.cursor"),
         };

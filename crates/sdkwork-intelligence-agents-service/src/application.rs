@@ -33,7 +33,8 @@ use crate::list_cursors::{
     encode_created_at_cursor, encode_session_list_cursor, CreatedAtListCursor, SessionListCursor,
 };
 use crate::ports::{
-    offset_paginated_result, AgentAuditSink, AgentRepository, AgentVisibilityPolicyRecord,
+    offset_paginated_result, AgentAuditSink, AgentRepository, AgentSummaryRecord,
+    AgentVisibilityPolicyRecord,
     ExecutionHostListQuery, PaginatedResult, PaginationParams, ProviderBindingListQuery,
     SessionItemListQuery, TurnRequestWriteOutcome, MAX_PAGE_SIZE, MAX_TURN_INPUT_CONTENT_BYTES,
     TURN_CONTEXT_ITEM_LIMIT,
@@ -3860,6 +3861,20 @@ where
         self.repository.list_paginated(&command.query)
     }
 
+    /// Tenant-wide managed agent counters for the same filters as
+    /// [`Self::list_agents`]. The authorization request deliberately reuses the
+    /// list request identity and `list` action so the summary requires exactly
+    /// the same read permission as the list it summarizes.
+    pub fn summarize_agents(&self, command: ListAgentsCommand) -> KernelResult<AgentSummaryRecord> {
+        self.authorize(
+            "agent.business.list",
+            command.requested_by,
+            format!("agent.business.tenant.{}", command.query.tenant_id),
+            "list",
+        )?;
+        self.repository.summarize_agents(&command.query)
+    }
+
     /// Tenant role-restriction policy for the Agent catalog.
     pub fn get_visibility_policy(
         &self,
@@ -5591,7 +5606,7 @@ where
                 .last()
                 .map(|session| {
                     encode_session_list_cursor(&SessionListCursor {
-                        updated_at: session.updated_at.clone(),
+                        created_at: session.created_at.clone(),
                         session_internal_id: session.id,
                         scope_fingerprint,
                     })
@@ -6642,7 +6657,7 @@ where
                 .last()
                 .map(|task| {
                     encode_task_cursor(&TaskCursor {
-                        updated_at: task.updated_at.clone(),
+                        created_at: task.created_at.clone(),
                         task_internal_id: task.id,
                         scope_fingerprint,
                     })
@@ -6691,6 +6706,7 @@ where
                 .last()
                 .map(|run| {
                     encode_task_run_cursor(&TaskRunCursor {
+                        created_at: run.created_at.clone(),
                         run_internal_id: run.id,
                         scope_fingerprint,
                     })
@@ -6864,7 +6880,7 @@ where
                 .last()
                 .map(|attempt| {
                     encode_task_run_attempt_cursor(&TaskRunAttemptCursor {
-                        attempt_no: attempt.attempt_no,
+                        created_at: attempt.created_at.clone(),
                         attempt_internal_id: attempt.id,
                         scope_fingerprint,
                     })
