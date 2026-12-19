@@ -6,7 +6,7 @@ use crate::agent_turn_input_queue::{
     MAX_TURN_INPUT_QUEUE_ENTRIES_PER_SESSION,
 };
 use crate::domain::{
-    AgentBusinessRecord, AgentCompositionSlotKind, AgentCompositionSlotRecord,
+    AgentBusinessRecord, AgentBusinessStatus, AgentCompositionSlotKind, AgentCompositionSlotRecord,
     AgentExecutionHostKind, AgentExecutionHostRecord, AgentExecutionPlacementLifecycle,
     AgentExecutionPlacementRecord, AgentExecutionPlacementStatus, AgentExecutionPlacementTarget,
     AgentInteractionKind, AgentInteractionRecord, AgentItemDriveRefRecord, AgentItemFeedbackRecord,
@@ -20,13 +20,14 @@ use crate::id::{AgentBusinessIdGenerator, AgentIdGenerator};
 use crate::in_memory_pagination::{count_iterator, paginate_items, paginate_iterator};
 use crate::ports::{
     validate_completed_turn_items, AgentAuditSink, AgentListQuery, AgentRepository,
-    AgentVersionListQuery, AuditEventListQuery, CompositionSlotListQuery, ExecutionHostListQuery,
-    ExecutionPlacementListQuery, InteractionListQuery, ItemFeedbackListQuery,
-    McpMarketplaceListQuery, ProjectCompositionSlotListQuery, ProjectListQuery,
-    ProviderBindingListQuery, ResourceUserStateListQuery, RuntimeExecutionListQuery,
-    SessionActivitySummaryListQuery, SessionCheckpointListQuery, SessionItemListQuery,
-    SessionItemListSort, SessionListQuery, SessionRuntimeBindingListQuery, TaskListQuery,
-    TurnListQuery, TurnRequestWriteOutcome, WebhookSubscriptionListQuery, WorkspaceListQuery,
+    AgentSummaryRecord, AgentVersionListQuery, AuditEventListQuery, CompositionSlotListQuery,
+    ExecutionHostListQuery, ExecutionPlacementListQuery, InteractionListQuery,
+    ItemFeedbackListQuery, McpMarketplaceListQuery, ProjectCompositionSlotListQuery,
+    ProjectListQuery, ProviderBindingListQuery, ResourceUserStateListQuery,
+    RuntimeExecutionListQuery, SessionActivitySummaryListQuery, SessionCheckpointListQuery,
+    SessionItemListQuery, SessionItemListSort, SessionListQuery, SessionRuntimeBindingListQuery,
+    TaskListQuery, TurnListQuery, TurnRequestWriteOutcome, WebhookSubscriptionListQuery,
+    WorkspaceListQuery,
 };
 use crate::project::{
     project_names_equal, AgentProjectCompositionSlotRecord, AgentProjectRecord, AgentProjectStatus,
@@ -285,7 +286,7 @@ type WorkspaceIndexKey = (
 );
 type ProjectCompositionSlotPrimaryKey = (u64, u64, String, String);
 type ProviderBindingPrimaryKey = (u64, String, String);
-type ProviderBindingIndexKey = (u64, String, Reverse<bool>, Reverse<String>, String);
+type ProviderBindingIndexKey = (u64, String, Reverse<bool>, Reverse<String>, Reverse<u64>);
 type CompositionSlotPrimaryKey = (u64, String, String);
 type CompositionSlotIndexKey = (u64, String, i32, String);
 type SessionPrimaryKey = (u64, u64, String);
@@ -708,7 +709,7 @@ fn agent_primary_key(record: &AgentBusinessRecord) -> AgentPrimaryKey {
 fn agent_index_key(record: &AgentBusinessRecord) -> AgentIndexKey {
     (
         record.tenant_id,
-        Reverse(record.updated_at.clone()),
+        Reverse(record.created_at.clone()),
         Reverse(record.id),
         record.agent_id.clone(),
     )
@@ -765,8 +766,8 @@ fn provider_binding_index_key(record: &AgentProviderBindingRecord) -> ProviderBi
         record.tenant_id,
         record.agent_id.clone(),
         Reverse(record.active),
-        Reverse(record.updated_at.clone()),
-        record.binding_id.clone(),
+        Reverse(record.created_at.clone()),
+        Reverse(record.id),
     )
 }
 
@@ -799,7 +800,7 @@ fn session_index_key(record: &AgentSessionRecord) -> SessionIndexKey {
     (
         record.tenant_id,
         record.organization_id,
-        Reverse(record.updated_at.clone()),
+        Reverse(record.created_at.clone()),
         Reverse(record.id),
     )
 }
@@ -1081,7 +1082,7 @@ fn task_index_key(record: &AgentTaskRecord) -> TaskIndexKey {
     (
         record.tenant_id,
         record.organization_id,
-        Reverse(record.updated_at.clone()),
+        Reverse(record.created_at.clone()),
         Reverse(record.id),
     )
 }
@@ -1194,6 +1195,30 @@ impl AgentRepository for InMemoryAgentRepository {
                 .filter_map(|(_, primary_key)| agents.get(primary_key))
                 .filter(|record| agent_matches_list_query(record, query)),
         ))
+    }
+
+    fn summarize_agents(&self, query: &AgentListQuery) -> KernelResult<AgentSummaryRecord> {
+        let agents = self.agents.recovering_read();
+        let index = self.agent_list_index.recovering_read();
+        let mut summary = AgentSummaryRecord::default();
+        for record in index
+            .iter()
+            .filter(|((tenant_id, _, _, _), _)| *tenant_id == query.tenant_id)
+            .filter_map(|(_, primary_key)| agents.get(primary_key))
+            .filter(|record| agent_matches_list_query(record, query))
+        {
+            summary.total = summary.total.saturating_add(1);
+            if record.status == AgentBusinessStatus::Active {
+                summary.active = summary.active.saturating_add(1);
+            }
+            if record.status == AgentBusinessStatus::Archived {
+                summary.archived = summary.archived.saturating_add(1);
+            }
+            if is_local_execution_agent(record) {
+                summary.local_execution = summary.local_execution.saturating_add(1);
+            }
+        }
+        Ok(summary)
     }
 
     fn get_visibility_policy(
@@ -2070,8 +2095,8 @@ impl AgentRepository for InMemoryAgentRepository {
             })
             .filter(|record| {
                 query.cursor.as_ref().is_none_or(|cursor| {
-                    record.updated_at < cursor.updated_at
-                        || (record.updated_at == cursor.updated_at
+                    record.created_at < cursor.created_at
+                        || (record.created_at == cursor.created_at
                             && record.id < cursor.session_internal_id)
                 })
             })
@@ -5454,8 +5479,8 @@ impl AgentRepository for InMemoryAgentRepository {
             .filter(|record| task_matches_list_query(record, query))
             .filter(|record| {
                 query.cursor.as_ref().is_none_or(|cursor| {
-                    record.updated_at < cursor.updated_at
-                        || (record.updated_at == cursor.updated_at
+                    record.created_at < cursor.created_at
+                        || (record.created_at == cursor.created_at
                             && record.id < cursor.task_internal_id)
                 })
             })
@@ -6409,14 +6434,20 @@ impl TaskSchedulerRepository for InMemoryAgentRepository {
                     && query
                         .trigger_kind
                         .is_none_or(|trigger_kind| run.trigger_kind == trigger_kind)
-                    && query
-                        .cursor
-                        .as_ref()
-                        .is_none_or(|cursor| run.id < cursor.run_internal_id)
+                    && query.cursor.as_ref().is_none_or(|cursor| {
+                        run.created_at < cursor.created_at
+                            || (run.created_at == cursor.created_at
+                                && run.id < cursor.run_internal_id)
+                    })
             })
             .cloned()
             .collect::<Vec<_>>();
-        runs.sort_by(|left, right| right.id.cmp(&left.id));
+        runs.sort_by(|left, right| {
+            right
+                .created_at
+                .cmp(&left.created_at)
+                .then(right.id.cmp(&left.id))
+        });
         runs.truncate(query.store_limit());
         Ok(runs)
     }
@@ -6434,8 +6465,8 @@ impl TaskSchedulerRepository for InMemoryAgentRepository {
                     && attempt.organization_id == query.organization_id
                     && attempt.run_id == query.run_id
                     && query.cursor.as_ref().is_none_or(|cursor| {
-                        attempt.attempt_no < cursor.attempt_no
-                            || (attempt.attempt_no == cursor.attempt_no
+                        attempt.created_at < cursor.created_at
+                            || (attempt.created_at == cursor.created_at
                                 && attempt.id < cursor.attempt_internal_id)
                     })
             })
@@ -6443,8 +6474,8 @@ impl TaskSchedulerRepository for InMemoryAgentRepository {
             .collect::<Vec<_>>();
         attempts.sort_by(|left, right| {
             right
-                .attempt_no
-                .cmp(&left.attempt_no)
+                .created_at
+                .cmp(&left.created_at)
                 .then(right.id.cmp(&left.id))
         });
         attempts.truncate(query.store_limit());
@@ -7286,8 +7317,21 @@ fn agent_matches_list_query(record: &AgentBusinessRecord, query: &AgentListQuery
     true
 }
 
-/// Sort order for provider bindings: active first, then by updated_at desc,
-/// then by binding_id ascending. Encoded in `provider_binding_index_key`.
+/// Whether the stored delivery shape is the `local-execution` agent kind.
+///
+/// Mirrors the derived `ai_agent.agent_kind` column: an absent or blank
+/// `agent_kind` manifest key is the `conversation` default.
+fn is_local_execution_agent(record: &AgentBusinessRecord) -> bool {
+    record
+        .manifest_extension
+        .get("agent_kind")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        == Some("local-execution")
+}
+
+/// Sort order for provider bindings: active first, then by created_at desc,
+/// then by id desc. Encoded in `provider_binding_index_key`.
 #[cfg(test)]
 mod tests {
     use super::*;

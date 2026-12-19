@@ -1556,6 +1556,20 @@ impl Default for AgentVisibilityPolicyRecord {
     }
 }
 
+/// Tenant-wide managed agent counters for one [`AgentListQuery`].
+///
+/// Every field describes the complete row set the same query filters select,
+/// ignoring pagination. `total` covers every matching row; `active` and
+/// `archived` count the matching rows with that lifecycle status;
+/// `local_execution` counts matching rows whose kind is `local-execution`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AgentSummaryRecord {
+    pub total: u64,
+    pub active: u64,
+    pub local_execution: u64,
+    pub archived: u64,
+}
+
 pub trait AgentRepository: Send + Sync {
     /// Verify that the repository's required backing store can serve requests.
     fn check_readiness(&self) -> KernelResult<()>;
@@ -1573,6 +1587,11 @@ pub trait AgentRepository: Send + Sync {
 
     /// Count agents matching list filters (excluding pagination bounds).
     fn count_agents(&self, query: &AgentListQuery) -> KernelResult<u64>;
+
+    /// Aggregate the same list filters over every matching row. Pagination is
+    /// deliberately ignored: the counters always describe the full filtered
+    /// row set rather than one page.
+    fn summarize_agents(&self, query: &AgentListQuery) -> KernelResult<AgentSummaryRecord>;
 
     /// Tenant role-restriction policy. Repositories without a policy store keep
     /// the default (off), which is the platform default for a new tenant.

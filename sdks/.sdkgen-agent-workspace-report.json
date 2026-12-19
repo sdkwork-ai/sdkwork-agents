@@ -4,149 +4,8 @@
   "mode": "apply",
   "standardProfile": "sdkwork-v3",
   "sdkgenPath": "sdkwork-sdk-generator/bin/sdkgen.js",
-  "startedAt": "2026-12-16T14:35:33.387Z",
+  "startedAt": "2026-12-18T06:17:54.837Z",
   "families": [
-    {
-      "key": "open",
-      "familyDir": "sdkwork-agents-sdk",
-      "authority": "sdkwork-agents-open-api",
-      "input": "sdks/sdkwork-agents-sdk/openapi/sdkwork-agents-open-api.sdkgen.yaml",
-      "output": "sdks/sdkwork-agents-sdk/sdkwork-agents-sdk-typescript/generated/server-openapi",
-      "sdkName": "sdkwork-agents-sdk",
-      "sdkType": "custom",
-      "sdkOwner": "sdkwork-agents",
-      "packageName": "@sdkwork/agents-sdk",
-      "apiPrefix": "/agent/v3/api",
-      "sdkDependencies": [],
-      "version": "0.1.0",
-      "fingerprint": "c4f04ebcb97f98b791006775f76f2bf0cea2f0223f2a87281cea18b1c57cd487",
-      "fingerprints": {
-        "typescript": "c4f04ebcb97f98b791006775f76f2bf0cea2f0223f2a87281cea18b1c57cd487"
-      },
-      "hasChanges": false,
-      "riskLevel": "low",
-      "generated": false,
-      "languages": [
-        {
-          "language": "typescript",
-          "workspace": "sdkwork-agents-sdk-typescript",
-          "output": "sdks/sdkwork-agents-sdk/sdkwork-agents-sdk-typescript/generated/server-openapi",
-          "packageName": "@sdkwork/agents-sdk",
-          "version": "0.1.0",
-          "fingerprint": "c4f04ebcb97f98b791006775f76f2bf0cea2f0223f2a87281cea18b1c57cd487",
-          "hasChanges": false,
-          "riskLevel": "low",
-          "generated": false
-        }
-      ]
-    },
-    {
-      "key": "app",
-      "familyDir": "sdkwork-agents-app-sdk",
-      "authority": "sdkwork-agents-app-api",
-      "input": "sdks/sdkwork-agents-app-sdk/openapi/sdkwork-agents-app-api.sdkgen.yaml",
-      "output": "sdks/sdkwork-agents-app-sdk/sdkwork-agents-app-sdk-typescript/generated/server-openapi",
-      "sdkName": "sdkwork-agents-app-sdk",
-      "sdkType": "app",
-      "sdkOwner": "sdkwork-agents",
-      "packageName": "@sdkwork/agents-app-sdk",
-      "apiPrefix": "/app/v3/api",
-      "sdkDependencies": [
-        {
-          "workspace": "sdkwork-iam-app-sdk",
-          "role": "appbase-identity-and-session-capability",
-          "required": true,
-          "dependencyMode": "consumer-sdk",
-          "apiPrefix": "/app/v3/api",
-          "apiAuthority": "sdkwork-iam-app-api",
-          "generatedTransportImportPolicy": "forbidden",
-          "packageByLanguage": {
-            "typescript": "@sdkwork/iam-app-sdk"
-          }
-        },
-        {
-          "workspace": "sdkwork-drive-app-sdk",
-          "role": "drive-uploader-file-storage-capability",
-          "required": true,
-          "dependencyMode": "consumer-sdk",
-          "apiPrefix": "/app/v3/api",
-          "apiAuthority": "sdkwork-drive.app",
-          "generatedTransportImportPolicy": "forbidden",
-          "packageByLanguage": {
-            "typescript": "@sdkwork/drive-app-sdk"
-          }
-        },
-        {
-          "workspace": "sdkwork-prompts-app-sdk",
-          "role": "project-instructions-capability",
-          "required": true,
-          "dependencyMode": "consumer-sdk",
-          "apiPrefix": "/app/v3/api",
-          "apiAuthority": "sdkwork-prompts-app-api",
-          "generatedTransportImportPolicy": "forbidden",
-          "packageByLanguage": {
-            "typescript": "@sdkwork/prompts-app-sdk"
-          }
-        },
-        {
-          "workspace": "sdkwork-memory-app-sdk",
-          "role": "project-memory-selection-capability",
-          "required": true,
-          "dependencyMode": "consumer-sdk",
-          "apiPrefix": "/app/v3/api",
-          "apiAuthority": "sdkwork-memory.app",
-          "generatedTransportImportPolicy": "forbidden",
-          "packageByLanguage": {
-            "typescript": "@sdkwork/memory-app-sdk"
-          }
-        },
-        {
-          "workspace": "sdkwork-documents-app-sdk",
-          "role": "project-document-selection-capability",
-          "required": true,
-          "dependencyMode": "consumer-sdk",
-          "apiPrefix": "/app/v3/api",
-          "apiAuthority": "sdkwork-documents-app-api",
-          "generatedTransportImportPolicy": "forbidden",
-          "packageByLanguage": {
-            "typescript": "@sdkwork/documents-app-sdk"
-          }
-        }
-      ],
-      "version": "0.1.0",
-      "fingerprint": "960d845e0088b5a0dd1c438053db3ef5604ab95d8ae581b95d6842b1c08c7df3",
-      "fingerprints": {
-        "typescript": "960d845e0088b5a0dd1c438053db3ef5604ab95d8ae581b95d6842b1c08c7df3",
-        "flutter": "614a545ec713c87a3fa01815575cad7c15af66ef558a38e42760cd7641208374"
-      },
-      "hasChanges": false,
-      "riskLevel": "low",
-      "generated": false,
-      "languages": [
-        {
-          "language": "typescript",
-          "workspace": "sdkwork-agents-app-sdk-typescript",
-          "output": "sdks/sdkwork-agents-app-sdk/sdkwork-agents-app-sdk-typescript/generated/server-openapi",
-          "packageName": "@sdkwork/agents-app-sdk",
-          "version": "0.1.0",
-          "fingerprint": "960d845e0088b5a0dd1c438053db3ef5604ab95d8ae581b95d6842b1c08c7df3",
-          "hasChanges": false,
-          "riskLevel": "low",
-          "generated": false
-        },
-        {
-          "language": "flutter",
-          "workspace": "sdkwork-agents-app-sdk-flutter",
-          "output": "sdks/sdkwork-agents-app-sdk/sdkwork-agents-app-sdk-flutter/generated/server-openapi",
-          "packageName": "sdkwork_agents_app_sdk",
-          "version": "0.1.0",
-          "fingerprint": "614a545ec713c87a3fa01815575cad7c15af66ef558a38e42760cd7641208374",
-          "hasChanges": false,
-          "riskLevel": "low",
-          "generated": false
-        }
-      ]
-    },
     {
       "key": "backend",
       "familyDir": "sdkwork-agents-backend-sdk",
@@ -173,13 +32,13 @@
         }
       ],
       "version": "0.1.0",
-      "fingerprint": "c482f85728e3674717392d1deabec8d5efb7a70eb52d7401b94f2628c2f1dc8d",
+      "fingerprint": "d1e322e6a71063f20a672c9a1ea3c81c2e7163d3c5e53a1cbee42dedfeb34542",
       "fingerprints": {
-        "typescript": "c482f85728e3674717392d1deabec8d5efb7a70eb52d7401b94f2628c2f1dc8d"
+        "typescript": "d1e322e6a71063f20a672c9a1ea3c81c2e7163d3c5e53a1cbee42dedfeb34542"
       },
       "hasChanges": false,
-      "riskLevel": "low",
-      "generated": false,
+      "riskLevel": "high",
+      "generated": true,
       "languages": [
         {
           "language": "typescript",
@@ -187,13 +46,13 @@
           "output": "sdks/sdkwork-agents-backend-sdk/sdkwork-agents-backend-sdk-typescript/generated/server-openapi",
           "packageName": "@sdkwork/agents-backend-sdk",
           "version": "0.1.0",
-          "fingerprint": "c482f85728e3674717392d1deabec8d5efb7a70eb52d7401b94f2628c2f1dc8d",
+          "fingerprint": "d1e322e6a71063f20a672c9a1ea3c81c2e7163d3c5e53a1cbee42dedfeb34542",
           "hasChanges": false,
-          "riskLevel": "low",
-          "generated": false
+          "riskLevel": "high",
+          "generated": true
         }
       ]
     }
   ],
-  "finishedAt": "2026-12-16T14:35:36.313Z"
+  "finishedAt": "2026-12-18T06:17:55.660Z"
 }

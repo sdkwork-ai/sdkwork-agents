@@ -17,9 +17,9 @@ use sdkwork_intelligence_agents_service::{
     SQL_SELECT_AGENT_PROVIDER_BINDING, SQL_SELECT_AGENT_SESSION, SQL_SELECT_AGENT_SESSION_ITEM,
     SQL_SELECT_AGENT_SESSION_RUNTIME_BINDING, SQL_SELECT_AGENT_TASK,
     SQL_SELECT_AGENT_TURN_BY_IDEMPOTENCY, SQL_SELECT_TASK_SCHEDULER_METRICS_SNAPSHOT,
-    SQL_UPDATE_AGENT, SQL_UPDATE_AGENT_COMPOSITION_SLOT, SQL_UPDATE_AGENT_INTERACTION,
-    SQL_UPDATE_AGENT_PROVIDER_BINDING, SQL_UPDATE_AGENT_SESSION, SQL_UPDATE_AGENT_SESSION_ITEM,
-    SQL_UPDATE_AGENT_TASK, TASK_SCHEDULER_METRICS_COUNT_CAP,
+    SQL_SUMMARIZE_AGENT, SQL_UPDATE_AGENT, SQL_UPDATE_AGENT_COMPOSITION_SLOT,
+    SQL_UPDATE_AGENT_INTERACTION, SQL_UPDATE_AGENT_PROVIDER_BINDING, SQL_UPDATE_AGENT_SESSION,
+    SQL_UPDATE_AGENT_SESSION_ITEM, SQL_UPDATE_AGENT_TASK, TASK_SCHEDULER_METRICS_COUNT_CAP,
 };
 
 #[test]
@@ -380,6 +380,15 @@ fn session_aggregate_columns_are_populated_without_item_owner_duplication() {
 }
 
 #[test]
+fn admin_list_queries_default_to_newest_created_rows() {
+    assert!(SQL_LIST_AGENT.contains("ORDER BY created_at DESC, id DESC LIMIT $7 OFFSET $8"));
+    assert!(SQL_LIST_AGENT_PROVIDER_BINDINGS
+        .contains("ORDER BY active DESC, created_at DESC, id DESC LIMIT $3 OFFSET $4"));
+    assert!(SQL_LIST_AGENT_SESSIONS
+        .contains("ORDER BY s.created_at DESC, s.id DESC LIMIT $11"));
+}
+
+#[test]
 fn turn_sql_uses_scoped_idempotency_and_links_items() {
     assert!(SQL_INSERT_AGENT_TURN.contains("idempotency_key"));
     assert!(SQL_INSERT_AGENT_TURN.contains("response_item_id"));
@@ -401,7 +410,7 @@ fn postgres_session_list_has_mandatory_pagination() {
         "SQL_LIST_AGENT_SESSIONS must have LIMIT parameter for mandatory pagination"
     );
     assert!(
-        SQL_LIST_AGENT_SESSIONS.contains("(s.updated_at, s.id) < ($9::timestamptz, $10::bigint)"),
+        SQL_LIST_AGENT_SESSIONS.contains("(s.created_at, s.id) < ($9::timestamptz, $10::bigint)"),
         "SQL_LIST_AGENT_SESSIONS must keyset-paginate at the store"
     );
     assert!(SQL_LIST_AGENT_SESSIONS.contains("organization_id = $2"));
@@ -460,6 +469,7 @@ fn sql_list_agent_pushes_category_and_role_scope_filters() {
     for (query_name, sql) in [
         ("SQL_LIST_AGENT", SQL_LIST_AGENT),
         ("SQL_COUNT_AGENT", SQL_COUNT_AGENT),
+        ("SQL_SUMMARIZE_AGENT", SQL_SUMMARIZE_AGENT),
     ] {
         assert!(
             sql.contains("category_code = $"),
@@ -483,6 +493,28 @@ fn sql_list_agent_pushes_category_and_role_scope_filters() {
             "{query_name} must carry a separate consumer visibility predicate"
         );
     }
+}
+
+#[test]
+fn sql_summarize_agent_aggregates_every_filtered_row_in_scope() {
+    let sql = SQL_SUMMARIZE_AGENT;
+    assert!(sql.contains("tenant_id = $1 AND organization_id = $2"));
+    assert!(sql.contains("COUNT(*)::bigint AS total_count"));
+    assert!(sql.contains("COUNT(*) FILTER (WHERE status = 1)::bigint AS active_count"));
+    assert!(sql.contains(
+        "COUNT(*) FILTER (WHERE agent_kind = 'local-execution')::bigint AS local_execution_count"
+    ));
+    assert!(sql.contains("COUNT(*) FILTER (WHERE status = 3)::bigint AS archived_count"));
+    assert!(sql.contains("deleted_at IS NULL OR $4::bool = true"));
+    assert!(sql.contains("($5::text IS NULL"));
+    assert!(sql.contains("category_code = $7"));
+    assert!(sql.contains("allowed_role_codes ?| $8::text[]"));
+    assert!(sql.contains("($9::smallint IS NULL OR status = $9)"));
+    assert!(sql.contains("($10::bool = FALSE"));
+    // The aggregate never paginates: every matching row contributes.
+    assert!(!sql.contains("LIMIT"));
+    assert!(!sql.contains("OFFSET"));
+    assert_parameterized_query(sql, "SQL_SUMMARIZE_AGENT");
 }
 
 #[test]
@@ -658,10 +690,10 @@ fn postgres_task_sql_is_tenant_and_organization_scoped() {
         "ai_agent_task update SQL must filter by tenant and organization"
     );
     assert!(
-        SQL_LIST_AGENT_TASKS.contains("(updated_at, id) < ($6::timestamptz, $7::bigint)")
-            && SQL_LIST_AGENT_TASKS.contains("ORDER BY updated_at DESC, id DESC LIMIT $8")
+        SQL_LIST_AGENT_TASKS.contains("(created_at, id) < ($6::timestamptz, $7::bigint)")
+            && SQL_LIST_AGENT_TASKS.contains("ORDER BY created_at DESC, id DESC LIMIT $8")
             && !SQL_LIST_AGENT_TASKS.contains("OFFSET"),
-        "ai_agent_task list SQL must use store-level updated_at/id keyset pagination"
+        "ai_agent_task list SQL must use store-level created_at/id keyset pagination"
     );
 }
 

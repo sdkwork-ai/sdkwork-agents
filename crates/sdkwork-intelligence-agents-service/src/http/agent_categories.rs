@@ -301,7 +301,8 @@ async fn backend_move_agent_category(
         siblings.sort_by(|left, right| {
             left.sort_order
                 .cmp(&right.sort_order)
-                .then_with(|| left.category_code.cmp(&right.category_code))
+                .then_with(|| right.created_at.cmp(&left.created_at))
+                .then_with(|| right.id.cmp(&left.id))
         });
         let index = siblings
             .iter()

@@ -23,7 +23,7 @@ use crate::domain::{
 };
 use crate::ports::{
     validate_completed_turn_items, AgentAuditSink, AgentListQuery, AgentRepository,
-    AgentVisibilityPolicyRecord, AuditEventListQuery, CompositionSlotListQuery,
+    AgentSummaryRecord, AgentVisibilityPolicyRecord, AuditEventListQuery, CompositionSlotListQuery,
     ExecutionHostListQuery, ExecutionPlacementListQuery, InteractionListQuery,
     ItemFeedbackListQuery, McpMarketplaceListQuery, ProjectCompositionSlotListQuery,
     ProjectListQuery, ProviderBindingListQuery, ResourceUserStateListQuery,
@@ -162,8 +162,8 @@ pub use sql::{
     SQL_SELECT_ACTIVE_AGENT_PROVIDER_BINDING, SQL_SELECT_AGENT_BY_TENANT_AND_AGENT_ID,
     SQL_SELECT_AGENT_COMPOSITION_SLOT, SQL_SELECT_AGENT_PROVIDER_BINDING, SQL_SELECT_AGENT_VERSION,
     SQL_SELECT_AGENT_VISIBILITY_POLICY, SQL_SELECT_RUNTIME_EXECUTION, SQL_SELECT_WEBHOOK_DELIVERY,
-    SQL_SELECT_WEBHOOK_SUBSCRIPTION, SQL_SUMMARIZE_AGENT_USAGE, SQL_UPDATE_AGENT,
-    SQL_UPDATE_AGENT_COMPOSITION_SLOT, SQL_UPDATE_AGENT_PROVIDER_BINDING,
+    SQL_SELECT_WEBHOOK_SUBSCRIPTION, SQL_SUMMARIZE_AGENT, SQL_SUMMARIZE_AGENT_USAGE,
+    SQL_UPDATE_AGENT, SQL_UPDATE_AGENT_COMPOSITION_SLOT, SQL_UPDATE_AGENT_PROVIDER_BINDING,
     SQL_UPDATE_RUNTIME_EXECUTION, SQL_UPSERT_AGENT_VISIBILITY_POLICY,
 };
 #[cfg(feature = "postgres-sync")]
@@ -223,8 +223,11 @@ pub use sql::{
 };
 #[cfg(feature = "postgres-sync")]
 pub use sql::{
-    SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION,
+    SQL_LIST_AGENT_USAGE_RECORDS_TENANT, SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION,
+    SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION_TENANT,
     SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT, SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER,
+    SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT_TENANT,
+    SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER_TENANT, SQL_SUMMARIZE_AGENT_USAGE_TENANT,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2952,6 +2955,7 @@ pub trait AgentRepositoryAdapter: Send + Sync {
     fn get_row(&self, tenant_id: u64, agent_id: &str) -> KernelResult<Option<AgentBusinessRow>>;
     fn list_rows(&self, query: &AgentListQuery) -> KernelResult<Vec<AgentBusinessRow>>;
     fn count_rows(&self, query: &AgentListQuery) -> KernelResult<u64>;
+    fn summarize_rows(&self, query: &AgentListQuery) -> KernelResult<AgentSummaryRecord>;
     fn get_visibility_policy(&self, _tenant_id: u64) -> KernelResult<AgentVisibilityPolicyRecord> {
         Ok(AgentVisibilityPolicyRecord::default())
     }
@@ -3677,6 +3681,10 @@ where
 
     fn count_agents(&self, query: &AgentListQuery) -> KernelResult<u64> {
         self.adapter.count_rows(query)
+    }
+
+    fn summarize_agents(&self, query: &AgentListQuery) -> KernelResult<AgentSummaryRecord> {
+        self.adapter.summarize_rows(query)
     }
 
     fn get_visibility_policy(&self, tenant_id: u64) -> KernelResult<AgentVisibilityPolicyRecord> {
@@ -5574,9 +5582,9 @@ WHERE r.tenant_id = $1 AND r.organization_id = $2 AND r.task_id = $3
   AND ($4::bigint IS NULL OR r.owner_user_id = $4)
   AND ($5::smallint IS NULL OR r.status = $5)
   AND ($6::smallint IS NULL OR r.trigger_kind = $6)
-  AND ($7::bigint IS NULL OR r.id < $7)
-ORDER BY r.id DESC
-LIMIT $8
+  AND ($7::timestamptz IS NULL OR (r.created_at, r.id) < ($7::timestamptz, $8::bigint))
+ORDER BY r.created_at DESC, r.id DESC
+LIMIT $9
 "#;
 
 #[cfg(feature = "postgres-sync")]
@@ -5608,8 +5616,8 @@ SELECT a.id, a.tenant_id, a.organization_id, a.attempt_id, a.run_id,
        a.finished_at::text AS finished_at
 FROM ai_agent_task_run_attempt a
 WHERE a.tenant_id = $1 AND a.organization_id = $2 AND a.run_id = $3
-  AND ($4::smallint IS NULL OR (a.attempt_no, a.id) < ($4::smallint, $5::bigint))
-ORDER BY a.attempt_no DESC, a.id DESC
+  AND ($4::timestamptz IS NULL OR (a.created_at, a.id) < ($4::timestamptz, $5::bigint))
+ORDER BY a.created_at DESC, a.id DESC
 LIMIT $6
 "#;
 
@@ -6428,21 +6436,42 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
         let group_by = query.group_by;
         let application_id = query.application_id.as_deref();
         let department_id = query.department_id.as_deref();
+        // API_SPEC §10.4.1: the declared cross-scope analytics read model
+        // selects the statement from the server-resolved login scope. The
+        // TENANT statement binds only the verified tenant; the ORGANIZATION
+        // statement binds the verified tenant and organization exactly.
+        let tenant_wide = organization_id == 0;
         self.with_pool(|pool| {
-            let row = pg_query_optional!(
-                pool,
-                SQL_SUMMARIZE_AGENT_USAGE,
-                tenant_id,
-                organization_id,
-                query.agent_id.as_deref(),
-                query.session_id.as_deref(),
-                query.model_id.as_deref(),
-                query.from.as_deref(),
-                query.to.as_deref(),
-                user_id,
-                application_id,
-                department_id
-            )?;
+            let row = if tenant_wide {
+                pg_query_optional!(
+                    pool,
+                    SQL_SUMMARIZE_AGENT_USAGE_TENANT,
+                    tenant_id,
+                    query.agent_id.as_deref(),
+                    query.session_id.as_deref(),
+                    query.model_id.as_deref(),
+                    query.from.as_deref(),
+                    query.to.as_deref(),
+                    user_id,
+                    application_id,
+                    department_id
+                )?
+            } else {
+                pg_query_optional!(
+                    pool,
+                    SQL_SUMMARIZE_AGENT_USAGE,
+                    tenant_id,
+                    organization_id,
+                    query.agent_id.as_deref(),
+                    query.session_id.as_deref(),
+                    query.model_id.as_deref(),
+                    query.from.as_deref(),
+                    query.to.as_deref(),
+                    user_id,
+                    application_id,
+                    department_id
+                )?
+            };
             let row = row.ok_or_else(|| KernelError::Internal {
                 message: "usage summary aggregation returned no row".to_string(),
             })?;
@@ -6452,31 +6481,58 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
             let groups = match group_by {
                 None => None,
                 Some(dimension) => {
-                    let sql = match dimension {
-                        crate::usage::UsageGroupBy::User => {
-                            SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER
-                        }
-                        crate::usage::UsageGroupBy::Application => {
-                            SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION
-                        }
-                        crate::usage::UsageGroupBy::Department => {
-                            SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT
-                        }
+                    let rows = if tenant_wide {
+                        let sql = match dimension {
+                            crate::usage::UsageGroupBy::User => {
+                                SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER_TENANT
+                            }
+                            crate::usage::UsageGroupBy::Application => {
+                                SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION_TENANT
+                            }
+                            crate::usage::UsageGroupBy::Department => {
+                                SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT_TENANT
+                            }
+                        };
+                        pg_query!(
+                            pool,
+                            sql,
+                            tenant_id,
+                            query.agent_id.as_deref(),
+                            query.session_id.as_deref(),
+                            query.model_id.as_deref(),
+                            query.from.as_deref(),
+                            query.to.as_deref(),
+                            user_id,
+                            application_id,
+                            department_id
+                        )?
+                    } else {
+                        let sql = match dimension {
+                            crate::usage::UsageGroupBy::User => {
+                                SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER
+                            }
+                            crate::usage::UsageGroupBy::Application => {
+                                SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION
+                            }
+                            crate::usage::UsageGroupBy::Department => {
+                                SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT
+                            }
+                        };
+                        pg_query!(
+                            pool,
+                            sql,
+                            tenant_id,
+                            organization_id,
+                            query.agent_id.as_deref(),
+                            query.session_id.as_deref(),
+                            query.model_id.as_deref(),
+                            query.from.as_deref(),
+                            query.to.as_deref(),
+                            user_id,
+                            application_id,
+                            department_id
+                        )?
                     };
-                    let rows = pg_query!(
-                        pool,
-                        sql,
-                        tenant_id,
-                        organization_id,
-                        query.agent_id.as_deref(),
-                        query.session_id.as_deref(),
-                        query.model_id.as_deref(),
-                        query.from.as_deref(),
-                        query.to.as_deref(),
-                        user_id,
-                        application_id,
-                        department_id
-                    )?;
                     let mut groups = rows
                         .iter()
                         .map(|row| read_usage_group_row(row, dimension))
@@ -6520,24 +6576,45 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
             .transpose()?;
         let application_id = query.application_id.as_deref();
         let department_id = query.department_id.as_deref();
+        // API_SPEC §10.4.1: same resolved-scope selection as the summary.
+        let tenant_wide = organization_id == 0;
         self.with_pool(|pool| {
-            let rows = pg_query!(
-                pool,
-                SQL_LIST_AGENT_USAGE_RECORDS,
-                tenant_id,
-                organization_id,
-                query.agent_id.as_deref(),
-                query.session_id.as_deref(),
-                query.model_id.as_deref(),
-                query.from.as_deref(),
-                query.to.as_deref(),
-                cursor_created_at,
-                cursor_internal_id,
-                store_limit,
-                user_id,
-                application_id,
-                department_id
-            )?;
+            let rows = if tenant_wide {
+                pg_query!(
+                    pool,
+                    SQL_LIST_AGENT_USAGE_RECORDS_TENANT,
+                    tenant_id,
+                    query.agent_id.as_deref(),
+                    query.session_id.as_deref(),
+                    query.model_id.as_deref(),
+                    query.from.as_deref(),
+                    query.to.as_deref(),
+                    cursor_created_at,
+                    cursor_internal_id,
+                    store_limit,
+                    user_id,
+                    application_id,
+                    department_id
+                )?
+            } else {
+                pg_query!(
+                    pool,
+                    SQL_LIST_AGENT_USAGE_RECORDS,
+                    tenant_id,
+                    organization_id,
+                    query.agent_id.as_deref(),
+                    query.session_id.as_deref(),
+                    query.model_id.as_deref(),
+                    query.from.as_deref(),
+                    query.to.as_deref(),
+                    cursor_created_at,
+                    cursor_internal_id,
+                    store_limit,
+                    user_id,
+                    application_id,
+                    department_id
+                )?
+            };
             rows.iter()
                 .map(|row| {
                     let status_code: i16 = row.try_get("status").map_err(map_sqlx_error)?;
@@ -7264,6 +7341,60 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 .transpose()?
                 .unwrap_or(0);
             int64_to_u64(total, "total_count")
+        })
+    }
+
+    fn summarize_rows(&self, query: &AgentListQuery) -> KernelResult<AgentSummaryRecord> {
+        let tenant_id = u64_to_i64(query.tenant_id, "tenant_id")?;
+
+        let organization_id = u64_to_i64(query.organization_id.unwrap_or(0), "organization_id")?;
+        let owner_user_id = query
+            .owner_user_id
+            .map(|value| u64_to_i64(value, "owner_user_id"))
+            .transpose()?;
+        let include_deleted = query.include_deleted;
+        let search_query: Option<String> = query
+            .search_query
+            .as_ref()
+            .filter(|q| !is_blank(Some(q.as_str())))
+            .map(|q| format!("%{}%", trim(q).to_lowercase()));
+        let visibility_code = query.visibility.map(|visibility| visibility.as_db_code());
+        let status_code = query.status.map(|status| status.as_db_code());
+        let category_code = query.catalog_view.category_code();
+        let role_codes = query.catalog_view.role_codes();
+        let viewer_role_codes = query.viewer_role_codes.role_codes();
+
+        self.with_pool(|pool| {
+            let row = pg_query_optional!(
+                pool,
+                SQL_SUMMARIZE_AGENT,
+                tenant_id,
+                organization_id,
+                owner_user_id,
+                include_deleted,
+                search_query,
+                visibility_code,
+                category_code,
+                role_codes,
+                status_code,
+                query.role_restriction_enabled,
+                viewer_role_codes
+            )?;
+            let Some(row) = row else {
+                return Ok(AgentSummaryRecord::default());
+            };
+            let read = |column: &str| -> KernelResult<u64> {
+                int64_to_u64(
+                    row.try_get::<i64, _>(column).map_err(map_sqlx_error)?,
+                    column,
+                )
+            };
+            Ok(AgentSummaryRecord {
+                total: read("total_count")?,
+                active: read("active_count")?,
+                local_execution: read("local_execution_count")?,
+                archived: read("archived_count")?,
+            })
         })
     }
 
@@ -8757,10 +8888,10 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
             query.pagination.page_size.saturating_add(1),
             "pagination.page_size",
         )?;
-        let cursor_updated_at = query
+        let cursor_created_at = query
             .cursor
             .as_ref()
-            .map(|cursor| cursor.updated_at.as_str());
+            .map(|cursor| cursor.created_at.as_str());
         let cursor_session_internal_id = query
             .cursor
             .as_ref()
@@ -8779,7 +8910,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 owner_user_id,
                 status_code,
                 include_archived,
-                cursor_updated_at,
+                cursor_created_at,
                 cursor_session_internal_id,
                 store_limit
             )?;
@@ -12091,10 +12222,10 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
             .as_deref()
             .and_then(AgentTaskStatus::from_code)
             .map(|s| s.as_db_code());
-        let cursor_updated_at = query
+        let cursor_created_at = query
             .cursor
             .as_ref()
-            .map(|cursor| cursor.updated_at.as_str());
+            .map(|cursor| cursor.created_at.as_str());
         let cursor_id = query
             .cursor
             .as_ref()
@@ -12112,7 +12243,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 agent_id,
                 owner_user_id,
                 status_code,
-                cursor_updated_at,
+                cursor_created_at,
                 cursor_id,
                 limit
             )?;
@@ -14133,6 +14264,10 @@ WHERE tenant_id = $6 AND organization_id = $7 AND run_id = $8
             .transpose()?;
         let status = query.status.map(AgentTaskRunStatus::as_db_code);
         let trigger_kind = query.trigger_kind.map(AgentTaskTriggerKind::as_db_code);
+        let cursor_created_at = query
+            .cursor
+            .as_ref()
+            .map(|cursor| cursor.created_at.as_str());
         let cursor_id = query
             .cursor
             .as_ref()
@@ -14149,6 +14284,7 @@ WHERE tenant_id = $6 AND organization_id = $7 AND run_id = $8
                     .bind(owner_user_id)
                     .bind(status)
                     .bind(trigger_kind)
+                    .bind(cursor_created_at)
                     .bind(cursor_id)
                     .bind(limit)
                     .fetch_all(pool.pool())
@@ -14164,7 +14300,10 @@ WHERE tenant_id = $6 AND organization_id = $7 AND run_id = $8
     ) -> KernelResult<Vec<AgentTaskRunAttemptRecord>> {
         let tenant_id = u64_to_i64(query.tenant_id, "tenant_id")?;
         let organization_id = u64_to_i64(query.organization_id, "organization_id")?;
-        let cursor_attempt_no = query.cursor.as_ref().map(|cursor| cursor.attempt_no as i16);
+        let cursor_created_at = query
+            .cursor
+            .as_ref()
+            .map(|cursor| cursor.created_at.as_str());
         let cursor_id = query
             .cursor
             .as_ref()
@@ -14178,7 +14317,7 @@ WHERE tenant_id = $6 AND organization_id = $7 AND run_id = $8
                     .bind(tenant_id)
                     .bind(organization_id)
                     .bind(&query.run_id)
-                    .bind(cursor_attempt_no)
+                    .bind(cursor_created_at)
                     .bind(cursor_id)
                     .bind(limit)
                     .fetch_all(pool.pool())
@@ -16264,6 +16403,19 @@ mod tests {
     use sdkwork_agent_kernel::{KernelError, KernelEvent, KernelEventSeverity, KernelEventSource};
     #[cfg(feature = "postgres-sync")]
     use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+
+    #[cfg(feature = "postgres-sync")]
+    #[test]
+    fn task_run_and_attempt_pages_order_and_cursor_by_creation_time() {
+        assert!(super::SQL_LIST_TASK_RUNS_CURSOR
+            .contains("AND ($7::timestamptz IS NULL OR (r.created_at, r.id) < ($7::timestamptz, $8::bigint))"));
+        assert!(super::SQL_LIST_TASK_RUNS_CURSOR.contains("ORDER BY r.created_at DESC, r.id DESC"));
+        assert!(super::SQL_LIST_TASK_RUNS_CURSOR.contains("LIMIT $9"));
+        assert!(super::SQL_LIST_TASK_RUN_ATTEMPTS_CURSOR
+            .contains("AND ($4::timestamptz IS NULL OR (a.created_at, a.id) < ($4::timestamptz, $5::bigint))"));
+        assert!(super::SQL_LIST_TASK_RUN_ATTEMPTS_CURSOR
+            .contains("ORDER BY a.created_at DESC, a.id DESC"));
+    }
 
     #[cfg(feature = "postgres-sync")]
     #[test]

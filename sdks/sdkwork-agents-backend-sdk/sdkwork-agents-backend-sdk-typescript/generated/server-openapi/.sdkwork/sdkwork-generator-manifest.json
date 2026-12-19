@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "07b8cf61e2392a41a92d513ba31fad959bc793448a86782bd19b1a0ee28a620d"
+      "sha256": "dbc224317fdd2381070bd1a711bd277ff33c7e1398aa0f80dd79b0e472c4ab2d"
     },
     {
       "path": "src/api/base.ts",
@@ -337,6 +337,14 @@
     {
       "path": "src/types/agent-status.ts",
       "sha256": "39c6e764d4802c4567a07cd86c1f3fb4b65f18bf6907f03f51ae9790acf5e335"
+    },
+    {
+      "path": "src/types/agent-summary-response.ts",
+      "sha256": "5e1c8c1dfe3d005c398cf29b8275402e991097f9a323ffb3c25512ea0c478206"
+    },
+    {
+      "path": "src/types/agent-summary.ts",
+      "sha256": "32bcf0a00689025e2fa10722e6b5f4b8d07253916fa5abd0ce2817b5d6994987"
     },
     {
       "path": "src/types/agent-task-list-response.ts",
@@ -643,6 +651,14 @@
       "sha256": "5fa8378d29a133887f953bee776a9275ab5d611614d43055c7dea2bc257e4f6a"
     },
     {
+      "path": "src/types/expert-summary-response.ts",
+      "sha256": "a819b3a2140e327b5fc340ba70f484e1de0e180dc4c0837bb4d9a87b63cd7160"
+    },
+    {
+      "path": "src/types/expert-summary.ts",
+      "sha256": "28f6a7949e5837af23953e684f7e18634b8cdd1971040de81f72e899c6015774"
+    },
+    {
       "path": "src/types/expert-team-list-response.ts",
       "sha256": "77649bedcf0a9e4b24ba082aecd1b0781c51ea11198ac6dfadd1f8acbf60cd71"
     },
@@ -684,7 +700,7 @@
     },
     {
       "path": "src/types/index.ts",
-      "sha256": "fee577e212c4494f0727123d8772d237c69a04c20810bd610789cd44f56211c3"
+      "sha256": "47c5a3ac99716e0ff462187e6c619777b1be93bba724bbcb13ac6741af0ea6c6"
     },
     {
       "path": "src/types/int64-string.ts",

@@ -578,7 +578,8 @@ impl AgentCategoryStore for InMemoryAgentCategoryStore {
         items.sort_by(|left, right| {
             left.sort_order
                 .cmp(&right.sort_order)
-                .then(left.category_code.cmp(&right.category_code))
+                .then_with(|| right.created_at.cmp(&left.created_at))
+                .then_with(|| right.id.cmp(&left.id))
         });
         Ok(items)
     }
@@ -755,7 +756,7 @@ impl AgentCategoryStore for PostgresAgentCategoryStore {
         let query = format!(
             "SELECT {CATEGORY_SELECT} FROM ai_agent_category \
              WHERE tenant_id = $1 AND organization_id = $2 AND deleted_at IS NULL \
-             ORDER BY sort_order ASC, category_code ASC"
+             ORDER BY sort_order ASC, created_at DESC, id DESC"
         );
         let rows = crate::pg_query!(
             self.pool,
@@ -1313,5 +1314,39 @@ mod tests {
             build_category_uuid(1, 2, "education"),
             build_category_uuid(1, 3, "education")
         );
+    }
+
+    #[test]
+    fn list_keeps_explicit_sort_order_and_falls_back_to_newest_on_ties() {
+        let store = InMemoryAgentCategoryStore::new();
+        {
+            let mut records = store.locked().expect("category store lock");
+            let mut curated = record(1, "curated", None, AgentCategoryStatus::Active);
+            curated.sort_order = 5;
+            curated.created_at = "2026-01-01T00:00:00.000Z".to_owned();
+            let mut older = record(2, "older", None, AgentCategoryStatus::Active);
+            older.sort_order = 0;
+            older.created_at = "2026-02-01T00:00:00.000Z".to_owned();
+            let mut newer = record(3, "newer", None, AgentCategoryStatus::Active);
+            newer.sort_order = 0;
+            newer.created_at = "2026-03-01T00:00:00.000Z".to_owned();
+            for category in [curated, older, newer] {
+                records.insert(
+                    (
+                        category.tenant_id as u64,
+                        category.organization_id as u64,
+                        category.category_code.clone(),
+                    ),
+                    category,
+                );
+            }
+        }
+        let codes = store
+            .list(1, 0)
+            .expect("list categories")
+            .into_iter()
+            .map(|category| category.category_code)
+            .collect::<Vec<_>>();
+        assert_eq!(codes, vec!["newer", "older", "curated"]);
     }
 }

@@ -788,6 +788,7 @@ fn run_and_attempt_keyset_pagination_is_continuous_and_scope_bound() {
         .map(|run| run.run_id.clone())
         .collect::<Vec<_>>();
     let run_cursor = TaskRunCursor {
+        created_at: first_page[1].created_at.clone(),
         run_internal_id: first_page[1].id,
         scope_fingerprint: first_query.scope_fingerprint(),
     };
@@ -866,7 +867,7 @@ fn attempt_keyset_cursor_tracks_compound_sort_position() {
     assert_eq!(first_page.len(), 2);
     assert_eq!(first_page[0].attempt_no, 3);
     let cursor = TaskRunAttemptCursor {
-        attempt_no: first_page[0].attempt_no,
+        created_at: first_page[0].created_at.clone(),
         attempt_internal_id: first_page[0].id,
         scope_fingerprint: first_query.scope_fingerprint(),
     };

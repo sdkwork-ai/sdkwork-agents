@@ -22,10 +22,10 @@ use sdkwork_web_core::{WebApiSurface, WebRequestContext};
 use serde::{Deserialize, Serialize};
 
 use crate::expert_catalog::{
-    normalize_catalog_locale, persona_locale_candidates, ExpertCatalogStore, ExpertCollectionRow,
-    ExpertDivisionRecord, ExpertFeaturedShelfCommand, ExpertFeaturedShelfRecord, ExpertPageFilter,
-    ExpertPersonaRecord, ExpertRecord, ExpertTeamCommand, ExpertTeamMemberRow, ExpertTeamRow,
-    EXPERT_CATALOG_LOCALES,
+    normalize_catalog_locale, persona_locale_candidates, summarize_expert_rows, ExpertCatalogStore,
+    ExpertCollectionRow, ExpertDivisionRecord, ExpertFeaturedShelfCommand,
+    ExpertFeaturedShelfRecord, ExpertPageFilter, ExpertPersonaRecord, ExpertRecord,
+    ExpertTeamCommand, ExpertTeamMemberRow, ExpertTeamRow, EXPERT_CATALOG_LOCALES,
 };
 use crate::expert_catalog::{team_row_from_command, validate_expert_team_command};
 use crate::http::AgentHttpState;
@@ -77,6 +77,7 @@ pub(crate) fn backend_routes() -> Router<AgentHttpState> {
             get(list_expert_divisions),
         )
         .route("/backend/v3/api/ai/experts", get(list_experts))
+        .route("/backend/v3/api/ai/experts/summary", get(summarize_experts))
         .route("/backend/v3/api/ai/experts/{slug}", get(retrieve_expert))
         .route(
             "/backend/v3/api/ai/expert_teams",
@@ -117,6 +118,16 @@ pub struct ExpertListQuery {
     pub page: Option<i64>,
     #[serde(default)]
     pub page_size: Option<i64>,
+    #[serde(default)]
+    pub division: Option<String>,
+    #[serde(default)]
+    pub q: Option<String>,
+}
+
+/// `agents.experts.summary.retrieve` accepts the list filters but not
+/// pagination: the counters always describe every matching expert row.
+#[derive(Debug, Default, Deserialize)]
+pub struct ExpertSummaryQuery {
     #[serde(default)]
     pub division: Option<String>,
     #[serde(default)]
@@ -630,6 +641,68 @@ async fn list_experts(
             page_size,
             selected.total_items,
         ))
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExpertSummaryResponse {
+    #[serde(with = "sdkwork_utils_rust::serde_uint64")]
+    total: u64,
+    #[serde(with = "sdkwork_utils_rust::serde_uint64")]
+    featured: u64,
+}
+
+/// `agents.experts.summary.retrieve`: count every expert catalog row matching
+/// the list filters, across all pages, within the same resolved tenant and
+/// organization scope as `agents.experts.list`.
+async fn summarize_experts(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    query: Result<Query<ExpertSummaryQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let result: ApiResult<ExpertSummaryResponse> = async {
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let role_codes = context.viewer_role_codes.clone();
+        let (tenant_id, organization_id) = scope_ids(context)?;
+        let viewer = expert_viewer(
+            state.expert_catalog_store.as_ref(),
+            web_ctx.api_surface.clone(),
+            role_codes,
+            tenant_id,
+        )?;
+        let division = normalize_division_filter(query.division.as_deref());
+        let keyword = normalize_keyword(query.q.as_deref());
+        let summary = if keyword.is_some() {
+            // A keyword search reads the localized name/description and tags,
+            // exactly like the list's `q` path, so the same in-memory filter
+            // over every row defines both the page and its counters.
+            let rows = state
+                .expert_catalog_store
+                .experts(tenant_id, organization_id)
+                .map_err(ApiProblem::from_kernel_error)?
+                .into_iter()
+                .filter(|expert| viewer.visible(&expert.allowed_role_codes))
+                .filter(|expert| expert_matches(expert, division.as_deref(), keyword.as_deref()))
+                .collect::<Vec<_>>();
+            summarize_expert_rows(rows.iter())
+        } else {
+            let filter = ExpertPageFilter {
+                division_code: division,
+                viewer_role_codes: viewer.role_filter(),
+            };
+            state
+                .expert_catalog_store
+                .expert_summary(tenant_id, organization_id, &filter)
+                .map_err(ApiProblem::from_kernel_error)?
+        };
+        Ok(ExpertSummaryResponse {
+            total: summary.total,
+            featured: summary.featured,
+        })
     }
     .await;
     finish_api_json(&web_ctx, result)
@@ -1319,6 +1392,8 @@ mod tests {
 
     fn team(_locale: &str) -> ExpertTeamRow {
         ExpertTeamRow {
+            id: 1,
+            created_at: "2026-11-20T00:00:00.000Z".to_owned(),
             team_id: "team-product".to_owned(),
             category_code: Some("expert-product".to_owned()),
             avatar_uri: Some("drive://spaces/space-1/nodes/avatar-1".to_owned()),
@@ -1447,6 +1522,7 @@ mod tests {
     fn serves_collections_with_both_locales_and_ordered_members() {
         let collection = ExpertCollectionRow {
             id: 1,
+            created_at: "2026-11-20T00:00:00.000Z".to_owned(),
             uuid: "uuid-collection-ecommerce".to_owned(),
             tenant_id: 1,
             organization_id: 0,
