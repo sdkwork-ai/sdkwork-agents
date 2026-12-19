@@ -160,6 +160,7 @@ pub use sql::{
     SQL_LIST_AGENT_USAGE_RECORDS, SQL_LIST_AGENT_VERSIONS, SQL_LIST_MCP_MARKETPLACE_SLOTS,
     SQL_LIST_RUNTIME_EXECUTIONS, SQL_LIST_STALE_RUNTIME_EXECUTIONS, SQL_LIST_WEBHOOK_SUBSCRIPTIONS,
     SQL_SELECT_ACTIVE_AGENT_PROVIDER_BINDING, SQL_SELECT_AGENT_BY_TENANT_AND_AGENT_ID,
+    SQL_SELECT_AGENT_BY_TENANT_ORGANIZATION_AND_AGENT_ID,
     SQL_SELECT_AGENT_COMPOSITION_SLOT, SQL_SELECT_AGENT_PROVIDER_BINDING, SQL_SELECT_AGENT_VERSION,
     SQL_SELECT_AGENT_VISIBILITY_POLICY, SQL_SELECT_RUNTIME_EXECUTION, SQL_SELECT_WEBHOOK_DELIVERY,
     SQL_SELECT_WEBHOOK_SUBSCRIPTION, SQL_SUMMARIZE_AGENT, SQL_SUMMARIZE_AGENT_USAGE,
@@ -2953,6 +2954,12 @@ pub trait AgentRepositoryAdapter: Send + Sync {
     fn insert_row(&self, row: AgentBusinessRow) -> KernelResult<()>;
     fn update_row(&self, row: AgentBusinessRow) -> KernelResult<()>;
     fn get_row(&self, tenant_id: u64, agent_id: &str) -> KernelResult<Option<AgentBusinessRow>>;
+    fn get_row_in_organization(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        agent_id: &str,
+    ) -> KernelResult<Option<AgentBusinessRow>>;
     fn list_rows(&self, query: &AgentListQuery) -> KernelResult<Vec<AgentBusinessRow>>;
     fn count_rows(&self, query: &AgentListQuery) -> KernelResult<u64>;
     fn summarize_rows(&self, query: &AgentListQuery) -> KernelResult<AgentSummaryRecord>;
@@ -3667,6 +3674,18 @@ where
     fn get(&self, tenant_id: u64, agent_id: &str) -> KernelResult<Option<AgentBusinessRecord>> {
         self.adapter
             .get_row(tenant_id, agent_id)?
+            .map(AgentBusinessRow::into_record)
+            .transpose()
+    }
+
+    fn get_in_organization(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        agent_id: &str,
+    ) -> KernelResult<Option<AgentBusinessRecord>> {
+        self.adapter
+            .get_row_in_organization(tenant_id, organization_id, agent_id)?
             .map(AgentBusinessRow::into_record)
             .transpose()
     }
@@ -7238,6 +7257,26 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 pool,
                 SQL_SELECT_AGENT_BY_TENANT_AND_AGENT_ID,
                 tenant_id,
+                agent_id
+            )?;
+            row.map(pg_row_to_agent_business_row).transpose()
+        })
+    }
+
+    fn get_row_in_organization(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        agent_id: &str,
+    ) -> KernelResult<Option<AgentBusinessRow>> {
+        let tenant_id = u64_to_i64(tenant_id, "tenant_id")?;
+        let organization_id = u64_to_i64(organization_id, "organization_id")?;
+        self.with_pool(|pool| {
+            let row = pg_query_optional!(
+                pool,
+                SQL_SELECT_AGENT_BY_TENANT_ORGANIZATION_AND_AGENT_ID,
+                tenant_id,
+                organization_id,
                 agent_id
             )?;
             row.map(pg_row_to_agent_business_row).transpose()

@@ -130,7 +130,7 @@ pub struct ExpertPageRecord {
     pub total_items: u64,
 }
 
-/// Tenant-wide expert catalog counters for one [`ExpertPageFilter`].
+/// Expert catalog counters for one [`ExpertPageFilter`] in one resolved scope.
 ///
 /// `total` counts every matching expert; `featured` counts matching experts
 /// whose `badge_code` is present and non-blank after trimming.
@@ -1383,7 +1383,9 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
         _tenant_id: u64,
         _organization_id: u64,
     ) -> KernelResult<Vec<ExpertDivisionRecord>> {
-        Ok(self.divisions.lock().unwrap().clone())
+        let mut divisions = self.divisions.lock().unwrap().clone();
+        divisions.sort_by(|a, b| a.sort_order.cmp(&b.sort_order));
+        Ok(divisions)
     }
 
     fn experts(&self, _tenant_id: u64, _organization_id: u64) -> KernelResult<Vec<ExpertRecord>> {
@@ -1451,13 +1453,13 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
         expert_agent_id: &str,
         locale: &str,
     ) -> KernelResult<Option<ExpertPersonaRecord>> {
-        Ok(self
-            .personas
+        let persona = self.personas
             .lock()
             .unwrap()
             .iter()
             .find(|persona| persona.expert_agent_id == expert_agent_id && persona.locale == locale)
-            .cloned())
+            .cloned();
+        Ok(persona)
     }
 
     fn personas(
@@ -1908,6 +1910,7 @@ static EXPERT_PAGE_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|
     format!(
         "WITH page AS ( \
              SELECT a.agent_id, a.tenant_id, a.organization_id, a.display_name, a.description, \
+                    a.created_at, a.id, \
                     a.expert_slug, a.expert_emoji, a.expert_division_code, \
                     a.tags_json, a.allowed_role_codes, \
                     count(*) OVER () AS total_items \
@@ -1925,7 +1928,8 @@ static EXPERT_PAGE_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new(|
              LIMIT $3 OFFSET $4 \
          ) \
          SELECT {EXPERT_SELECT}, a.total_items FROM page a \
-         {EXPERT_PAGE_TRANSLATIONS} {EXPERT_PROFILE_JOIN}"
+         {EXPERT_PAGE_TRANSLATIONS} {EXPERT_PROFILE_JOIN} \
+         ORDER BY a.created_at DESC, a.id DESC"
     )
 });
 
@@ -1942,7 +1946,7 @@ const EXPERT_PAGE_COUNT_SQL: &str = "SELECT count(*) AS total_items FROM ai_agen
             OR jsonb_array_length(a.allowed_role_codes) = 0 \
             OR a.allowed_role_codes ?| $4::text[])";
 
-/// Whole-catalog expert counters for the shared tenant-wide lane, with the same
+/// Whole-catalog expert counters for one exact tenant/organization lane, with the same
 /// filters and tenant/organization predicate as [`EXPERT_PAGE_COUNT_SQL`].
 /// `featured_items` mirrors the admin badge check: a present profile badge
 /// that is non-blank after trimming.
@@ -2012,22 +2016,16 @@ static EXPERT_DETAIL_SQL: std::sync::LazyLock<String> = std::sync::LazyLock::new
 /// rows carry; keying on `category_code` alone silently counted zero for
 /// experts whose manifest carries only the division projection.
 ///
-/// Scope is the caller's organization plus the tenant-wide sentinel `0`:
-/// the seeded taxonomy lives at organization `0`, and an
-/// organization-scoped session (whose numeric scope is never the sentinel)
-/// must still see it. When both scopes carry the same division, the
-/// caller's own row wins (`DISTINCT ON` ordered by scope preference). The
-/// winner is picked before the active/not-deleted filter applies, so a
-/// caller's disabled or deleted override hides the seeded row for that
-/// organization instead of falling back to it; filtering before the
-/// `DISTINCT ON` would resurrect a division the caller turned off.
+/// Scope is the exact resolved tenant and organization lane. A tenant login
+/// reads the tenant-global `0` lane; an organization login reads its own
+/// positive lane. There is no union with seeded rows from another lane.
 #[cfg(feature = "postgres-sync")]
 const EXPERT_DIVISIONS_SQL: &str = "WITH visible_categories AS ( \
         SELECT DISTINCT ON (c.category_code) c.* \
         FROM ai_agent_category c \
-        WHERE c.tenant_id = $1 AND c.organization_id IN ($2, 0) \
+        WHERE c.tenant_id = $1 AND c.organization_id = $2 \
+          AND c.deleted_at IS NULL AND c.status = 1 \
           AND c.category_code LIKE 'expert-%' \
-        ORDER BY c.category_code, (c.organization_id = $2) DESC \
     ) \
     SELECT vc.category_code, \
         COALESCE((SELECT t.value FROM ai_agent_category_translation t \
@@ -2048,7 +2046,7 @@ const EXPERT_DIVISIONS_SQL: &str = "WITH visible_categories AS ( \
         FROM ( \
             SELECT COALESCE(NULLIF(a.expert_division_code, ''), NULLIF(a.category_code, '')) AS raw_code \
             FROM ai_agent a \
-            WHERE a.tenant_id = $1 AND a.organization_id IN ($2, 0) \
+            WHERE a.tenant_id = $1 AND a.organization_id = $2 \
               AND a.deleted_at IS NULL AND a.status = 1 \
               AND a.manifest_json->>'domain' = 'experts' \
               AND a.manifest_json->>'manifest_type' = 'agent' \
@@ -2181,15 +2179,6 @@ impl PostgresExpertCatalogStore {
         if let Some(cache) = &self.cache {
             cache.mark_dirty();
         }
-    }
-
-    /// The tenant-wide lane expert rows, served from the published snapshot when
-    /// this process holds one so an organization-scoped read stays cache-backed.
-    fn shared_scope_experts(&self, tenant_id: u64) -> KernelResult<Vec<ExpertRecord>> {
-        if let Some(snapshot) = self.snapshot(tenant_id, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID) {
-            return Ok(snapshot.rows.clone());
-        }
-        load_scope_experts(&self.pool, tenant_id, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID)
     }
 
     /// One expert row read from exactly one organization lane.
@@ -2473,49 +2462,6 @@ pub const EXPERT_CATALOG_DEFAULT_TENANT_ID: u64 = 100_001;
 /// Organization lane the expert catalog is seeded and served for.
 #[cfg(feature = "postgres-sync")]
 pub const EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID: u64 = 0;
-
-/// Whether `organization_id` is the tenant-wide lane the catalog is seeded in.
-#[cfg(feature = "postgres-sync")]
-fn is_shared_catalog_scope(organization_id: u64) -> bool {
-    organization_id == EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID
-}
-
-/// The catalog lanes one request reads, caller's own lane first.
-///
-/// `database/seeds/common/003_expert_catalog.sql` writes the authored catalog at
-/// organization `0` ([`EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID`]), and
-/// `EXPERTS_CATALOG_SPEC` section 3 makes visibility the caller's **tenant**
-/// scope, so an organization-scoped session (whose numeric scope is never the
-/// sentinel) must still see the seeded catalog. The caller's own lane is read
-/// first so an organization that curates its own expert, team or shelf overrides
-/// the shared row instead of seeing it twice.
-#[cfg(feature = "postgres-sync")]
-fn catalog_read_scopes(organization_id: u64) -> impl Iterator<Item = u64> {
-    std::iter::once(organization_id)
-        .chain((!is_shared_catalog_scope(organization_id)).then_some(
-            EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID,
-        ))
-}
-
-/// Append the shared-lane rows the caller's own lane does not override.
-///
-/// `key` is the catalog identity of a row (`slug`, `team_id`, `collection_code`,
-/// `expert_agent_id`): a row the caller's lane already carries wins, so a merged
-/// read never serves two rows for one catalog entry.
-#[cfg(feature = "postgres-sync")]
-fn merge_catalog_scopes<T, K, F>(own: Vec<T>, shared: Vec<T>, key: F) -> Vec<T>
-where
-    K: std::hash::Hash + Eq,
-    F: Fn(&T) -> K,
-{
-    if shared.is_empty() {
-        return own;
-    }
-    let mut seen: std::collections::HashSet<K> = own.iter().map(&key).collect();
-    let mut merged = own;
-    merged.extend(shared.into_iter().filter(|row| seen.insert(key(row))));
-    merged
-}
 
 /// Optional override of the tenant the snapshot is filled for.
 #[cfg(feature = "postgres-sync")]
@@ -2875,18 +2821,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
     }
 
     fn experts(&self, tenant_id: u64, organization_id: u64) -> KernelResult<Vec<ExpertRecord>> {
-        if is_shared_catalog_scope(organization_id) {
-            return load_scope_experts(&self.pool, tenant_id, organization_id);
-        }
-        // The seeded catalog lives in the tenant-wide lane, so an
-        // organization-scoped read is its own lane plus that shared lane, each
-        // already in catalog order. The caller's own rows stay first, so an
-        // org-authored expert overrides the seeded row with the same slug.
-        let own = load_scope_experts(&self.pool, tenant_id, organization_id)?;
-        let shared = self.shared_scope_experts(tenant_id)?;
-        Ok(merge_catalog_scopes(own, shared, |row: &ExpertRecord| {
-            row.slug.clone()
-        }))
+        load_scope_experts(&self.pool, tenant_id, organization_id)
     }
 
     fn expert_page(
@@ -2903,17 +2838,6 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         // exact total; any other scope keeps the statement path below.
         if let Some(snapshot) = self.snapshot(tenant_id, organization_id) {
             return Ok(snapshot.expert_page(filter, page, page_size));
-        }
-        if !is_shared_catalog_scope(organization_id) {
-            // The page statement reads one lane. An organization-scoped reader
-            // reads the seeded tenant-wide lane as well, so its page is sliced
-            // from the merged row set with the same in-memory filter and the
-            // same `LIMIT`/`OFFSET` arithmetic the snapshot path uses, keeping
-            // the page and its total on one row set.
-            let rows = self.experts(tenant_id, organization_id)?;
-            let merged =
-                ExpertCatalogSnapshot::new(tenant_id, organization_id, rows, Vec::new(), 0);
-            return Ok(merged.expert_page(filter, page, page_size));
         }
         let page_size = page_size.max(1);
         let offset = (page.max(1) - 1).saturating_mul(page_size);
@@ -2969,14 +2893,6 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
                 snapshot.rows.iter().filter(|expert| filter.matches(expert)),
             ));
         }
-        if !is_shared_catalog_scope(organization_id) {
-            // Mirror `expert_page`: an organization-scoped read merges its own
-            // lane with the tenant-wide seeded lane before applying filters.
-            let rows = self.experts(tenant_id, organization_id)?;
-            return Ok(summarize_expert_rows(
-                rows.iter().filter(|expert| filter.matches(expert)),
-            ));
-        }
         let row = crate::pg_query!(
             self.pool,
             sqlx::AssertSqlSafe(EXPERT_SUMMARY_SQL.as_str()),
@@ -3002,14 +2918,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         organization_id: u64,
         slug: &str,
     ) -> KernelResult<Option<ExpertRecord>> {
-        // The caller's own lane first: an org-authored expert overrides the
-        // seeded row that carries the same catalog slug.
-        for scope in catalog_read_scopes(organization_id) {
-            if let Some(row) = self.expert_in(tenant_id, scope, slug)? {
-                return Ok(Some(row));
-            }
-        }
-        Ok(None)
+        self.expert_in(tenant_id, organization_id, slug)
     }
 
     fn persona(
@@ -3019,12 +2928,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         expert_agent_id: &str,
         locale: &str,
     ) -> KernelResult<Option<ExpertPersonaRecord>> {
-        for scope in catalog_read_scopes(organization_id) {
-            if let Some(row) = self.persona_in(tenant_id, scope, expert_agent_id, locale)? {
-                return Ok(Some(row));
-            }
-        }
-        Ok(None)
+        self.persona_in(tenant_id, organization_id, expert_agent_id, locale)
     }
 
     fn personas(
@@ -3033,42 +2937,11 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         organization_id: u64,
         locale: &str,
     ) -> KernelResult<Vec<ExpertPersonaRecord>> {
-        let own = self.personas_in(tenant_id, organization_id, locale)?;
-        if is_shared_catalog_scope(organization_id) {
-            return Ok(own);
-        }
-        let shared =
-            self.personas_in(tenant_id, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID, locale)?;
-        let mut rows = merge_catalog_scopes(own, shared, |row: &ExpertPersonaRecord| {
-            row.expert_agent_id.clone()
-        });
-        rows.sort_by(|left, right| {
-            right
-                .created_at
-                .cmp(&left.created_at)
-                .then_with(|| right.id.cmp(&left.id))
-        });
-        Ok(rows)
+        self.personas_in(tenant_id, organization_id, locale)
     }
 
     fn teams(&self, tenant_id: u64, organization_id: u64) -> KernelResult<Vec<ExpertTeamRow>> {
-        let own = self.teams_in(tenant_id, organization_id)?;
-        if is_shared_catalog_scope(organization_id) {
-            return Ok(own);
-        }
-        // The seeded teams live in the tenant-wide lane, so an
-        // organization-scoped roster is its own lanes' teams plus the seeded
-        // ones, re-sorted into the catalog order the tables define. A team the
-        // organization curates under a seeded `team_id` replaces it.
-        let shared = self.teams_in(tenant_id, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID)?;
-        let mut rows = merge_catalog_scopes(own, shared, |team: &ExpertTeamRow| team.team_id.clone());
-        rows.sort_by(|left, right| {
-            left.sort_order
-                .cmp(&right.sort_order)
-                .then_with(|| right.created_at.cmp(&left.created_at))
-                .then_with(|| right.id.cmp(&left.id))
-        });
-        Ok(rows)
+        self.teams_in(tenant_id, organization_id)
     }
 
     fn team(
@@ -3077,12 +2950,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         organization_id: u64,
         team_id: &str,
     ) -> KernelResult<Option<ExpertTeamRow>> {
-        for scope in catalog_read_scopes(organization_id) {
-            if let Some(team) = self.team_in(tenant_id, scope, team_id)? {
-                return Ok(Some(team));
-            }
-        }
-        Ok(None)
+        self.team_in(tenant_id, organization_id, team_id)
     }
 
     fn set_team_role_codes(
@@ -3351,23 +3219,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         tenant_id: u64,
         organization_id: u64,
     ) -> KernelResult<Vec<ExpertCollectionRow>> {
-        let own = self.collections_in(tenant_id, organization_id)?;
-        if is_shared_catalog_scope(organization_id) {
-            return Ok(own);
-        }
-        // The seeded shelves live in the tenant-wide lane; an organization sees
-        // them plus its own curation, ordered as the catalog table orders it.
-        let shared = self.collections_in(tenant_id, EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID)?;
-        let mut rows = merge_catalog_scopes(own, shared, |collection: &ExpertCollectionRow| {
-            collection.collection_code.clone()
-        });
-        rows.sort_by(|left, right| {
-            left.sort_order
-                .cmp(&right.sort_order)
-                .then_with(|| right.created_at.cmp(&left.created_at))
-                .then_with(|| right.id.cmp(&left.id))
-        });
-        Ok(rows)
+        self.collections_in(tenant_id, organization_id)
     }
 
     fn collection(
@@ -3376,12 +3228,7 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         organization_id: u64,
         collection_code: &str,
     ) -> KernelResult<Option<ExpertCollectionRow>> {
-        for scope in catalog_read_scopes(organization_id) {
-            if let Some(collection) = self.collection_in(tenant_id, scope, collection_code)? {
-                return Ok(Some(collection));
-            }
-        }
-        Ok(None)
+        self.collection_in(tenant_id, organization_id, collection_code)
     }
 
     fn featured_shelves(
@@ -3773,48 +3620,6 @@ mod tests {
             published_at: Some("2026-11-20T00:00:00Z".to_owned()),
             allowed_role_codes: Vec::new(),
         }
-    }
-
-    /// The catalog is seeded in the tenant-wide lane, so an organization-scoped
-    /// reader must read it too (`EXPERTS_CATALOG_SPEC` section 3: visibility is
-    /// the caller's tenant scope).
-    ///
-    /// Production regression: an enterprise (ORGANIZATION-scope) admin session
-    /// read zero experts, teams and shelves because every catalog statement
-    /// scoped on the exact organization lane, while
-    /// `database/seeds/common/003_expert_catalog.sql` seeds lane `0`.
-    #[test]
-    fn catalog_reads_cover_the_tenant_wide_seeded_lane() {
-        assert_eq!(
-            catalog_read_scopes(0).collect::<Vec<_>>(),
-            vec![0],
-            "the seeded lane is read once, never twice"
-        );
-        assert_eq!(
-            catalog_read_scopes(200_001).collect::<Vec<_>>(),
-            vec![200_001, 0],
-            "an organization lane is followed by the seeded tenant-wide lane"
-        );
-    }
-
-    /// A merged read never serves two rows for one catalog entry: the caller's
-    /// own lane wins, so an organization that curates its own expert or team
-    /// overrides the seeded row instead of duplicating it.
-    #[test]
-    fn merged_scopes_keep_the_callers_own_catalog_row() {
-        let merged = merge_catalog_scopes(
-            vec![expert("shared-slug", "design")],
-            vec![expert("shared-slug", "finance"), expert("seeded", "data")],
-            |row: &ExpertRecord| row.slug.clone(),
-        );
-        assert_eq!(merged.len(), 2, "one row per catalog slug");
-        assert_eq!(merged[0].slug, "shared-slug");
-        assert_eq!(
-            merged[0].division_code, "design",
-            "the caller's own row overrides the seeded row"
-        );
-        assert_eq!(merged[1].slug, "seeded");
-        assert_eq!(merged[1].division_code, "data");
     }
 
     /// A process can compose the Agents app-api and backend-api surfaces
@@ -4625,19 +4430,18 @@ mod tests {
         // The division counts aggregate once; a correlated `count(*)` per
         // division is what made the taxonomy read scale with the agent table.
         // They key on the generated division column the expert reads serve
-        // (with the category code as fallback), and the taxonomy read also
-        // sees the tenant-wide sentinel scope the catalog is seeded under.
+        // (with the category code as fallback), and the taxonomy read binds the
+        // same exact scope as the expert rows it counts.
         assert!(EXPERT_DIVISIONS_SQL
             .contains("COALESCE(NULLIF(a.expert_division_code, ''), NULLIF(a.category_code, ''))"));
-        assert!(EXPERT_DIVISIONS_SQL.contains("organization_id IN ($2, 0)"));
+        assert!(EXPERT_DIVISIONS_SQL.contains("organization_id = $2"));
+        assert!(!EXPERT_DIVISIONS_SQL.contains("organization_id IN ("));
+        assert!(!EXPERT_FILL_SQL.contains("organization_id IN ("));
         assert!(EXPERT_DIVISIONS_SQL.contains("DISTINCT ON (c.category_code)"));
         assert!(EXPERT_DIVISIONS_SQL.contains("a.manifest_json->>'domain' = 'experts'"));
         assert!(!EXPERT_DIVISIONS_SQL.contains("(SELECT count(*)"));
-        // The scope winner is picked before the active/not-deleted filter,
-        // so a caller's disabled or deleted override hides the seeded row
-        // instead of resurrecting it.
         assert!(EXPERT_DIVISIONS_SQL.contains("WHERE vc.status = 1 AND vc.deleted_at IS NULL"));
-        assert!(!EXPERT_DIVISIONS_SQL.contains("AND c.deleted_at IS NULL AND c.status = 1"));
+        assert!(EXPERT_DIVISIONS_SQL.contains("AND c.deleted_at IS NULL AND c.status = 1"));
         assert!(EXPERT_DIVISIONS_SQL
             .contains("ORDER BY vc.sort_order ASC, vc.created_at DESC, vc.id DESC"));
     }
@@ -4820,6 +4624,7 @@ mod tests {
         async fn insert(
             pool: &sqlx::PgPool,
             id: i64,
+            organization_id: i64,
             slug: &str,
             display_name: &str,
             division: &str,
@@ -4840,9 +4645,9 @@ mod tests {
                      display_name, description, manifest_json, implementation_type,
                      status, visibility, tags_json, allowed_role_codes,
                      created_at, updated_at, version
-                 ) VALUES ($1, $2, 100001, 0, 100, $3, $4, $5, $6, $7::jsonb,
+                 ) VALUES ($1, $2, 100001, $9, 100, $3, $4, $5, $6, $7::jsonb,
                            'sdkwork-native', 1, 1, '[]'::jsonb, $8::jsonb,
-                           CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)",
+                           to_timestamp(1700000004 - $1), to_timestamp(1700000004 - $1), 1)",
             )
             .bind(id)
             .bind(format!("agent-{id}"))
@@ -4852,6 +4657,7 @@ mod tests {
             .bind(format!("{display_name} description"))
             .bind(manifest)
             .bind(roles)
+            .bind(organization_id)
             .execute(pool)
             .await
             .expect("insert catalog agent");
@@ -4860,6 +4666,7 @@ mod tests {
         insert(
             &pool,
             1,
+            0,
             "alpha",
             "A Expert",
             "design",
@@ -4869,6 +4676,7 @@ mod tests {
         insert(
             &pool,
             2,
+            0,
             "beta",
             "B Expert",
             "engineering",
@@ -4880,12 +4688,54 @@ mod tests {
         insert(
             &pool,
             3,
+            0,
             "gamma",
             "C Expert",
             "expert-design",
             serde_json::json!([]),
         )
         .await;
+        insert(
+            &pool,
+            4,
+            200_001,
+            "org-only",
+            "Org Expert",
+            "design",
+            serde_json::json!([]),
+        )
+        .await;
+        let scoped_agent = |tenant_id: i64, organization_id: i64, agent_id: &'static str| {
+            sqlx::query(crate::persistence::SQL_SELECT_AGENT_BY_TENANT_ORGANIZATION_AND_AGENT_ID)
+                .bind(tenant_id)
+                .bind(organization_id)
+                .bind(agent_id)
+                .fetch_optional(&pool)
+        };
+        assert!(
+            scoped_agent(100001, 0, "agent.expert.alpha")
+                .await
+                .expect("read a tenant-global managed agent")
+                .is_some()
+        );
+        assert!(
+            scoped_agent(100001, 200_001, "agent.expert.alpha")
+                .await
+                .expect("exclude another organization's managed agent")
+                .is_none()
+        );
+        assert!(
+            scoped_agent(100001, 200_001, "agent.expert.org-only")
+                .await
+                .expect("read the organization's managed agent")
+                .is_some()
+        );
+        assert!(
+            scoped_agent(999_999, 200_001, "agent.expert.org-only")
+                .await
+                .expect("exclude another tenant's managed agent")
+                .is_none()
+        );
         sqlx::query(
             "INSERT INTO ai_expert_translation (
                  id, uuid, tenant_id, organization_id, expert_agent_id,
@@ -4953,6 +4803,44 @@ mod tests {
             page[0].try_get::<String, _>("badge_code").unwrap(),
             "leader"
         );
+        let org_page = sqlx::query(EXPERT_PAGE_SQL.as_str())
+            .bind(100001_i64)
+            .bind(200_001_i64)
+            .bind(10_i64)
+            .bind(0_i64)
+            .bind(None::<String>)
+            .bind(None::<Vec<String>>)
+            .fetch_all(&pool)
+            .await
+            .expect("select the organization page");
+        assert_eq!(org_page.len(), 1, "an organization never inherits tenant-global agents");
+        assert_eq!(org_page[0].try_get::<String, _>("slug").unwrap(), "org-only");
+        assert_eq!(org_page[0].try_get::<i64, _>("total_items").unwrap(), 1);
+        let cross_tenant = sqlx::query(EXPERT_PAGE_SQL.as_str())
+            .bind(999_999_i64)
+            .bind(200_001_i64)
+            .bind(10_i64)
+            .bind(0_i64)
+            .bind(None::<String>)
+            .bind(None::<Vec<String>>)
+            .fetch_all(&pool)
+            .await
+            .expect("select another tenant");
+        assert!(cross_tenant.is_empty(), "the tenant predicate remains mandatory");
+        for (organization_id, expected_total, expected_featured) in
+            [(0_i64, 3_i64, 1_i64), (200_001_i64, 1_i64, 0_i64)]
+        {
+            let summary = sqlx::query(EXPERT_SUMMARY_SQL.as_str())
+                .bind(100001_i64)
+                .bind(organization_id)
+                .bind(None::<String>)
+                .bind(None::<Vec<String>>)
+                .fetch_one(&pool)
+                .await
+                .expect("count one exact catalog scope");
+            assert_eq!(summary.try_get::<i64, _>("total_items").unwrap(), expected_total);
+            assert_eq!(summary.try_get::<i64, _>("featured_items").unwrap(), expected_featured);
+        }
 
         // Division filter (bare and `expert-` spellings) is applied in SQL, and
         // the role list keeps only open rows when the viewer holds no grant.
@@ -5038,6 +4926,16 @@ mod tests {
             "agent.expert.alpha"
         );
         assert_eq!(detail.try_get::<String, _>("name_zh").unwrap(), "甲专家");
+        assert!(
+            sqlx::query(EXPERT_DETAIL_SQL.as_str())
+                .bind(100001_i64)
+                .bind(200_001_i64)
+                .bind("alpha")
+                .fetch_optional(&pool)
+                .await
+                .expect("organization must not resolve a tenant-global slug")
+                .is_none()
+        );
         let missing = sqlx::query(EXPERT_DETAIL_SQL.as_str())
             .bind(100001_i64)
             .bind(0_i64)
@@ -5229,6 +5127,29 @@ mod tests {
             .with_catalog_cache(snapshot_cache());
         assert!(store
             .expert_page(200_002, 0, &ExpertPageFilter::default(), 1, 20)
+            .is_err());
+    }
+
+    /// A positive-organization snapshot must not answer the tenant-global `0`
+    /// lane. The tenant comparison alone is not sufficient cache ownership.
+    #[cfg(feature = "postgres-sync")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn an_organization_snapshot_never_answers_the_tenant_global_lane() {
+        let cache = std::sync::Arc::new(CatalogCache::new(
+            "test.expert_catalog.organization_snapshot",
+        ));
+        cache.publish(
+            7,
+            ExpertCatalogSnapshot::new(100_001, 17, snapshot_rows(), Vec::new(), 3),
+        );
+        let store = PostgresExpertCatalogStore::from_pool(unreachable_pool())
+            .expect("store builds")
+            .with_catalog_cache(cache);
+        assert!(store
+            .expert_page(100_001, 0, &ExpertPageFilter::default(), 1, 20)
+            .is_err());
+        assert!(store
+            .expert_summary(100_001, 0, &ExpertPageFilter::default())
             .is_err());
     }
 

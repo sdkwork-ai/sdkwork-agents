@@ -1582,6 +1582,19 @@ pub trait AgentRepository: Send + Sync {
 
     fn get(&self, tenant_id: u64, agent_id: &str) -> KernelResult<Option<AgentBusinessRecord>>;
 
+    /// Load one agent inside the exact verified resource lane. HTTP admin
+    /// handlers use this rather than narrowing a tenant-wide record in memory.
+    fn get_in_organization(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        agent_id: &str,
+    ) -> KernelResult<Option<AgentBusinessRecord>> {
+        Ok(self
+            .get(tenant_id, agent_id)?
+            .filter(|record| record.organization_id == organization_id))
+    }
+
     /// List one page of agents. Pagination is enforced at the repository layer.
     fn list(&self, query: &AgentListQuery) -> KernelResult<Vec<AgentBusinessRecord>>;
 

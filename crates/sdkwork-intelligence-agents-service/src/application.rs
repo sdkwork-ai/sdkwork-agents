@@ -3551,6 +3551,25 @@ where
         command: UpdateAgentCommand,
         acting_owner_user_id: Option<u64>,
     ) -> KernelResult<AgentBusinessRecord> {
+        self.update_agent_as_in_scope(command, acting_owner_user_id, None)
+    }
+
+    /// Update only an agent in the verified organization resource lane.
+    pub fn update_agent_as_in_organization(
+        &self,
+        command: UpdateAgentCommand,
+        acting_owner_user_id: Option<u64>,
+        organization_id: u64,
+    ) -> KernelResult<AgentBusinessRecord> {
+        self.update_agent_as_in_scope(command, acting_owner_user_id, Some(organization_id))
+    }
+
+    fn update_agent_as_in_scope(
+        &self,
+        command: UpdateAgentCommand,
+        acting_owner_user_id: Option<u64>,
+        organization_id: Option<u64>,
+    ) -> KernelResult<AgentBusinessRecord> {
         validate_agent_id(command.agent_id.as_str())?;
         let policy_resource = format!("agent.business.{}", command.agent_id);
 
@@ -3565,10 +3584,11 @@ where
             "update_owned",
         )?;
 
-        let mut record = self
-            .repository
-            .get(command.tenant_id, command.agent_id.as_str())?
-            .ok_or_else(|| KernelError::not_found("agent not found"))?;
+        let mut record = self.load_agent_record_in_scope(
+            command.tenant_id,
+            organization_id,
+            command.agent_id.as_str(),
+        )?.ok_or_else(|| KernelError::not_found("agent not found"))?;
 
         // Gate 2 — `ai.agents.use` reaches only the caller's own record;
         // touching somebody else's still requires `ai.agents.manage`.
@@ -3670,6 +3690,22 @@ where
         &self,
         command: ChangeAgentStatusCommand,
     ) -> KernelResult<AgentBusinessRecord> {
+        self.change_status_in_scope(command, None)
+    }
+
+    pub fn change_status_in_organization(
+        &self,
+        command: ChangeAgentStatusCommand,
+        organization_id: u64,
+    ) -> KernelResult<AgentBusinessRecord> {
+        self.change_status_in_scope(command, Some(organization_id))
+    }
+
+    fn change_status_in_scope(
+        &self,
+        command: ChangeAgentStatusCommand,
+        organization_id: Option<u64>,
+    ) -> KernelResult<AgentBusinessRecord> {
         validate_agent_id(command.agent_id.as_str())?;
         let policy_resource = format!("agent.business.{}", command.agent_id);
         self.authorize(
@@ -3679,10 +3715,11 @@ where
             "change_status",
         )?;
 
-        let mut record = self
-            .repository
-            .get(command.tenant_id, command.agent_id.as_str())?
-            .ok_or_else(|| KernelError::not_found("agent not found"))?;
+        let mut record = self.load_agent_record_in_scope(
+            command.tenant_id,
+            organization_id,
+            command.agent_id.as_str(),
+        )?.ok_or_else(|| KernelError::not_found("agent not found"))?;
 
         if record.is_deleted() {
             return Err(KernelError::validation(
@@ -3726,6 +3763,25 @@ where
         command: DeleteAgentCommand,
         acting_owner_user_id: Option<u64>,
     ) -> KernelResult<AgentBusinessRecord> {
+        self.delete_agent_as_in_scope(command, acting_owner_user_id, None)
+    }
+
+    /// Delete only an agent in the verified organization resource lane.
+    pub fn delete_agent_as_in_organization(
+        &self,
+        command: DeleteAgentCommand,
+        acting_owner_user_id: Option<u64>,
+        organization_id: u64,
+    ) -> KernelResult<AgentBusinessRecord> {
+        self.delete_agent_as_in_scope(command, acting_owner_user_id, Some(organization_id))
+    }
+
+    fn delete_agent_as_in_scope(
+        &self,
+        command: DeleteAgentCommand,
+        acting_owner_user_id: Option<u64>,
+        organization_id: Option<u64>,
+    ) -> KernelResult<AgentBusinessRecord> {
         validate_agent_id(command.agent_id.as_str())?;
         let policy_resource = format!("agent.business.{}", command.agent_id);
 
@@ -3737,10 +3793,11 @@ where
             "delete_owned",
         )?;
 
-        let mut record = self
-            .repository
-            .get(command.tenant_id, command.agent_id.as_str())?
-            .ok_or_else(|| KernelError::not_found("agent not found"))?;
+        let mut record = self.load_agent_record_in_scope(
+            command.tenant_id,
+            organization_id,
+            command.agent_id.as_str(),
+        )?.ok_or_else(|| KernelError::not_found("agent not found"))?;
 
         // Gate 2 — someone else's agent still needs the management permission.
         if !acting_owner_matches(acting_owner_user_id, record.owner_user_id) {
@@ -3777,6 +3834,23 @@ where
     }
 
     pub fn restore_agent(&self, command: RestoreAgentCommand) -> KernelResult<AgentBusinessRecord> {
+        self.restore_agent_in_scope(command, None)
+    }
+
+    /// Restore only an agent in the verified organization resource lane.
+    pub fn restore_agent_in_organization(
+        &self,
+        command: RestoreAgentCommand,
+        organization_id: u64,
+    ) -> KernelResult<AgentBusinessRecord> {
+        self.restore_agent_in_scope(command, Some(organization_id))
+    }
+
+    fn restore_agent_in_scope(
+        &self,
+        command: RestoreAgentCommand,
+        organization_id: Option<u64>,
+    ) -> KernelResult<AgentBusinessRecord> {
         validate_agent_id(command.agent_id.as_str())?;
         let policy_resource = format!("agent.business.{}", command.agent_id);
         self.authorize(
@@ -3787,8 +3861,7 @@ where
         )?;
 
         let mut record = self
-            .repository
-            .get(command.tenant_id, command.agent_id.as_str())?
+            .load_agent_record_in_scope(command.tenant_id, organization_id, command.agent_id.as_str())?
             .ok_or_else(|| KernelError::not_found("agent not found"))?;
 
         if !record.is_deleted() {
@@ -3809,6 +3882,23 @@ where
     }
 
     pub fn get_agent(&self, command: GetAgentCommand) -> KernelResult<AgentBusinessRecord> {
+        self.get_agent_in_scope(command, None)
+    }
+
+    /// Retrieve only an agent in the verified organization resource lane.
+    pub fn get_agent_in_organization(
+        &self,
+        command: GetAgentCommand,
+        organization_id: u64,
+    ) -> KernelResult<AgentBusinessRecord> {
+        self.get_agent_in_scope(command, Some(organization_id))
+    }
+
+    fn get_agent_in_scope(
+        &self,
+        command: GetAgentCommand,
+        organization_id: Option<u64>,
+    ) -> KernelResult<AgentBusinessRecord> {
         validate_agent_id(command.agent_id.as_str())?;
         let policy_resource = format!("agent.business.{}", command.agent_id);
         self.authorize(
@@ -3818,7 +3908,7 @@ where
             "retrieve",
         )?;
 
-        self.find_agent_record(command.tenant_id, command.agent_id.as_str())
+        self.find_agent_record_in_organization(command.tenant_id, organization_id, command.agent_id.as_str())
     }
 
     /// Loads one stored agent record without applying the IAM `retrieve`
@@ -3836,9 +3926,17 @@ where
         tenant_id: u64,
         agent_id: &str,
     ) -> KernelResult<AgentBusinessRecord> {
+        self.find_agent_record_in_organization(tenant_id, None, agent_id)
+    }
+
+    fn find_agent_record_in_organization(
+        &self,
+        tenant_id: u64,
+        organization_id: Option<u64>,
+        agent_id: &str,
+    ) -> KernelResult<AgentBusinessRecord> {
         validate_agent_id(agent_id)?;
-        self.repository
-            .get(tenant_id, agent_id)?
+        self.load_agent_record_in_scope(tenant_id, organization_id, agent_id)?
             .ok_or_else(|| KernelError::not_found("agent not found"))
             .and_then(|record| {
                 if record.is_deleted() {
@@ -3846,6 +3944,20 @@ where
                 }
                 Ok(record)
             })
+    }
+
+    fn load_agent_record_in_scope(
+        &self,
+        tenant_id: u64,
+        organization_id: Option<u64>,
+        agent_id: &str,
+    ) -> KernelResult<Option<AgentBusinessRecord>> {
+        match organization_id {
+            Some(organization_id) => {
+                self.repository.get_in_organization(tenant_id, organization_id, agent_id)
+            }
+            None => self.repository.get(tenant_id, agent_id),
+        }
     }
 
     pub fn list_agents(
@@ -15510,7 +15622,10 @@ fn tool_items_from_turn_events<R: AgentRepository>(
 mod agent_ownership_tests {
     use super::acting_owner_matches;
     use super::task_tests::{create_agent_cmd, test_policy_provider};
-    use crate::application::{AgentsService, DeleteAgentCommand, UpdateAgentCommand};
+    use crate::application::{
+        AgentsService, ChangeAgentStatusCommand, DeleteAgentCommand, GetAgentCommand,
+        RestoreAgentCommand, UpdateAgentCommand,
+    };
     use crate::infrastructure::{
         IamGatedPolicyProvider, InMemoryAgentAuditSink, InMemoryAgentRepository,
     };
@@ -15608,6 +15723,86 @@ mod agent_ownership_tests {
             ))
             .expect("seed agent")
             .version
+    }
+
+    #[test]
+    fn scoped_agent_operations_never_cross_the_organization_lane() {
+        let service = service();
+        let version = seed_agent(&service, "agent.scope.only-zero", OWNER_USER_ID, "scope-zero");
+
+        assert!(service
+            .get_agent_in_organization(
+                GetAgentCommand {
+                    tenant_id: TENANT_ID,
+                    agent_id: "agent.scope.only-zero".to_string(),
+                    requested_by: manage_subject(),
+                },
+                17,
+            )
+            .is_err());
+        assert!(service
+            .update_agent_as_in_organization(
+                update_cmd("agent.scope.only-zero", manage_subject(), version),
+                Some(OWNER_USER_ID),
+                17,
+            )
+            .is_err());
+        assert!(service
+            .change_status_in_organization(
+                ChangeAgentStatusCommand {
+                    tenant_id: TENANT_ID,
+                    agent_id: "agent.scope.only-zero".to_string(),
+                    expected_version: Some(version),
+                    target_status: crate::domain::AgentBusinessStatus::Disabled,
+                    requested_by: manage_subject(),
+                    requested_at: "2026-09-23T00:00:00Z".to_string(),
+                },
+                17,
+            )
+            .is_err());
+        assert!(service
+            .delete_agent_as_in_organization(
+                delete_cmd("agent.scope.only-zero", manage_subject()),
+                Some(OWNER_USER_ID),
+                17,
+            )
+            .is_err());
+
+        let original = service
+            .get_agent_in_organization(
+                GetAgentCommand {
+                    tenant_id: TENANT_ID,
+                    agent_id: "agent.scope.only-zero".to_string(),
+                    requested_by: manage_subject(),
+                },
+                0,
+            )
+            .expect("the owning tenant-global lane remains readable");
+        assert_eq!(original.display_name, "Ownership Fixture");
+        assert_eq!(original.version, version);
+        assert!(!original.is_deleted());
+
+        service
+            .delete_agent_as(
+                delete_cmd("agent.scope.only-zero", manage_subject()),
+                Some(OWNER_USER_ID),
+            )
+            .expect("seed a deleted record for the restore check");
+        assert!(service
+            .restore_agent_in_organization(
+                RestoreAgentCommand {
+                    tenant_id: TENANT_ID,
+                    agent_id: "agent.scope.only-zero".to_string(),
+                    expected_version: None,
+                    requested_by: manage_subject(),
+                    requested_at: "2026-09-23T00:00:00Z".to_string(),
+                },
+                17,
+            )
+            .is_err());
+        assert!(service
+            .find_agent_record(TENANT_ID, "agent.scope.only-zero")
+            .is_err());
     }
 
     /// Unwrap a denial, asserting it really came from the policy provider rather

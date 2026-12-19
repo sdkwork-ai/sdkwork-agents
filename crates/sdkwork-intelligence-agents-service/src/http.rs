@@ -7673,6 +7673,7 @@ async fn backend_update_agent_status(
         let Path(agent_id) = agent_id.map_err(ApiProblem::from_path_rejection)?;
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
         let scope = RequestScope::from_context(context);
+        let organization_id = scope.organization_id_u64()?;
         let subject = scope.subject.clone();
         let command = UpdateAgentStatusRequestDto {
             tenant_id: scope.tenant_id,
@@ -7684,7 +7685,10 @@ async fn backend_update_agent_status(
         .into_command(subject)
         .map_err(ApiProblem::from_kernel_error)?;
 
-        let record = with_service(&state, move |service| service.change_status(command)).await?;
+        let record = with_service(&state, move |service| {
+            service.change_status_in_organization(command, organization_id)
+        })
+        .await?;
         Ok(ResourceData {
             item: map_agent_record(&AgentRecordDto::from_record(&record))?,
         })
@@ -7741,6 +7745,7 @@ async fn backend_delete_agent(
         let Path(agent_id) = agent_id.map_err(ApiProblem::from_path_rejection)?;
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let scope = RequestScope::from_context(context);
+        let organization_id = scope.organization_id_u64()?;
         let command = UpdateAgentStatusRequestDto {
             tenant_id: scope.tenant_id,
             agent_id,
@@ -7753,7 +7758,10 @@ async fn backend_delete_agent(
         .into_command(scope.subject)
         .map_err(ApiProblem::from_kernel_error)?;
 
-        let record = with_service(&state, move |service| service.change_status(command)).await?;
+        let record = with_service(&state, move |service| {
+            service.change_status_in_organization(command, organization_id)
+        })
+        .await?;
         Ok(ResourceData {
             item: map_agent_record(&AgentRecordDto::from_record(&record))?,
         })
@@ -7791,6 +7799,7 @@ async fn backend_bulk_update_agent_status(
     let result: ApiResult<BulkAgentStatusResponse> = async {
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
         let scope = RequestScope::from_context(context);
+        let organization_id = scope.organization_id_u64()?;
         let target = crate::domain::AgentBusinessStatus::from_code(body.target_status.as_str())
             .ok_or_else(|| {
                 ApiProblem::validation(
@@ -7912,7 +7921,9 @@ async fn backend_bulk_update_agent_status(
                     }
                     .into_command(scope.subject.clone())
                     .map_err(ApiProblem::from_kernel_error)?;
-                    match with_service(&state, move |service| service.get_agent(lookup)).await {
+                    match with_service(&state, move |service| {
+                        service.get_agent_in_organization(lookup, organization_id)
+                    }).await {
                         Ok(record) => Some(record.version.to_string()),
                         Err(problem) => {
                             items.push(bulk_agent_status_failure(&agent_id, &problem));
@@ -7930,7 +7941,9 @@ async fn backend_bulk_update_agent_status(
             }
             .into_command(scope.subject.clone())
             .map_err(ApiProblem::from_kernel_error)?;
-            match with_service(&state, move |service| service.change_status(command)).await {
+            match with_service(&state, move |service| {
+                service.change_status_in_organization(command, organization_id)
+            }).await {
                 Ok(record) => {
                     succeeded += 1;
                     items.push(BulkAgentStatusItem {
@@ -15403,6 +15416,9 @@ async fn execute_get_with_surface(
     agent_id: String,
     app_surface: bool,
 ) -> ApiResult<ResourceData<AgentRecordResponse>> {
+    let organization_id = (!app_surface)
+        .then(|| scope.organization_id_u64())
+        .transpose()?;
     let command = GetAgentRequestDto {
         tenant_id: scope.tenant_id.clone(),
         agent_id,
@@ -15410,7 +15426,11 @@ async fn execute_get_with_surface(
     .into_command(scope.subject.clone())
     .map_err(ApiProblem::from_kernel_error)?;
 
-    let record = with_service(&state, move |service| service.get_agent(command)).await?;
+    let record = with_service(&state, move |service| match organization_id {
+        Some(organization_id) => service.get_agent_in_organization(command, organization_id),
+        None => service.get_agent(command),
+    })
+    .await?;
     if app_surface && !app_caller_may_read_agent(&record, &scope) {
         // Hide the record instead of confirming it exists.
         return Err(ApiProblem::not_found("agent"));
@@ -15457,6 +15477,7 @@ async fn execute_update(
     body: UpdateAgentBody,
 ) -> ApiResult<ResourceData<AgentRecordResponse>> {
     let acting_owner_user_id = scope.owner_evidence();
+    let organization_id = scope.organization_id_u64()?;
     let profile_category_code =
         management_profile_category_projection(body.management_profile.as_ref());
     let mut default_code_task_intent = body.default_code_task_intent.map(Into::into);
@@ -15470,8 +15491,10 @@ async fn execute_update(
                 }
                 .into_command(scope.subject.clone())
                 .map_err(ApiProblem::from_kernel_error)?;
-                let current =
-                    with_service(&state, move |service| service.get_agent(command)).await?;
+                let current = with_service(&state, move |service| {
+                    service.get_agent_in_organization(command, organization_id)
+                })
+                .await?;
                 current.default_code_task_intent
             }
         };
@@ -15514,7 +15537,7 @@ async fn execute_update(
     command.profile_category_code = profile_category_code;
 
     let record = with_service(&state, move |service| {
-        service.update_agent_as(command, acting_owner_user_id)
+        service.update_agent_as_in_organization(command, acting_owner_user_id, organization_id)
     })
     .await?;
     Ok(ResourceData {
@@ -15528,6 +15551,7 @@ async fn execute_delete(
     agent_id: String,
 ) -> ApiResult<()> {
     let acting_owner_user_id = scope.owner_evidence();
+    let organization_id = scope.organization_id_u64()?;
     let command = DeleteAgentRequestDto {
         tenant_id: scope.tenant_id,
         agent_id,
@@ -15538,7 +15562,7 @@ async fn execute_delete(
     .map_err(ApiProblem::from_kernel_error)?;
 
     with_service(&state, move |service| {
-        service.delete_agent_as(command, acting_owner_user_id)
+        service.delete_agent_as_in_organization(command, acting_owner_user_id, organization_id)
     })
     .await?;
     Ok(())
@@ -15550,6 +15574,7 @@ async fn execute_restore(
     agent_id: String,
     body: RestoreAgentBody,
 ) -> ApiResult<ResourceData<AgentRecordResponse>> {
+    let organization_id = scope.organization_id_u64()?;
     let command = RestoreAgentRequestDto {
         tenant_id: scope.tenant_id,
         agent_id,
@@ -15559,7 +15584,9 @@ async fn execute_restore(
     .into_command(scope.subject)
     .map_err(ApiProblem::from_kernel_error)?;
 
-    let record = with_service(&state, move |service| service.restore_agent(command)).await?;
+    let record = with_service(&state, move |service| {
+        service.restore_agent_in_organization(command, organization_id)
+    }).await?;
     Ok(ResourceData {
         item: map_agent_record(&AgentRecordDto::from_record(&record))?,
     })

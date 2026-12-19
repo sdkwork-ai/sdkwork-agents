@@ -533,6 +533,8 @@ mod tests {
             model: Some("eleven_text_to_sound_v2".to_string()),
             duration_seconds: Some(6.0),
             response_format: Some("wav".to_string()),
+            loop_enabled: None,
+            prompt_influence: None,
         };
         let parameters = sound_effect_parameters(&input);
         assert_eq!(parameters["generationConfig"]["durationSeconds"], 6.0);

@@ -402,6 +402,12 @@ fn paginate<T>(items: Vec<T>, page: Option<i64>, page_size: Option<i64>) -> Page
     page_data(page_items, page, page_size, total_items)
 }
 
+/// Resolve the single organization lane from the verified request context.
+fn target_organization(context: &AgentRequestContext) -> ApiResult<u64> {
+    let scope = RequestScope::from_context(context.clone());
+    scope.organization_id_u64()
+}
+
 fn scope_ids(context: AgentRequestContext) -> ApiResult<(u64, u64)> {
     let scope = RequestScope::from_context(context);
     Ok((scope.tenant_id_u64()?, scope.organization_id_u64()?))
@@ -524,7 +530,8 @@ async fn list_expert_divisions(
     let result: ApiResult<PageData<ExpertDivisionRecord>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let role_codes = context.viewer_role_codes.clone();
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
             web_ctx.api_surface.clone(),
@@ -583,7 +590,6 @@ async fn list_expert_divisions(
     finish_api_json(&web_ctx, result)
 }
 
-/// Serves both `/app` and `/backend` expert lists.
 async fn list_experts(
     State(state): State<AgentHttpState>,
     Extension(context): Extension<AgentRequestContext>,
@@ -593,7 +599,8 @@ async fn list_experts(
     let result: ApiResult<PageData<ExpertRecord>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let role_codes = context.viewer_role_codes.clone();
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
             web_ctx.api_surface.clone(),
@@ -667,7 +674,8 @@ async fn summarize_experts(
     let result: ApiResult<ExpertSummaryResponse> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let role_codes = context.viewer_role_codes.clone();
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
             web_ctx.api_surface.clone(),
@@ -720,7 +728,8 @@ async fn retrieve_expert(
         let Path(slug) = slug.map_err(ApiProblem::from_path_rejection)?;
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let role_codes = context.viewer_role_codes.clone();
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
             web_ctx.api_surface.clone(),
@@ -778,7 +787,8 @@ async fn list_expert_teams(
     let result: ApiResult<PageData<ExpertTeamResponse>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let role_codes = context.viewer_role_codes.clone();
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
             web_ctx.api_surface.clone(),
@@ -868,7 +878,8 @@ async fn list_expert_collections(
     let result: ApiResult<PageData<ExpertCollectionResponse>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let role_codes = context.viewer_role_codes.clone();
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
             web_ctx.api_surface.clone(),
@@ -941,7 +952,8 @@ async fn retrieve_expert_team(
         let Path(team_id) = team_id.map_err(ApiProblem::from_path_rejection)?;
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let role_codes = context.viewer_role_codes.clone();
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
             web_ctx.api_surface.clone(),
@@ -1035,7 +1047,8 @@ async fn update_expert_team_roles(
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
         let roles = normalize_team_role_codes(&body.allowed_role_codes)?;
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         let found = state
             .expert_catalog_store
             .set_team_role_codes(tenant_id, organization_id, team_id.trim(), &roles)
@@ -1157,7 +1170,8 @@ async fn create_expert_team(
             ));
         }
         let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         ensure_team_division(
             state.expert_catalog_store.as_ref(),
             tenant_id,
@@ -1172,9 +1186,7 @@ async fn create_expert_team(
         )?;
         let locale = normalize_catalog_locale(query.locale.as_deref());
         let team = team_row_from_command(None, &command, &members, locale);
-        state
-            .expert_catalog_store
-            .insert_team(tenant_id, organization_id, operator_id, &team)
+        state.expert_catalog_store.insert_team(tenant_id, organization_id, operator_id, &team)
             .map_err(ApiProblem::from_kernel_error)?;
         let stored = state
             .expert_catalog_store
@@ -1205,7 +1217,8 @@ async fn update_expert_team(
         let team_id = team_id.trim().to_owned();
         let command = normalize_team_command(body, Some(&team_id))?;
         let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         ensure_team_division(
             state.expert_catalog_store.as_ref(),
             tenant_id,
@@ -1255,7 +1268,8 @@ async fn delete_expert_team(
     let result: ApiResult<Response> = async {
         let Path(team_id) = team_id.map_err(ApiProblem::from_path_rejection)?;
         let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         let removed = state
             .expert_catalog_store
             .delete_team(tenant_id, organization_id, operator_id, team_id.trim())
@@ -1291,7 +1305,8 @@ async fn list_featured_shelves(
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         ensure_expert_scope(query.scope.trim())?;
         let role_codes = context.viewer_role_codes.clone();
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         let viewer = expert_viewer(
             state.expert_catalog_store.as_ref(),
             web_ctx.api_surface.clone(),
@@ -1353,7 +1368,8 @@ async fn upsert_featured_shelf(
         command.scope = "expert".to_owned();
         command.shelf_code = shelf_code.trim().to_owned();
         let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         let shelf = state
             .expert_catalog_store
             .upsert_featured_shelf(tenant_id, organization_id, operator_id, &command)
@@ -1374,7 +1390,8 @@ async fn delete_featured_shelf(
     let result: ApiResult<Response> = async {
         let Path((scope, shelf_code)) = path.map_err(ApiProblem::from_path_rejection)?;
         ensure_expert_scope(scope.trim())?;
-        let (tenant_id, organization_id) = scope_ids(context)?;
+        let tenant_id = RequestScope::from_context(context.clone()).tenant_id_u64()?;
+        let organization_id = target_organization(&context)?;
         state
             .expert_catalog_store
             .delete_featured_shelf(tenant_id, organization_id, shelf_code.trim())
