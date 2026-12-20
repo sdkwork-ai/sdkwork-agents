@@ -438,13 +438,22 @@ impl GenerationsToolExecutor {
                     Ok(input) => input,
                     Err(error) => return error,
                 };
+                let parameters = match port::avatar_video_parameters(&input) {
+                    Ok(parameters) => parameters,
+                    Err(message) => {
+                        return TurnToolExecution::Failed {
+                            code: "invalid_tool_arguments".to_string(),
+                            message,
+                        }
+                    }
+                };
                 http.create_generation(
                     "video",
                     "avatar_video",
                     tenant_id,
                     &input.prompt,
                     input.model.as_deref(),
-                    port::avatar_video_parameters(&input),
+                    parameters,
                     None,
                     auth_token,
                     access_token,
@@ -459,13 +468,22 @@ impl GenerationsToolExecutor {
                     Ok(input) => input,
                     Err(error) => return error,
                 };
+                let parameters = match port::motion_mimicry_parameters(&input) {
+                    Ok(parameters) => parameters,
+                    Err(message) => {
+                        return TurnToolExecution::Failed {
+                            code: "invalid_tool_arguments".to_string(),
+                            message,
+                        }
+                    }
+                };
                 http.create_generation(
                     "video",
                     "motion_mimicry",
                     tenant_id,
                     &input.prompt,
                     input.model.as_deref(),
-                    port::motion_mimicry_parameters(&input),
+                    parameters,
                     None,
                     auth_token,
                     access_token,
@@ -481,13 +499,22 @@ impl GenerationsToolExecutor {
                     Err(error) => return error,
                 };
                 let prompt = input.prompt.clone().unwrap_or_default();
+                let parameters = match port::transcription_parameters(&input) {
+                    Ok(parameters) => parameters,
+                    Err(message) => {
+                        return TurnToolExecution::Failed {
+                            code: "invalid_tool_arguments".to_string(),
+                            message,
+                        }
+                    }
+                };
                 http.create_generation(
                     "voice",
                     "transcription",
                     tenant_id,
                     &prompt,
                     input.model.as_deref(),
-                    port::transcription_parameters(&input),
+                    parameters,
                     None,
                     auth_token,
                     access_token,
@@ -503,13 +530,22 @@ impl GenerationsToolExecutor {
                     Err(error) => return error,
                 };
                 let prompt = input.prompt.clone().unwrap_or_default();
+                let parameters = match port::translation_parameters(&input) {
+                    Ok(parameters) => parameters,
+                    Err(message) => {
+                        return TurnToolExecution::Failed {
+                            code: "invalid_tool_arguments".to_string(),
+                            message,
+                        }
+                    }
+                };
                 http.create_generation(
                     "voice",
                     "translation",
                     tenant_id,
                     &prompt,
                     input.model.as_deref(),
-                    port::translation_parameters(&input),
+                    parameters,
                     None,
                     auth_token,
                     access_token,
