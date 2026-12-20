@@ -1688,6 +1688,22 @@ where
         &self,
         command: AgentProviderBindingCommand,
     ) -> KernelResult<AgentProviderBindingRecord> {
+        self.add_provider_binding_in_scope(command, None)
+    }
+
+    pub fn add_provider_binding_in_organization(
+        &self,
+        command: AgentProviderBindingCommand,
+        organization_id: u64,
+    ) -> KernelResult<AgentProviderBindingRecord> {
+        self.add_provider_binding_in_scope(command, Some(organization_id))
+    }
+
+    fn add_provider_binding_in_scope(
+        &self,
+        command: AgentProviderBindingCommand,
+        organization_id: Option<u64>,
+    ) -> KernelResult<AgentProviderBindingRecord> {
         validate_agent_id(command.agent_id.as_str())?;
         self.authorize(
             "agent.business.provider_binding.add",
@@ -1696,9 +1712,11 @@ where
             "provider_binding.add",
         )?;
 
-        self.repository
-            .get(command.tenant_id, command.agent_id.as_str())?
-            .ok_or_else(|| KernelError::not_found("agent not found"))?;
+        self.ensure_agent_exists_in_scope(
+            command.tenant_id,
+            organization_id,
+            command.agent_id.as_str(),
+        )?;
 
         validate_standard_id(
             command.binding_id.as_str(),
@@ -1768,6 +1786,22 @@ where
         &self,
         command: ActivateAgentProviderBindingCommand,
     ) -> KernelResult<AgentProviderBindingRecord> {
+        self.activate_provider_binding_in_scope(command, None)
+    }
+
+    pub fn activate_provider_binding_in_organization(
+        &self,
+        command: ActivateAgentProviderBindingCommand,
+        organization_id: u64,
+    ) -> KernelResult<AgentProviderBindingRecord> {
+        self.activate_provider_binding_in_scope(command, Some(organization_id))
+    }
+
+    fn activate_provider_binding_in_scope(
+        &self,
+        command: ActivateAgentProviderBindingCommand,
+        organization_id: Option<u64>,
+    ) -> KernelResult<AgentProviderBindingRecord> {
         validate_agent_id(command.agent_id.as_str())?;
         self.authorize(
             "agent.business.provider_binding.activate",
@@ -1776,9 +1810,11 @@ where
             "provider_binding.activate",
         )?;
 
-        self.repository
-            .get(command.tenant_id, command.agent_id.as_str())?
-            .ok_or_else(|| KernelError::not_found("agent not found"))?;
+        self.ensure_agent_exists_in_scope(
+            command.tenant_id,
+            organization_id,
+            command.agent_id.as_str(),
+        )?;
         validate_standard_id(
             command.binding_id.as_str(),
             "bindingId",
@@ -1839,9 +1875,16 @@ where
             format!("agent.business.{}", command.query.agent_id),
             "provider_binding.list",
         )?;
-        self.repository
-            .get(command.query.tenant_id, command.query.agent_id.as_str())?
+        let parent = self
+            .load_agent_record_in_scope(
+                command.query.tenant_id,
+                command.query.organization_id,
+                command.query.agent_id.as_str(),
+            )?
             .ok_or_else(|| KernelError::not_found("agent not found"))?;
+        if parent.is_deleted() {
+            return Err(KernelError::not_found("agent not found"));
+        }
         let total_count = self.repository.count_provider_bindings(&command.query)?;
         let items = self.repository.list_provider_bindings(&command.query)?;
         Ok(offset_paginated_result(
@@ -3205,9 +3248,11 @@ where
         validate_standard_id(command.slot_id.as_str(), "slotId", Some(ID_PREFIX_SLOT))?;
         validate_composition_slot_mapping(command.slot_kind, command.target_module)?;
         require_non_blank(command.target_ref.as_str(), "targetRef")?;
-        self.repository
-            .get(command.tenant_id, command.agent_id.as_str())?
-            .ok_or_else(|| KernelError::not_found("agent not found"))?;
+        self.ensure_agent_exists_in_scope(
+            command.tenant_id,
+            Some(command.organization_id),
+            command.agent_id.as_str(),
+        )?;
         if self
             .repository
             .get_composition_slot(
@@ -3265,9 +3310,16 @@ where
             "composition_slot.list",
         )?;
         validate_agent_id(command.query.agent_id.as_str())?;
-        self.repository
-            .get(command.query.tenant_id, command.query.agent_id.as_str())?
+        let parent = self
+            .load_agent_record_in_scope(
+                command.query.tenant_id,
+                command.query.organization_id,
+                command.query.agent_id.as_str(),
+            )?
             .ok_or_else(|| KernelError::not_found("agent not found"))?;
+        if parent.is_deleted() {
+            return Err(KernelError::not_found("agent not found"));
+        }
         let total_count = self.repository.count_composition_slots(&command.query)?;
         let items = self.repository.list_composition_slots(&command.query)?;
         Ok(offset_paginated_result(
@@ -3960,6 +4012,21 @@ where
         }
     }
 
+    fn ensure_agent_exists_in_scope(
+        &self,
+        tenant_id: u64,
+        organization_id: Option<u64>,
+        agent_id: &str,
+    ) -> KernelResult<()> {
+        let parent = self
+            .load_agent_record_in_scope(tenant_id, organization_id, agent_id)?
+            .ok_or_else(|| KernelError::not_found("agent not found"))?;
+        if organization_id.is_some() && parent.is_deleted() {
+            return Err(KernelError::not_found("agent not found"));
+        }
+        Ok(())
+    }
+
     pub fn list_agents(
         &self,
         command: ListAgentsCommand,
@@ -4022,6 +4089,18 @@ where
             format!("agent.business.{}", command.query.agent_id),
             "audit.read",
         )?;
+        if let Some(organization_id) = command.query.organization_id {
+            let parent = self
+                .load_agent_record_in_scope(
+                    command.query.tenant_id,
+                    Some(organization_id),
+                    command.query.agent_id.as_str(),
+                )?
+                .ok_or_else(|| KernelError::not_found("agent not found"))?;
+            if parent.is_deleted() {
+                return Err(KernelError::not_found("agent not found"));
+            }
+        }
         self.audit_sink.list_events(&command.query)
     }
 

@@ -8005,7 +8005,10 @@ async fn backend_list_agent_audit_events(
             .map_err(ApiProblem::from_kernel_error)?;
         validate_audit_action_filter(query.action.as_deref())?;
         validate_audit_range(query.from.as_deref(), query.to.as_deref())?;
+        let organization_id =
+            parse_organization_id(&scope.organization_id).map_err(ApiProblem::from_kernel_error)?;
         let audit_query = AuditEventListQuery::for_agent(tenant_id, path.agent_id.clone())
+            .with_organization(organization_id)
             .with_cursor_page(page_size, cursor);
         let audit_query = if let Some(action) = query.action.clone() {
             audit_query.with_action(action)
@@ -8111,6 +8114,7 @@ async fn app_add_provider_binding(
             RequestScope::from_context(context),
             path.agent_id,
             body,
+            None,
         )
         .await
     }
@@ -8132,11 +8136,15 @@ async fn backend_add_provider_binding(
     let result: ApiResult<ResourceData<AgentProviderBindingRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let organization_id = scope.organization_id_u64()?;
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_add_provider_binding(
             state,
-            RequestScope::from_context(context),
+            scope,
             path.agent_id,
             body,
+            Some(organization_id),
         )
         .await
     }
@@ -8158,8 +8166,14 @@ async fn app_activate_provider_binding(
     let result: ApiResult<ResourceData<AgentProviderBindingRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
-        execute_activate_provider_binding(state, RequestScope::from_context(context), path, body)
-            .await
+        execute_activate_provider_binding(
+            state,
+            RequestScope::from_context(context),
+            path,
+            body,
+            None,
+        )
+        .await
     }
     .await;
     finish_api_json(&web_ctx, result)
@@ -8175,8 +8189,10 @@ async fn backend_activate_provider_binding(
     let result: ApiResult<ResourceData<AgentProviderBindingRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
-        execute_activate_provider_binding(state, RequestScope::from_context(context), path, body)
-            .await
+        let scope = RequestScope::from_context(context);
+        let organization_id = scope.organization_id_u64()?;
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
+        execute_activate_provider_binding(state, scope, path, body, Some(organization_id)).await
     }
     .await;
     finish_api_json(&web_ctx, result)
@@ -9200,7 +9216,7 @@ async fn app_list_composition_slots(
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let scope = RequestScope::from_context(context);
         ensure_app_agent_readable(&state, &scope, &path.agent_id).await?;
-        execute_list_composition_slots(state, scope, path.agent_id, query.page, query.page_size)
+        execute_list_composition_slots(state, scope, path.agent_id, query.page, query.page_size, None)
             .await
     }
     .await;
@@ -9394,12 +9410,15 @@ async fn backend_list_composition_slots(
     let result: ApiResult<PageData<AgentCompositionSlotRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let organization_id = scope.organization_id_u64()?;
         execute_list_composition_slots(
             state,
-            RequestScope::from_context(context),
+            scope,
             path.agent_id,
             query.page,
             query.page_size,
+            Some(organization_id),
         )
         .await
     }
@@ -9417,9 +9436,11 @@ async fn backend_create_composition_slot(
     let result: ApiResult<ResourceData<AgentCompositionSlotRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let scope = RequestScope::from_context(context);
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_create_composition_slot(
             state,
-            RequestScope::from_context(context),
+            scope,
             path.agent_id,
             body,
         )
@@ -9441,9 +9462,11 @@ async fn backend_get_composition_slot(
 ) -> Response {
     let result: ApiResult<ResourceData<AgentCompositionSlotRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
+        let scope = RequestScope::from_context(context);
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_get_composition_slot(
             state,
-            RequestScope::from_context(context),
+            scope,
             path.agent_id,
             path.slot_id,
         )
@@ -9463,9 +9486,11 @@ async fn backend_update_composition_slot(
     let result: ApiResult<ResourceData<AgentCompositionSlotRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let scope = RequestScope::from_context(context);
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_update_composition_slot(
             state,
-            RequestScope::from_context(context),
+            scope,
             path.agent_id,
             path.slot_id,
             body,
@@ -9484,9 +9509,11 @@ async fn backend_delete_composition_slot(
 ) -> Response {
     let result: ApiResult<()> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
+        let scope = RequestScope::from_context(context);
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_delete_composition_slot(
             state,
-            RequestScope::from_context(context),
+            scope,
             path.agent_id,
             path.slot_id,
         )
@@ -9506,13 +9533,19 @@ async fn execute_list_composition_slots(
     agent_id: String,
     page: Option<usize>,
     page_size: Option<usize>,
+    organization_id: Option<u64>,
 ) -> ApiResult<PageData<AgentCompositionSlotRecordResponse>> {
     let (page, page_size) = normalized_pagination(page, page_size)?;
     let tenant_id = scope.tenant_id_u64()?;
     let subject = scope.subject.clone();
     let result = with_service(&state, move |service| {
+        let query = CompositionSlotListQuery::for_agent(tenant_id, agent_id);
+        let query = match organization_id {
+            Some(organization_id) => query.with_organization(organization_id),
+            None => query,
+        };
         service.list_composition_slots(AgentCompositionSlotListCommand {
-            query: CompositionSlotListQuery::for_agent(tenant_id, agent_id).with_pagination(
+            query: query.with_pagination(
                 PaginationParams::default()
                     .with_page_size(page_size)
                     .with_page(page),
@@ -15601,14 +15634,18 @@ async fn execute_list_provider_bindings(
 ) -> ApiResult<PageData<AgentProviderBindingRecordResponse>> {
     let (page, page_size) = normalized_pagination(page, page_size)?;
     let tenant_id = scope.tenant_id_u64()?;
+    let organization_id =
+        parse_organization_id(&scope.organization_id).map_err(ApiProblem::from_kernel_error)?;
     let subject = scope.subject.clone();
     let result = with_service(&state, move |service| {
         service.list_provider_bindings(ProviderBindingListCommand {
-            query: ProviderBindingListQuery::for_agent(tenant_id, agent_id).with_pagination(
-                PaginationParams::default()
-                    .with_page_size(page_size)
-                    .with_page(page),
-            ),
+            query: ProviderBindingListQuery::for_agent(tenant_id, agent_id)
+                .with_organization(organization_id)
+                .with_pagination(
+                    PaginationParams::default()
+                        .with_page_size(page_size)
+                        .with_page(page),
+                ),
             requested_by: subject,
         })
     })
@@ -15642,6 +15679,7 @@ async fn execute_add_provider_binding(
     scope: RequestScope,
     agent_id: String,
     body: AgentProviderBindingBody,
+    organization_id: Option<u64>,
 ) -> ApiResult<ResourceData<AgentProviderBindingRecordResponse>> {
     let command = AgentProviderBindingRequestDto {
         tenant_id: scope.tenant_id,
@@ -15657,10 +15695,35 @@ async fn execute_add_provider_binding(
     .into_command(scope.subject)
     .map_err(ApiProblem::from_kernel_error)?;
 
-    let record = with_service(&state, move |service| service.add_provider_binding(command)).await?;
+    let record = with_service(&state, move |service| match organization_id {
+        Some(organization_id) => {
+            service.add_provider_binding_in_organization(command, organization_id)
+        }
+        None => service.add_provider_binding(command),
+    })
+    .await?;
     Ok(ResourceData {
         item: map_provider_binding_record(&AgentProviderBindingRecordDto::from_record(&record)),
     })
+}
+
+async fn ensure_agent_in_request_organization(
+    state: &AgentHttpState,
+    scope: &RequestScope,
+    agent_id: &str,
+) -> ApiResult<()> {
+    let command = GetAgentRequestDto {
+        tenant_id: scope.tenant_id.clone(),
+        agent_id: agent_id.to_string(),
+    }
+    .into_command(scope.subject.clone())
+    .map_err(ApiProblem::from_kernel_error)?;
+    let organization_id = scope.organization_id_u64()?;
+    with_service(state, move |service| {
+        service.get_agent_in_organization(command, organization_id)
+    })
+    .await?;
+    Ok(())
 }
 
 async fn execute_activate_provider_binding(
@@ -15668,6 +15731,7 @@ async fn execute_activate_provider_binding(
     scope: RequestScope,
     path: TenantAgentBindingPathParams,
     body: ActivateProviderBindingBody,
+    organization_id: Option<u64>,
 ) -> ApiResult<ResourceData<AgentProviderBindingRecordResponse>> {
     let command = ActivateAgentProviderBindingRequestDto {
         tenant_id: scope.tenant_id,
@@ -15678,8 +15742,11 @@ async fn execute_activate_provider_binding(
     .into_command(scope.subject)
     .map_err(ApiProblem::from_kernel_error)?;
 
-    let record = with_service(&state, move |service| {
-        service.activate_provider_binding(command)
+    let record = with_service(&state, move |service| match organization_id {
+        Some(organization_id) => {
+            service.activate_provider_binding_in_organization(command, organization_id)
+        }
+        None => service.activate_provider_binding(command),
     })
     .await?;
     Ok(ResourceData {
@@ -17821,6 +17888,300 @@ mod tests {
             .await
             .expect("provider binding request should succeed");
         assert_eq!(response.status(), StatusCode::CREATED);
+    }
+
+    #[tokio::test]
+    async fn backend_provider_binding_add_rejects_a_foreign_organization_agent() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let owner = build_test_router_with_context(state.clone(), test_agent_context());
+        create_app_agent(&owner, "agent.binding.owner", "binding-owner").await;
+        let foreign = build_test_router_with_context(
+            state,
+            test_agent_context().with_organization_id("42"),
+        );
+        let body = json!({
+            "bindingId": "binding.foreign",
+            "providerId": "provider.codex",
+            "implementationKind": "process-adapter",
+            "configurationProfileId": "profile.codex.default",
+            "capabilities": ["agent.runtime.preview"],
+            "makeDefault": true,
+            "requestedAt": "2026-06-01T00:01:00Z"
+        });
+        let request = Request::builder()
+            .method("POST")
+            .uri("/backend/v3/api/ai/agents/agent.binding.owner/provider_bindings")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("foreign provider binding request should be built");
+        let response = foreign
+            .oneshot(request)
+            .await
+            .expect("foreign provider binding request should complete");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn backend_provider_binding_activate_rejects_a_foreign_organization_agent() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let owner = build_test_router_with_context(state.clone(), test_agent_context());
+        create_app_agent(&owner, "agent.binding.activate", "binding-activate").await;
+        create_app_provider_binding(&owner, "agent.binding.activate").await;
+        let foreign = build_test_router_with_context(
+            state,
+            test_agent_context().with_organization_id("42"),
+        );
+        let request = Request::builder()
+            .method("POST")
+            .uri("/backend/v3/api/ai/agents/agent.binding.activate/provider_bindings/binding.codex/activate")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({ "requestedAt": "2026-06-01T00:02:00Z" }).to_string(),
+            ))
+            .expect("foreign provider binding activation request should be built");
+        let response = foreign
+            .oneshot(request)
+            .await
+            .expect("foreign provider binding activation request should complete");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn backend_provider_binding_list_rejects_a_foreign_organization_agent() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let owner = build_test_router_with_context(state.clone(), test_agent_context());
+        create_app_agent(&owner, "agent.binding.list", "binding-list").await;
+        create_app_provider_binding(&owner, "agent.binding.list").await;
+        let foreign = build_test_router_with_context(
+            state,
+            test_agent_context().with_organization_id("42"),
+        );
+        let request = Request::builder()
+            .method("GET")
+            .uri("/backend/v3/api/ai/agents/agent.binding.list/provider_bindings?page_size=50")
+            .body(Body::empty())
+            .expect("foreign provider binding list request should be built");
+        let response = foreign
+            .oneshot(request)
+            .await
+            .expect("foreign provider binding list request should complete");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn backend_composition_slot_list_rejects_a_foreign_organization_agent() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let owner = build_test_router_with_context(state.clone(), test_agent_context());
+        create_app_agent(&owner, "agent.composition.list", "composition-list").await;
+        let foreign = build_test_router_with_context(
+            state,
+            test_agent_context().with_organization_id("42"),
+        );
+        let request = Request::builder()
+            .method("GET")
+            .uri("/backend/v3/api/ai/agents/agent.composition.list/composition_slots?page_size=50")
+            .body(Body::empty())
+            .expect("foreign composition slot list request should be built");
+        let response = foreign
+            .oneshot(request)
+            .await
+            .expect("foreign composition slot list request should complete");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn backend_composition_slot_create_rejects_a_foreign_organization_agent() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let owner = build_test_router_with_context(state.clone(), test_agent_context());
+        create_app_agent(&owner, "agent.composition.create", "composition-create").await;
+        let foreign = build_test_router_with_context(
+            state,
+            test_agent_context().with_organization_id("42"),
+        );
+        let body = json!({
+            "slotId": "slot.skill.primary",
+            "slotKind": "skill",
+            "targetModule": "skills",
+            "targetRef": "skill.primary",
+            "priority": 10,
+            "enabled": true,
+            "policyJson": "{}",
+            "requestedAt": "2026-06-01T00:04:00Z"
+        });
+        let request = Request::builder()
+            .method("POST")
+            .uri("/backend/v3/api/ai/agents/agent.composition.create/composition_slots")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("foreign composition slot create request should be built");
+        let response = foreign
+            .oneshot(request)
+            .await
+            .expect("foreign composition slot create request should complete");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn backend_composition_slot_get_rejects_a_foreign_organization_agent() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let owner = build_test_router_with_context(state.clone(), test_agent_context());
+        create_app_agent(&owner, "agent.composition.get", "composition-get").await;
+        let body = json!({
+            "slotId": "slot.skill.primary",
+            "slotKind": "skill",
+            "targetModule": "skills",
+            "targetRef": "skill.primary",
+            "priority": 10,
+            "enabled": true,
+            "policyJson": "{}",
+            "requestedAt": "2026-06-01T00:04:00Z"
+        });
+        let create = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents/agent.composition.get/composition_slots")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("owner composition slot create request should be built");
+        assert_eq!(
+            owner
+                .clone()
+                .oneshot(create)
+                .await
+                .expect("owner composition slot create request should complete")
+                .status(),
+            StatusCode::CREATED
+        );
+        let foreign = build_test_router_with_context(
+            state,
+            test_agent_context().with_organization_id("42"),
+        );
+        let request = Request::builder()
+            .method("GET")
+            .uri("/backend/v3/api/ai/agents/agent.composition.get/composition_slots/slot.skill.primary")
+            .body(Body::empty())
+            .expect("foreign composition slot get request should be built");
+        let response = foreign
+            .oneshot(request)
+            .await
+            .expect("foreign composition slot get request should complete");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn backend_composition_slot_update_and_delete_reject_a_foreign_organization_agent() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let owner = build_test_router_with_context(state.clone(), test_agent_context());
+        create_app_agent(&owner, "agent.composition.mutate", "composition-mutate").await;
+        let body = json!({
+            "slotId": "slot.skill.primary",
+            "slotKind": "skill",
+            "targetModule": "skills",
+            "targetRef": "skill.primary",
+            "priority": 10,
+            "enabled": true,
+            "policyJson": "{}",
+            "requestedAt": "2026-06-01T00:04:00Z"
+        });
+        let create = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents/agent.composition.mutate/composition_slots")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("owner composition slot create request should be built");
+        assert_eq!(
+            owner
+                .clone()
+                .oneshot(create)
+                .await
+                .expect("owner composition slot create request should complete")
+                .status(),
+            StatusCode::CREATED
+        );
+        let foreign = build_test_router_with_context(
+            state,
+            test_agent_context().with_organization_id("42"),
+        );
+        let update = Request::builder()
+            .method("PATCH")
+            .uri("/backend/v3/api/ai/agents/agent.composition.mutate/composition_slots/slot.skill.primary")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({
+                    "requestedAt": "2026-06-01T00:05:00Z",
+                    "priority": 20
+                })
+                .to_string(),
+            ))
+            .expect("foreign composition slot update request should be built");
+        let response = foreign
+            .clone()
+            .oneshot(update)
+            .await
+            .expect("foreign composition slot update request should complete");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        let delete = Request::builder()
+            .method("DELETE")
+            .uri("/backend/v3/api/ai/agents/agent.composition.mutate/composition_slots/slot.skill.primary")
+            .body(Body::empty())
+            .expect("foreign composition slot delete request should be built");
+        let response = foreign
+            .oneshot(delete)
+            .await
+            .expect("foreign composition slot delete request should complete");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn backend_agent_audit_events_reject_a_foreign_organization_agent() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let owner = build_test_router_with_context(state.clone(), test_agent_context());
+        create_app_agent(&owner, "agent.audit.owner", "audit-owner").await;
+        let foreign = build_test_router_with_context(
+            state,
+            test_agent_context().with_organization_id("42"),
+        );
+        let request = Request::builder()
+            .method("GET")
+            .uri("/backend/v3/api/ai/agents/agent.audit.owner/audit_events?page_size=50")
+            .body(Body::empty())
+            .expect("foreign audit event list request should be built");
+        let response = foreign
+            .oneshot(request)
+            .await
+            .expect("foreign audit event list request should complete");
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
     }
 
     fn test_agent_context() -> AgentRequestContext {

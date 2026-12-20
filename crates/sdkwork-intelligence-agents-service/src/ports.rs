@@ -465,6 +465,7 @@ impl AgentListQuery {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderBindingListQuery {
     pub tenant_id: u64,
+    pub organization_id: Option<u64>,
     pub agent_id: String,
     pub pagination: PaginationParams,
 }
@@ -473,9 +474,15 @@ impl ProviderBindingListQuery {
     pub fn for_agent(tenant_id: u64, agent_id: impl Into<String>) -> Self {
         Self {
             tenant_id,
+            organization_id: None,
             agent_id: agent_id.into(),
             pagination: PaginationParams::default(),
         }
+    }
+
+    pub fn with_organization(mut self, organization_id: u64) -> Self {
+        self.organization_id = Some(organization_id);
+        self
     }
 
     pub fn with_pagination(mut self, pagination: PaginationParams) -> Self {
@@ -488,6 +495,7 @@ impl ProviderBindingListQuery {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CompositionSlotListQuery {
     pub tenant_id: u64,
+    pub organization_id: Option<u64>,
     pub agent_id: String,
     pub pagination: PaginationParams,
 }
@@ -496,9 +504,15 @@ impl CompositionSlotListQuery {
     pub fn for_agent(tenant_id: u64, agent_id: impl Into<String>) -> Self {
         Self {
             tenant_id,
+            organization_id: None,
             agent_id: agent_id.into(),
             pagination: PaginationParams::default(),
         }
+    }
+
+    pub fn with_organization(mut self, organization_id: u64) -> Self {
+        self.organization_id = Some(organization_id);
+        self
     }
 
     pub fn with_pagination(mut self, pagination: PaginationParams) -> Self {
@@ -554,6 +568,7 @@ impl RuntimeExecutionListQuery {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuditEventListQuery {
     pub tenant_id: u64,
+    pub organization_id: Option<u64>,
     pub agent_id: String,
     pub action: Option<String>,
     pub from: Option<String>,
@@ -566,6 +581,7 @@ impl AuditEventListQuery {
     pub fn for_agent(tenant_id: u64, agent_id: impl Into<String>) -> Self {
         Self {
             tenant_id,
+            organization_id: None,
             agent_id: agent_id.into(),
             action: None,
             from: None,
@@ -573,6 +589,11 @@ impl AuditEventListQuery {
             pagination: PaginationParams::default(),
             cursor: None,
         }
+    }
+
+    pub fn with_organization(mut self, organization_id: u64) -> Self {
+        self.organization_id = Some(organization_id);
+        self
     }
 
     pub fn with_action(mut self, action: impl Into<String>) -> Self {
