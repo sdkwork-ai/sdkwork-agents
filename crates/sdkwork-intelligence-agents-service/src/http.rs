@@ -15416,7 +15416,11 @@ fn app_caller_may_read_agent(
     // Mirrors the catalog predicate the plugins and MCP modules apply: numeric
     // equality against the caller's organization scope / user id, with the
     // tenant-level sentinel `0` compared like any other value.
-    let caller_org = scope.organization_id.parse::<u64>().unwrap_or_default();
+    // Fail closed: a malformed organization scope must never fall back to the
+    // tenant-level sentinel `0` and expose another organization's agent.
+    let Ok(caller_org) = scope.organization_id_u64() else {
+        return false;
+    };
     let caller_user = scope.owner_evidence().unwrap_or_default();
     // Lifecycle gate: a disabled agent is closed — unreadable to everyone
     // but its owner, who keeps managing it from the console. Disable wins
