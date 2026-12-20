@@ -332,42 +332,50 @@ pub fn sound_effect_parameters(input: &GenerateSoundEffectInput) -> serde_json::
 ///
 /// The shared builder lives in the MCP service crate so the HTTP transport and
 /// the MCP server produce the same wire parameters for the same tool input.
-pub fn avatar_video_parameters(input: &GenerateAvatarVideoInput) -> serde_json::Value {
-    let mut parameters = sdkwork_generations_mcp_service::avatar_video_parameters(
-        &input.reference_images,
-        &input.reference_asset_ids,
-        input.audio_url.as_deref(),
-        input.language.as_deref(),
-    );
+pub fn avatar_video_parameters(
+    input: &GenerateAvatarVideoInput,
+) -> Result<serde_json::Value, String> {
+    let mut parameters = sdkwork_generations_mcp_service::avatar_video_parameters(input)
+        .map_err(|error| error.to_string())?;
     sdkwork_generations_mcp_service::insert_vendor(&mut parameters, input.vendor.as_deref());
-    parameters
+    Ok(parameters)
 }
 
 /// Builds the `parameters` payload for motion mimicry.
-pub fn motion_mimicry_parameters(input: &GenerateMotionMimicryInput) -> serde_json::Value {
+pub fn motion_mimicry_parameters(
+    input: &GenerateMotionMimicryInput,
+) -> Result<serde_json::Value, String> {
     let mut parameters = sdkwork_generations_mcp_service::motion_mimicry_parameters(
         &input.reference_images,
         &input.reference_asset_ids,
         &input.reference_videos,
-    );
+        &input.reference_assets,
+    )
+    .map_err(|error| error.to_string())?;
     sdkwork_generations_mcp_service::insert_vendor(&mut parameters, input.vendor.as_deref());
-    parameters
+    Ok(parameters)
 }
 
 /// Builds the `parameters` payload for speech-to-text transcription.
-pub fn transcription_parameters(input: &TranscribeAudioInput) -> serde_json::Value {
-    sdkwork_generations_mcp_service::voice_analysis_parameters(
+pub fn transcription_parameters(
+    input: &TranscribeAudioInput,
+) -> Result<serde_json::Value, String> {
+    Ok(sdkwork_generations_mcp_service::voice_analysis_parameters(
         &input.audio_url,
         input.language.as_deref(),
-    )
+        input.response_format.as_deref(),
+    ))
 }
 
 /// Builds the `parameters` payload for audio translation.
-pub fn translation_parameters(input: &TranslateAudioInput) -> serde_json::Value {
-    sdkwork_generations_mcp_service::voice_analysis_parameters(
+pub fn translation_parameters(
+    input: &TranslateAudioInput,
+) -> Result<serde_json::Value, String> {
+    Ok(sdkwork_generations_mcp_service::voice_analysis_parameters(
         &input.audio_url,
         input.language.as_deref(),
-    )
+        input.response_format.as_deref(),
+    ))
 }
 
 /// Parses a retrieve tool's arguments into the generation id.
@@ -544,7 +552,8 @@ mod tests {
     #[test]
     fn avatar_and_motion_parameters_carry_their_reference_media() {
         let avatar = GenerateAvatarVideoInput {
-            prompt: "你好".to_string(),
+            idempotency_key: None,
+            prompt: String::new(),
             vendor: Some("kling".to_string()),
             model: None,
             reference_images: vec!["https://cdn.example/character.png".to_string()],
@@ -552,7 +561,7 @@ mod tests {
             audio_url: Some("https://cdn.example/voice.mp3".to_string()),
             language: Some("zh".to_string()),
         };
-        let parameters = avatar_video_parameters(&avatar);
+        let parameters = avatar_video_parameters(&avatar).expect("avatar parameters");
         assert_eq!(parameters["vendor"], "kling");
         assert_eq!(parameters["audioUrl"], "https://cdn.example/voice.mp3");
         assert_eq!(parameters["language"], "zh");
@@ -562,14 +571,16 @@ mod tests {
         );
 
         let motion = GenerateMotionMimicryInput {
+            idempotency_key: None,
             prompt: "walk like the reference".to_string(),
             vendor: None,
             model: None,
             reference_images: vec!["https://cdn.example/character.png".to_string()],
             reference_asset_ids: vec![],
             reference_videos: vec!["https://cdn.example/motion.mp4".to_string()],
+            reference_assets: vec![],
         };
-        let parameters = motion_mimicry_parameters(&motion);
+        let parameters = motion_mimicry_parameters(&motion).expect("motion parameters");
         assert_eq!(
             parameters["referenceVideos"][0]["url"],
             "https://cdn.example/motion.mp4"
@@ -583,22 +594,27 @@ mod tests {
     #[test]
     fn voice_analysis_parameters_carry_the_audio_url_and_language() {
         let input = TranscribeAudioInput {
+            idempotency_key: None,
             audio_url: " https://cdn.example/meeting.mp3 ".to_string(),
             model: None,
             language: Some("en".to_string()),
+            response_format: Some("json".to_string()),
             prompt: None,
         };
-        let parameters = transcription_parameters(&input);
+        let parameters = transcription_parameters(&input).expect("transcription parameters");
         assert_eq!(parameters["audioUrl"], "https://cdn.example/meeting.mp3");
         assert_eq!(parameters["language"], "en");
+        assert_eq!(parameters["responseFormat"], "json");
 
         let input = TranslateAudioInput {
+            idempotency_key: None,
             audio_url: "https://cdn.example/interview.mp3".to_string(),
             model: None,
             language: None,
+            response_format: None,
             prompt: None,
         };
-        let parameters = translation_parameters(&input);
+        let parameters = translation_parameters(&input).expect("translation parameters");
         assert_eq!(parameters["audioUrl"], "https://cdn.example/interview.mp3");
         assert!(parameters.get("language").is_none());
     }
