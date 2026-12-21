@@ -26,7 +26,7 @@
       "domain": "intelligence",
       "capability": "agents",
       "sub_namespace": "agent",
-      "description": "Legacy Agents-owned per-tenant policy rows. `agent_visibility_policy` predates the `ai_` prefix consolidation and is kept under its original name so existing installations do not need a live rename; every new table uses `ai_`.",
+      "description": "Legacy Agents-owned per-tenant/per-organization policy rows. `agent_visibility_policy` predates the `ai_` prefix consolidation and is kept under its original name so existing installations do not need a live rename; every new table uses `ai_`.",
       "table_examples": [
         "agent_visibility_policy"
       ],

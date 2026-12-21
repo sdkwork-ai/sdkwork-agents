@@ -415,10 +415,10 @@ fn scope_ids(context: AgentRequestContext) -> ApiResult<(u64, u64)> {
 
 /// Role-based visibility of the seeded expert catalog.
 ///
-/// The model is the agent catalog's: a per-tenant restriction switch, and a
-/// per-row `allowed_role_codes` list where empty means every role. App requests
-/// honour both; the backend administration mirror always sees the whole
-/// catalog, so an operator can inspect and assign what a viewer cannot.
+/// The model is the agent catalog's: a per-verified-lane restriction switch,
+/// and a per-row `allowed_role_codes` list where empty means every role. App
+/// requests honour both; the backend administration mirror always sees the
+/// whole catalog, so an operator can inspect and assign what a viewer cannot.
 struct ExpertViewer {
     restricted: bool,
     viewer: VisibilityViewer,

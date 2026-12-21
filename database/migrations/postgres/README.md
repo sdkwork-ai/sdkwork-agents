@@ -80,6 +80,10 @@ them via `IF NOT EXISTS`:
   length-bounded by a check constraint). NULL is the honest "no uploaded
   avatar" state: clients render a deterministic fallback instead of a stored
   placeholder, so seeded and pre-existing teams converge without a backfill.
+- `0022` gives `agent_visibility_policy` an `organization_id` primary-key
+  component. `TENANT` sessions use `0`; `ORGANIZATION` sessions use the
+  positive organization from their verified access token, so the role
+  restriction switch no longer crosses lanes.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

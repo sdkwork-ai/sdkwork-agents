@@ -342,9 +342,9 @@ pub struct AgentListQuery {
     /// the all-data view. It is never fed from the app API query and never
     /// substitutes for the server-side visibility policy below.
     pub catalog_view: CatalogViewFilter,
-    /// Whether the tenant's "role restriction" switch is on. When false the
-    /// consumer visibility rule below is ignored and every viewer sees the
-    /// same tenant/audience-scoped catalog.
+    /// Whether the verified tenant/organization lane's "role restriction"
+    /// switch is on. When false the consumer visibility rule below is ignored
+    /// and every viewer sees the same lane/audience-scoped catalog.
     pub role_restriction_enabled: bool,
     /// Server-resolved IAM roles of the authenticated viewer.
     ///
@@ -444,7 +444,7 @@ impl AgentListQuery {
         self
     }
 
-    /// Enable or disable the tenant's consumer role-restriction policy.
+    /// Enable or disable the lane's consumer role-restriction policy.
     pub fn with_role_restriction_enabled(mut self, enabled: bool) -> Self {
         self.role_restriction_enabled = enabled;
         self

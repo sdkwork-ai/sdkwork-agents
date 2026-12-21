@@ -1166,10 +1166,11 @@ pub fn featured_shelf_record(collection: &ExpertCollectionRow) -> ExpertFeatured
 pub trait ExpertCatalogStore: Send + Sync {
     /// Whether this verified tenant/organization lane restricts catalog rows by IAM role.
     ///
-    /// Mirrors the agent catalog's per-tenant switch: on, a row with a
-    /// non-empty `allowed_role_codes` is visible only to a viewer holding one
-    /// of them; off, every viewer sees the whole published catalog. The
-    /// default keeps in-memory and older stores unrestricted.
+    /// Mirrors the agent catalog's per-lane switch: on, a row with a non-empty
+    /// `allowed_role_codes` is visible only to a viewer holding one of them;
+    /// off, every viewer sees the whole published catalog in that verified
+    /// tenant/organization lane. The default keeps in-memory and older stores
+    /// unrestricted.
     fn role_restriction_enabled(
         &self,
         _tenant_id: u64,
