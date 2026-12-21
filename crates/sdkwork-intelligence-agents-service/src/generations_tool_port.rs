@@ -357,9 +357,7 @@ pub fn motion_mimicry_parameters(
 }
 
 /// Builds the `parameters` payload for speech-to-text transcription.
-pub fn transcription_parameters(
-    input: &TranscribeAudioInput,
-) -> Result<serde_json::Value, String> {
+pub fn transcription_parameters(input: &TranscribeAudioInput) -> Result<serde_json::Value, String> {
     Ok(sdkwork_generations_mcp_service::voice_analysis_parameters(
         &input.audio_url,
         input.language.as_deref(),
@@ -368,9 +366,7 @@ pub fn transcription_parameters(
 }
 
 /// Builds the `parameters` payload for audio translation.
-pub fn translation_parameters(
-    input: &TranslateAudioInput,
-) -> Result<serde_json::Value, String> {
+pub fn translation_parameters(input: &TranslateAudioInput) -> Result<serde_json::Value, String> {
     Ok(sdkwork_generations_mcp_service::voice_analysis_parameters(
         &input.audio_url,
         input.language.as_deref(),
@@ -466,13 +462,24 @@ mod tests {
     fn image_parameters_carry_vendor_and_generation_config() {
         let input = GenerateImageInput {
             prompt: "a cat".to_string(),
+            idempotency_key: None,
             model: Some("gpt-image-2".to_string()),
             vendor: Some("openai".to_string()),
             aspect_ratio: Some("1:1".to_string()),
             image_count: Some(2),
             quality: Some("high".to_string()),
             size: None,
+            resolution: None,
+            style: None,
+            watermark: None,
             seed: Some(7),
+            negative_prompt: None,
+            mask: None,
+            background: None,
+            moderation: None,
+            input_fidelity: None,
+            output_format: None,
+            response_format: None,
             reference_images: vec![],
             reference_asset_ids: vec![],
         };
@@ -486,6 +493,7 @@ mod tests {
     fn video_parameters_carry_tail_frame_as_bare_url_and_seed() {
         let input = GenerateVideoInput {
             prompt: "waves".to_string(),
+            idempotency_key: None,
             model: Some("viduq2".to_string()),
             vendor: Some("vidu".to_string()),
             duration_seconds: Some(5),
@@ -495,8 +503,12 @@ mod tests {
             negative_prompt: Some("no text overlays".to_string()),
             mode: Some("pro".to_string()),
             cfg_scale: Some(0.75),
+            generation_mode: None,
+            watermark: None,
+            audio: None,
             reference_images: vec!["https://cdn.example/start.png".to_string()],
             reference_asset_ids: vec![],
+            reference_assets: vec![],
             last_frame: Some("https://cdn.example/end.png".to_string()),
         };
         let parameters = video_parameters(&input);
@@ -516,15 +528,20 @@ mod tests {
     #[test]
     fn music_parameters_carry_instrumental_and_lyrics_flags() {
         let input = GenerateMusicInput {
+            idempotency_key: None,
             prompt: "a bright piano loop".to_string(),
             vendor: Some("minimax".to_string()),
             tags: None,
             title: None,
             lyrics: None,
+            audio_url: None,
             duration_seconds: None,
             negative_tags: None,
             is_instrumental: Some(true),
             lyrics_optimizer: Some(false),
+            sample_rate: None,
+            audio_bitrate: None,
+            audio_format: None,
             model: Some("music-cover".to_string()),
         };
         let parameters = music_parameters(&input);
@@ -536,6 +553,7 @@ mod tests {
     #[test]
     fn sound_effect_parameters_carry_duration_and_format() {
         let input = GenerateSoundEffectInput {
+            idempotency_key: None,
             prompt: "thunder over a metal roof".to_string(),
             vendor: None,
             model: Some("eleven_text_to_sound_v2".to_string()),

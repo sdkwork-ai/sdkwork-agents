@@ -54,7 +54,7 @@ stable reference columns.
 | `ai_expert_profile` | Per-expert editorial profile: curated usage count, badge code, division catalog order and publish timestamp |
 | `ai_expert_collection` | Curated expert collection with bilingual name/description, a cover key equal to the collection code suffix, display order and lifecycle status |
 | `ai_expert_collection_item` | Ordered collection membership with the bilingual expert label |
-| `agent_visibility_policy` | Per-tenant role-restriction switch for the agent and expert catalogs |
+| `agent_visibility_policy` | Per-tenant/per-organization role-restriction switch for the agent and expert catalogs (`TENANT` uses 0, `ORGANIZATION` uses its verified organization id) |
 
 ## Composition References
 

@@ -1627,18 +1627,23 @@ pub trait AgentRepository: Send + Sync {
     /// row set rather than one page.
     fn summarize_agents(&self, query: &AgentListQuery) -> KernelResult<AgentSummaryRecord>;
 
-    /// Tenant role-restriction policy. Repositories without a policy store keep
-    /// the default (off), which is the platform default for a new tenant.
-    fn get_visibility_policy(&self, _tenant_id: u64) -> KernelResult<AgentVisibilityPolicyRecord> {
+    /// Role-restriction policy for the exact verified resource lane.
+    /// Repositories without a policy store keep the default (off).
+    fn get_visibility_policy(
+        &self,
+        _tenant_id: u64,
+        _organization_id: u64,
+    ) -> KernelResult<AgentVisibilityPolicyRecord> {
         Ok(AgentVisibilityPolicyRecord::default())
     }
 
-    /// Flips the tenant policy with optimistic concurrency. A repository that
-    /// does not persist the policy rejects the write instead of pretending it
-    /// succeeded.
+    /// Flips the organization-lane policy with optimistic concurrency. A
+    /// repository that does not persist the policy rejects the write instead of
+    /// pretending it succeeded.
     fn update_visibility_policy(
         &self,
         _tenant_id: u64,
+        _organization_id: u64,
         _role_restriction_enabled: bool,
         _expected_version: u64,
         _updated_by: u64,

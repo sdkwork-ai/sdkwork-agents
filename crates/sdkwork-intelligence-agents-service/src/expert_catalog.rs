@@ -219,7 +219,9 @@ impl ExpertCatalogSnapshot {
 
     /// One expert row by catalog slug.
     pub fn expert(&self, slug: &str) -> Option<&ExpertRecord> {
-        self.by_slug.get(slug).and_then(|index| self.rows.get(*index))
+        self.by_slug
+            .get(slug)
+            .and_then(|index| self.rows.get(*index))
     }
 
     /// Slice one catalog page out of the snapshot with the page statement's
@@ -1162,13 +1164,17 @@ pub fn featured_shelf_record(collection: &ExpertCollectionRow) -> ExpertFeatured
 
 /// Persistence contract for the expert catalog read model.
 pub trait ExpertCatalogStore: Send + Sync {
-    /// Whether this tenant restricts catalog rows by IAM role.
+    /// Whether this verified tenant/organization lane restricts catalog rows by IAM role.
     ///
     /// Mirrors the agent catalog's per-tenant switch: on, a row with a
     /// non-empty `allowed_role_codes` is visible only to a viewer holding one
     /// of them; off, every viewer sees the whole published catalog. The
     /// default keeps in-memory and older stores unrestricted.
-    fn role_restriction_enabled(&self, _tenant_id: u64) -> KernelResult<bool> {
+    fn role_restriction_enabled(
+        &self,
+        _tenant_id: u64,
+        _organization_id: u64,
+    ) -> KernelResult<bool> {
         Ok(false)
     }
 
@@ -1373,7 +1379,11 @@ impl InMemoryExpertCatalogStore {
 }
 
 impl ExpertCatalogStore for InMemoryExpertCatalogStore {
-    fn role_restriction_enabled(&self, _tenant_id: u64) -> KernelResult<bool> {
+    fn role_restriction_enabled(
+        &self,
+        _tenant_id: u64,
+        _organization_id: u64,
+    ) -> KernelResult<bool> {
         Ok(self
             .role_restriction
             .load(std::sync::atomic::Ordering::Relaxed))
@@ -1453,7 +1463,8 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
         expert_agent_id: &str,
         locale: &str,
     ) -> KernelResult<Option<ExpertPersonaRecord>> {
-        let persona = self.personas
+        let persona = self
+            .personas
             .lock()
             .unwrap()
             .iter()
@@ -2279,11 +2290,7 @@ impl PostgresExpertCatalogStore {
 
     /// The teams of exactly one organization lane, ordered as the catalog table
     /// orders them.
-    fn teams_in(
-        &self,
-        tenant_id: u64,
-        organization_id: u64,
-    ) -> KernelResult<Vec<ExpertTeamRow>> {
+    fn teams_in(&self, tenant_id: u64, organization_id: u64) -> KernelResult<Vec<ExpertTeamRow>> {
         let teams_query = format!(
             "SELECT {TEAM_SELECT} FROM ai_expert_team \
              WHERE tenant_id = $1 AND organization_id = $2 AND deleted_at IS NULL AND status = 1 \
@@ -2513,7 +2520,10 @@ impl PostgresExpertCatalogLoader {
     /// platform scope; a request outside that scope keeps reading the page
     /// statement, so an override can never change what a tenant sees.
     pub fn from_env(pool: BlockingPostgresPool) -> Self {
-        let tenant_id = env_u64(ENV_EXPERT_CATALOG_TENANT_ID, EXPERT_CATALOG_DEFAULT_TENANT_ID);
+        let tenant_id = env_u64(
+            ENV_EXPERT_CATALOG_TENANT_ID,
+            EXPERT_CATALOG_DEFAULT_TENANT_ID,
+        );
         let organization_id = env_u64(
             ENV_EXPERT_CATALOG_ORGANIZATION_ID,
             EXPERT_CATALOG_DEFAULT_ORGANIZATION_ID,
@@ -2796,13 +2806,14 @@ async fn write_team_members(
 
 #[cfg(feature = "postgres-sync")]
 impl ExpertCatalogStore for PostgresExpertCatalogStore {
-    fn role_restriction_enabled(&self, tenant_id: u64) -> KernelResult<bool> {
+    fn role_restriction_enabled(&self, tenant_id: u64, organization_id: u64) -> KernelResult<bool> {
         let rows = crate::pg_query!(
             self.pool,
             sqlx::AssertSqlSafe(
-                "SELECT role_restriction_enabled FROM agent_visibility_policy WHERE tenant_id = $1"
+                "SELECT role_restriction_enabled FROM agent_visibility_policy WHERE tenant_id = $1 AND organization_id = $2"
             ),
             tenant_id as i64,
+            organization_id as i64,
         )?;
         match rows.first() {
             Some(row) => Ok(row
@@ -3782,9 +3793,7 @@ mod tests {
 
     #[test]
     fn team_avatar_uri_accepts_drive_and_https_locators_only() {
-        assert!(valid_team_avatar_uri(
-            "drive://spaces/space-1/nodes/node-9"
-        ));
+        assert!(valid_team_avatar_uri("drive://spaces/space-1/nodes/node-9"));
         assert!(valid_team_avatar_uri(
             "https://cdn.example.test/teams/product.png?v=2"
         ));
@@ -3814,19 +3823,13 @@ mod tests {
     #[test]
     fn team_avatar_uri_is_tri_state_on_replace() {
         let mut existing = team("team-product");
-        existing.avatar_uri =
-            Some("drive://spaces/space-1/nodes/avatar-1".to_owned());
+        existing.avatar_uri = Some("drive://spaces/space-1/nodes/avatar-1".to_owned());
         let members = vec![(
             "agent.expert.product-manager".to_owned(),
             "product-manager".to_owned(),
         )];
         // Absent keeps the stored avatar (a content edit never wipes it).
-        let kept = team_row_from_command(
-            Some(&existing),
-            &team_command(None),
-            &members,
-            "zh-CN",
-        );
+        let kept = team_row_from_command(Some(&existing), &team_command(None), &members, "zh-CN");
         assert_eq!(
             kept.avatar_uri.as_deref(),
             Some("drive://spaces/space-1/nodes/avatar-1")
@@ -4070,10 +4073,7 @@ mod tests {
             .into_iter()
             .map(|row| row.expert_agent_id)
             .collect::<Vec<_>>();
-        assert_eq!(
-            personas,
-            vec!["agent.expert.newer", "agent.expert.older"]
-        );
+        assert_eq!(personas, vec!["agent.expert.newer", "agent.expert.older"]);
     }
 
     #[test]
@@ -4712,30 +4712,22 @@ mod tests {
                 .bind(agent_id)
                 .fetch_optional(&pool)
         };
-        assert!(
-            scoped_agent(100001, 0, "agent.expert.alpha")
-                .await
-                .expect("read a tenant-global managed agent")
-                .is_some()
-        );
-        assert!(
-            scoped_agent(100001, 200_001, "agent.expert.alpha")
-                .await
-                .expect("exclude another organization's managed agent")
-                .is_none()
-        );
-        assert!(
-            scoped_agent(100001, 200_001, "agent.expert.org-only")
-                .await
-                .expect("read the organization's managed agent")
-                .is_some()
-        );
-        assert!(
-            scoped_agent(999_999, 200_001, "agent.expert.org-only")
-                .await
-                .expect("exclude another tenant's managed agent")
-                .is_none()
-        );
+        assert!(scoped_agent(100001, 0, "agent.expert.alpha")
+            .await
+            .expect("read a tenant-global managed agent")
+            .is_some());
+        assert!(scoped_agent(100001, 200_001, "agent.expert.alpha")
+            .await
+            .expect("exclude another organization's managed agent")
+            .is_none());
+        assert!(scoped_agent(100001, 200_001, "agent.expert.org-only")
+            .await
+            .expect("read the organization's managed agent")
+            .is_some());
+        assert!(scoped_agent(999_999, 200_001, "agent.expert.org-only")
+            .await
+            .expect("exclude another tenant's managed agent")
+            .is_none());
         sqlx::query(
             "INSERT INTO ai_expert_translation (
                  id, uuid, tenant_id, organization_id, expert_agent_id,
@@ -4813,8 +4805,15 @@ mod tests {
             .fetch_all(&pool)
             .await
             .expect("select the organization page");
-        assert_eq!(org_page.len(), 1, "an organization never inherits tenant-global agents");
-        assert_eq!(org_page[0].try_get::<String, _>("slug").unwrap(), "org-only");
+        assert_eq!(
+            org_page.len(),
+            1,
+            "an organization never inherits tenant-global agents"
+        );
+        assert_eq!(
+            org_page[0].try_get::<String, _>("slug").unwrap(),
+            "org-only"
+        );
         assert_eq!(org_page[0].try_get::<i64, _>("total_items").unwrap(), 1);
         let cross_tenant = sqlx::query(EXPERT_PAGE_SQL.as_str())
             .bind(999_999_i64)
@@ -4826,7 +4825,10 @@ mod tests {
             .fetch_all(&pool)
             .await
             .expect("select another tenant");
-        assert!(cross_tenant.is_empty(), "the tenant predicate remains mandatory");
+        assert!(
+            cross_tenant.is_empty(),
+            "the tenant predicate remains mandatory"
+        );
         for (organization_id, expected_total, expected_featured) in
             [(0_i64, 3_i64, 1_i64), (200_001_i64, 1_i64, 0_i64)]
         {
@@ -4838,8 +4840,14 @@ mod tests {
                 .fetch_one(&pool)
                 .await
                 .expect("count one exact catalog scope");
-            assert_eq!(summary.try_get::<i64, _>("total_items").unwrap(), expected_total);
-            assert_eq!(summary.try_get::<i64, _>("featured_items").unwrap(), expected_featured);
+            assert_eq!(
+                summary.try_get::<i64, _>("total_items").unwrap(),
+                expected_total
+            );
+            assert_eq!(
+                summary.try_get::<i64, _>("featured_items").unwrap(),
+                expected_featured
+            );
         }
 
         // Division filter (bare and `expert-` spellings) is applied in SQL, and
@@ -4926,16 +4934,14 @@ mod tests {
             "agent.expert.alpha"
         );
         assert_eq!(detail.try_get::<String, _>("name_zh").unwrap(), "甲专家");
-        assert!(
-            sqlx::query(EXPERT_DETAIL_SQL.as_str())
-                .bind(100001_i64)
-                .bind(200_001_i64)
-                .bind("alpha")
-                .fetch_optional(&pool)
-                .await
-                .expect("organization must not resolve a tenant-global slug")
-                .is_none()
-        );
+        assert!(sqlx::query(EXPERT_DETAIL_SQL.as_str())
+            .bind(100001_i64)
+            .bind(200_001_i64)
+            .bind("alpha")
+            .fetch_optional(&pool)
+            .await
+            .expect("organization must not resolve a tenant-global slug")
+            .is_none());
         let missing = sqlx::query(EXPERT_DETAIL_SQL.as_str())
             .bind(100001_i64)
             .bind(0_i64)
@@ -4960,7 +4966,8 @@ mod tests {
     fn unreachable_pool() -> crate::postgres_sync_pool::BlockingPostgresPool {
         let config = sdkwork_database_config::DatabaseConfig {
             engine: sdkwork_database_config::DatabaseEngine::Postgres,
-            url: "postgres://sdkwork:sdkwork@127.0.0.1:1/sdkwork_agents_catalog_snapshot".to_owned(),
+            url: "postgres://sdkwork:sdkwork@127.0.0.1:1/sdkwork_agents_catalog_snapshot"
+                .to_owned(),
             ..sdkwork_database_config::DatabaseConfig::default()
         };
         let pg_pool = sqlx::postgres::PgPoolOptions::new()
@@ -4972,9 +4979,7 @@ mod tests {
                 pg_pool,
                 sdkwork_database_sqlx::PoolContext { config },
             ),
-            std::sync::Arc::new(
-                tokio::runtime::Runtime::new().expect("private runtime builds"),
-            ),
+            std::sync::Arc::new(tokio::runtime::Runtime::new().expect("private runtime builds")),
         )
         .expect("blocking pool wraps a postgres database pool")
     }
@@ -5026,7 +5031,10 @@ mod tests {
             .expect("the snapshot answers the page");
         assert_eq!(page.total_items, 3);
         assert_eq!(
-            page.items.iter().map(|row| row.slug.as_str()).collect::<Vec<_>>(),
+            page.items
+                .iter()
+                .map(|row| row.slug.as_str())
+                .collect::<Vec<_>>(),
             ["alpha", "beta"]
         );
         let last = store
@@ -5034,7 +5042,10 @@ mod tests {
             .expect("the snapshot answers the last page");
         assert_eq!(last.total_items, 3);
         assert_eq!(
-            last.items.iter().map(|row| row.slug.as_str()).collect::<Vec<_>>(),
+            last.items
+                .iter()
+                .map(|row| row.slug.as_str())
+                .collect::<Vec<_>>(),
             ["gamma"]
         );
         // A page past the end keeps the exact total instead of a count read.
@@ -5157,14 +5168,11 @@ mod tests {
     #[cfg(feature = "postgres-sync")]
     #[test]
     fn the_snapshot_indexes_rows_by_slug() {
-        let snapshot = ExpertCatalogSnapshot::new(
-            100_001,
-            0,
-            snapshot_rows(),
-            Vec::new(),
-            3,
+        let snapshot = ExpertCatalogSnapshot::new(100_001, 0, snapshot_rows(), Vec::new(), 3);
+        assert_eq!(
+            snapshot.expert("beta").map(|row| row.name.as_str()),
+            Some("乙专家")
         );
-        assert_eq!(snapshot.expert("beta").map(|row| row.name.as_str()), Some("乙专家"));
         assert!(snapshot.expert("missing").is_none());
         assert!(snapshot.covers(100_001, 0));
         assert!(!snapshot.covers(100_001, 1));

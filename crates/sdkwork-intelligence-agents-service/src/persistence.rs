@@ -160,8 +160,8 @@ pub use sql::{
     SQL_LIST_AGENT_USAGE_RECORDS, SQL_LIST_AGENT_VERSIONS, SQL_LIST_MCP_MARKETPLACE_SLOTS,
     SQL_LIST_RUNTIME_EXECUTIONS, SQL_LIST_STALE_RUNTIME_EXECUTIONS, SQL_LIST_WEBHOOK_SUBSCRIPTIONS,
     SQL_SELECT_ACTIVE_AGENT_PROVIDER_BINDING, SQL_SELECT_AGENT_BY_TENANT_AND_AGENT_ID,
-    SQL_SELECT_AGENT_BY_TENANT_ORGANIZATION_AND_AGENT_ID,
-    SQL_SELECT_AGENT_COMPOSITION_SLOT, SQL_SELECT_AGENT_PROVIDER_BINDING, SQL_SELECT_AGENT_VERSION,
+    SQL_SELECT_AGENT_BY_TENANT_ORGANIZATION_AND_AGENT_ID, SQL_SELECT_AGENT_COMPOSITION_SLOT,
+    SQL_SELECT_AGENT_PROVIDER_BINDING, SQL_SELECT_AGENT_VERSION,
     SQL_SELECT_AGENT_VISIBILITY_POLICY, SQL_SELECT_RUNTIME_EXECUTION, SQL_SELECT_WEBHOOK_DELIVERY,
     SQL_SELECT_WEBHOOK_SUBSCRIPTION, SQL_SUMMARIZE_AGENT, SQL_SUMMARIZE_AGENT_USAGE,
     SQL_UPDATE_AGENT, SQL_UPDATE_AGENT_COMPOSITION_SLOT, SQL_UPDATE_AGENT_PROVIDER_BINDING,
@@ -226,9 +226,10 @@ pub use sql::{
 pub use sql::{
     SQL_LIST_AGENT_USAGE_RECORDS_TENANT, SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION,
     SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION_TENANT,
-    SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT, SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER,
+    SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT,
     SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT_TENANT,
-    SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER_TENANT, SQL_SUMMARIZE_AGENT_USAGE_TENANT,
+    SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER, SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER_TENANT,
+    SQL_SUMMARIZE_AGENT_USAGE_TENANT,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -2963,12 +2964,17 @@ pub trait AgentRepositoryAdapter: Send + Sync {
     fn list_rows(&self, query: &AgentListQuery) -> KernelResult<Vec<AgentBusinessRow>>;
     fn count_rows(&self, query: &AgentListQuery) -> KernelResult<u64>;
     fn summarize_rows(&self, query: &AgentListQuery) -> KernelResult<AgentSummaryRecord>;
-    fn get_visibility_policy(&self, _tenant_id: u64) -> KernelResult<AgentVisibilityPolicyRecord> {
+    fn get_visibility_policy(
+        &self,
+        _tenant_id: u64,
+        _organization_id: u64,
+    ) -> KernelResult<AgentVisibilityPolicyRecord> {
         Ok(AgentVisibilityPolicyRecord::default())
     }
     fn update_visibility_policy(
         &self,
         _tenant_id: u64,
+        _organization_id: u64,
         _role_restriction_enabled: bool,
         _expected_version: u64,
         _updated_by: u64,
@@ -3706,19 +3712,26 @@ where
         self.adapter.summarize_rows(query)
     }
 
-    fn get_visibility_policy(&self, tenant_id: u64) -> KernelResult<AgentVisibilityPolicyRecord> {
-        self.adapter.get_visibility_policy(tenant_id)
+    fn get_visibility_policy(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+    ) -> KernelResult<AgentVisibilityPolicyRecord> {
+        self.adapter
+            .get_visibility_policy(tenant_id, organization_id)
     }
 
     fn update_visibility_policy(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         role_restriction_enabled: bool,
         expected_version: u64,
         updated_by: u64,
     ) -> KernelResult<AgentVisibilityPolicyRecord> {
         self.adapter.update_visibility_policy(
             tenant_id,
+            organization_id,
             role_restriction_enabled,
             expected_version,
             updated_by,
@@ -7437,10 +7450,20 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
         })
     }
 
-    fn get_visibility_policy(&self, tenant_id: u64) -> KernelResult<AgentVisibilityPolicyRecord> {
+    fn get_visibility_policy(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+    ) -> KernelResult<AgentVisibilityPolicyRecord> {
         let tenant_id = u64_to_i64(tenant_id, "tenant_id")?;
+        let organization_id = u64_to_i64(organization_id, "organization_id")?;
         self.with_pool(|pool| {
-            let row = pg_query_optional!(pool, SQL_SELECT_AGENT_VISIBILITY_POLICY, tenant_id)?;
+            let row = pg_query_optional!(
+                pool,
+                SQL_SELECT_AGENT_VISIBILITY_POLICY,
+                tenant_id,
+                organization_id
+            )?;
             match row {
                 Some(row) => Ok(AgentVisibilityPolicyRecord {
                     role_restriction_enabled: row
@@ -7465,11 +7488,13 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
     fn update_visibility_policy(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         role_restriction_enabled: bool,
         expected_version: u64,
         updated_by: u64,
     ) -> KernelResult<AgentVisibilityPolicyRecord> {
         let tenant_id = u64_to_i64(tenant_id, "tenant_id")?;
+        let organization_id = u64_to_i64(organization_id, "organization_id")?;
         let expected_version = u64_to_i64(expected_version, "expected_version")?;
         let updated_by = u64_to_i64(updated_by, "updated_by")?;
         self.with_pool(|pool| {
@@ -7477,6 +7502,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 pool,
                 SQL_UPSERT_AGENT_VISIBILITY_POLICY,
                 tenant_id,
+                organization_id,
                 role_restriction_enabled,
                 updated_by,
                 expected_version
@@ -16446,12 +16472,14 @@ mod tests {
     #[cfg(feature = "postgres-sync")]
     #[test]
     fn task_run_and_attempt_pages_order_and_cursor_by_creation_time() {
-        assert!(super::SQL_LIST_TASK_RUNS_CURSOR
-            .contains("AND ($7::timestamptz IS NULL OR (r.created_at, r.id) < ($7::timestamptz, $8::bigint))"));
+        assert!(super::SQL_LIST_TASK_RUNS_CURSOR.contains(
+            "AND ($7::timestamptz IS NULL OR (r.created_at, r.id) < ($7::timestamptz, $8::bigint))"
+        ));
         assert!(super::SQL_LIST_TASK_RUNS_CURSOR.contains("ORDER BY r.created_at DESC, r.id DESC"));
         assert!(super::SQL_LIST_TASK_RUNS_CURSOR.contains("LIMIT $9"));
-        assert!(super::SQL_LIST_TASK_RUN_ATTEMPTS_CURSOR
-            .contains("AND ($4::timestamptz IS NULL OR (a.created_at, a.id) < ($4::timestamptz, $5::bigint))"));
+        assert!(super::SQL_LIST_TASK_RUN_ATTEMPTS_CURSOR.contains(
+            "AND ($4::timestamptz IS NULL OR (a.created_at, a.id) < ($4::timestamptz, $5::bigint))"
+        ));
         assert!(super::SQL_LIST_TASK_RUN_ATTEMPTS_CURSOR
             .contains("ORDER BY a.created_at DESC, a.id DESC"));
     }

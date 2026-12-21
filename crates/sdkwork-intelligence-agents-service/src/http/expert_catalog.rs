@@ -488,12 +488,13 @@ fn expert_viewer(
     surface: WebApiSurface,
     role_codes: Vec<String>,
     tenant_id: u64,
+    organization_id: u64,
 ) -> ApiResult<ExpertViewer> {
     if surface != WebApiSurface::AppApi {
         return Ok(ExpertViewer::all());
     }
     let restricted = store
-        .role_restriction_enabled(tenant_id)
+        .role_restriction_enabled(tenant_id, organization_id)
         .map_err(ApiProblem::from_kernel_error)?;
     Ok(ExpertViewer {
         restricted,
@@ -537,6 +538,7 @@ async fn list_expert_divisions(
             web_ctx.api_surface.clone(),
             role_codes,
             tenant_id,
+            organization_id,
         )?;
         let divisions = state
             .expert_catalog_store
@@ -606,6 +608,7 @@ async fn list_experts(
             web_ctx.api_surface.clone(),
             role_codes,
             tenant_id,
+            organization_id,
         )?;
         let division = normalize_division_filter(query.division.as_deref());
         let keyword = normalize_keyword(query.q.as_deref());
@@ -681,6 +684,7 @@ async fn summarize_experts(
             web_ctx.api_surface.clone(),
             role_codes,
             tenant_id,
+            organization_id,
         )?;
         let division = normalize_division_filter(query.division.as_deref());
         let keyword = normalize_keyword(query.q.as_deref());
@@ -735,6 +739,7 @@ async fn retrieve_expert(
             web_ctx.api_surface.clone(),
             role_codes,
             tenant_id,
+            organization_id,
         )?;
         let expert = state
             .expert_catalog_store
@@ -794,6 +799,7 @@ async fn list_expert_teams(
             web_ctx.api_surface.clone(),
             role_codes,
             tenant_id,
+            organization_id,
         )?;
         let locale = normalize_catalog_locale(query.locale.as_deref());
         let keyword = normalize_keyword(query.q.as_deref());
@@ -885,6 +891,7 @@ async fn list_expert_collections(
             web_ctx.api_surface.clone(),
             role_codes,
             tenant_id,
+            organization_id,
         )?;
         let visible_experts: std::collections::HashSet<String> = state
             .expert_catalog_store
@@ -959,6 +966,7 @@ async fn retrieve_expert_team(
             web_ctx.api_surface.clone(),
             role_codes,
             tenant_id,
+            organization_id,
         )?;
         let locale = normalize_catalog_locale(query.locale.as_deref());
         let mut team = state
@@ -1186,7 +1194,9 @@ async fn create_expert_team(
         )?;
         let locale = normalize_catalog_locale(query.locale.as_deref());
         let team = team_row_from_command(None, &command, &members, locale);
-        state.expert_catalog_store.insert_team(tenant_id, organization_id, operator_id, &team)
+        state
+            .expert_catalog_store
+            .insert_team(tenant_id, organization_id, operator_id, &team)
             .map_err(ApiProblem::from_kernel_error)?;
         let stored = state
             .expert_catalog_store
@@ -1312,6 +1322,7 @@ async fn list_featured_shelves(
             web_ctx.api_surface.clone(),
             role_codes,
             tenant_id,
+            organization_id,
         )?;
         let mut shelves = state
             .expert_catalog_store
@@ -1644,6 +1655,7 @@ async fn list_expert_personas(
             web_ctx.api_surface.clone(),
             role_codes,
             tenant_id,
+            organization_id,
         )?;
         let visible_experts: std::collections::HashSet<String> = state
             .expert_catalog_store

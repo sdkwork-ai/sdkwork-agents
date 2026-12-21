@@ -363,9 +363,10 @@ async fn backend_bulk_agent_category_status(
 ) -> Response {
     let result: ApiResult<AgentCategoryBulkStatusResponse> = async {
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
-        let source_status = body.target_status.bulk_source_status().ok_or_else(|| {
-            ApiProblem::validation("targetStatus must be active or disabled")
-        })?;
+        let source_status = body
+            .target_status
+            .bulk_source_status()
+            .ok_or_else(|| ApiProblem::validation("targetStatus must be active or disabled"))?;
         let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
         let scope = RequestScope::from_context(context);
         let tenant_id = scope.tenant_id_u64()?;
