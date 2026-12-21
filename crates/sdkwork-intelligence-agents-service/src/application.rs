@@ -34,10 +34,9 @@ use crate::list_cursors::{
 };
 use crate::ports::{
     offset_paginated_result, AgentAuditSink, AgentRepository, AgentSummaryRecord,
-    AgentVisibilityPolicyRecord,
-    ExecutionHostListQuery, PaginatedResult, PaginationParams, ProviderBindingListQuery,
-    SessionItemListQuery, TurnRequestWriteOutcome, MAX_PAGE_SIZE, MAX_TURN_INPUT_CONTENT_BYTES,
-    TURN_CONTEXT_ITEM_LIMIT,
+    AgentVisibilityPolicyRecord, ExecutionHostListQuery, PaginatedResult, PaginationParams,
+    ProviderBindingListQuery, SessionItemListQuery, TurnRequestWriteOutcome, MAX_PAGE_SIZE,
+    MAX_TURN_INPUT_CONTENT_BYTES, TURN_CONTEXT_ITEM_LIMIT,
 };
 use crate::project::{
     project_names_equal, AgentProjectCompositionSlotRecord, AgentProjectDriveAccessMode,
@@ -69,10 +68,10 @@ use crate::task_scheduling::{AgentTaskRunRecord, AgentTaskRunStatus};
 use crate::toolkit::{resolve_effective_toolkit, TurnToolkitConfig};
 use crate::turn_runtime::{
     complete_with_timeout, complete_with_timeout_and_sink, is_capacity_error, is_funding_error,
-    is_host_unavailable_error, is_inference_error, is_sandbox_unavailable_error,
-    is_rate_limited_error, is_request_rejected_error, is_transport_error, turn_model_request_id,
-    ContractTurnExecutor, TurnCancellationInput, TurnExecutionInput, TurnExecutionStreamSink,
-    TurnExecutor, TURN_EXECUTION_TIMEOUT,
+    is_host_unavailable_error, is_inference_error, is_rate_limited_error,
+    is_request_rejected_error, is_sandbox_unavailable_error, is_transport_error,
+    turn_model_request_id, ContractTurnExecutor, TurnCancellationInput, TurnExecutionInput,
+    TurnExecutionStreamSink, TurnExecutor, TURN_EXECUTION_TIMEOUT,
 };
 use crate::validation::{
     default_json_array_if_blank, default_json_object_if_blank, default_plain_text_if_blank,
@@ -3530,8 +3529,7 @@ where
                     slot.policy_json = knowledge_policy_json.clone();
                     slot.mark_updated(occurred_at.to_string());
                     self.repository.update_composition_slot(slot.clone())?;
-                }
-                else if slot.policy_json != knowledge_policy_json {
+                } else if slot.policy_json != knowledge_policy_json {
                     slot.policy_json = knowledge_policy_json.clone();
                     slot.mark_updated(occurred_at.to_string());
                     self.repository.update_composition_slot(slot.clone())?;
@@ -3636,11 +3634,13 @@ where
             "update_owned",
         )?;
 
-        let mut record = self.load_agent_record_in_scope(
-            command.tenant_id,
-            organization_id,
-            command.agent_id.as_str(),
-        )?.ok_or_else(|| KernelError::not_found("agent not found"))?;
+        let mut record = self
+            .load_agent_record_in_scope(
+                command.tenant_id,
+                organization_id,
+                command.agent_id.as_str(),
+            )?
+            .ok_or_else(|| KernelError::not_found("agent not found"))?;
 
         // Gate 2 — `ai.agents.use` reaches only the caller's own record;
         // touching somebody else's still requires `ai.agents.manage`.
@@ -3767,11 +3767,13 @@ where
             "change_status",
         )?;
 
-        let mut record = self.load_agent_record_in_scope(
-            command.tenant_id,
-            organization_id,
-            command.agent_id.as_str(),
-        )?.ok_or_else(|| KernelError::not_found("agent not found"))?;
+        let mut record = self
+            .load_agent_record_in_scope(
+                command.tenant_id,
+                organization_id,
+                command.agent_id.as_str(),
+            )?
+            .ok_or_else(|| KernelError::not_found("agent not found"))?;
 
         if record.is_deleted() {
             return Err(KernelError::validation(
@@ -3845,11 +3847,13 @@ where
             "delete_owned",
         )?;
 
-        let mut record = self.load_agent_record_in_scope(
-            command.tenant_id,
-            organization_id,
-            command.agent_id.as_str(),
-        )?.ok_or_else(|| KernelError::not_found("agent not found"))?;
+        let mut record = self
+            .load_agent_record_in_scope(
+                command.tenant_id,
+                organization_id,
+                command.agent_id.as_str(),
+            )?
+            .ok_or_else(|| KernelError::not_found("agent not found"))?;
 
         // Gate 2 — someone else's agent still needs the management permission.
         if !acting_owner_matches(acting_owner_user_id, record.owner_user_id) {
@@ -3913,7 +3917,11 @@ where
         )?;
 
         let mut record = self
-            .load_agent_record_in_scope(command.tenant_id, organization_id, command.agent_id.as_str())?
+            .load_agent_record_in_scope(
+                command.tenant_id,
+                organization_id,
+                command.agent_id.as_str(),
+            )?
             .ok_or_else(|| KernelError::not_found("agent not found"))?;
 
         if !record.is_deleted() {
@@ -3960,7 +3968,11 @@ where
             "retrieve",
         )?;
 
-        self.find_agent_record_in_organization(command.tenant_id, organization_id, command.agent_id.as_str())
+        self.find_agent_record_in_organization(
+            command.tenant_id,
+            organization_id,
+            command.agent_id.as_str(),
+        )
     }
 
     /// Loads one stored agent record without applying the IAM `retrieve`
@@ -4006,7 +4018,8 @@ where
     ) -> KernelResult<Option<AgentBusinessRecord>> {
         match organization_id {
             Some(organization_id) => {
-                self.repository.get_in_organization(tenant_id, organization_id, agent_id)
+                self.repository
+                    .get_in_organization(tenant_id, organization_id, agent_id)
             }
             None => self.repository.get(tenant_id, agent_id),
         }
@@ -4054,24 +4067,28 @@ where
         self.repository.summarize_agents(&command.query)
     }
 
-    /// Tenant role-restriction policy for the Agent catalog.
+    /// Organization-lane role-restriction policy for the Agent catalog.
     pub fn get_visibility_policy(
         &self,
         tenant_id: u64,
+        organization_id: u64,
     ) -> KernelResult<AgentVisibilityPolicyRecord> {
-        self.repository.get_visibility_policy(tenant_id)
+        self.repository
+            .get_visibility_policy(tenant_id, organization_id)
     }
 
-    /// Flips the tenant policy with optimistic concurrency.
+    /// Flips the organization-lane policy with optimistic concurrency.
     pub fn update_visibility_policy(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         role_restriction_enabled: bool,
         expected_version: u64,
         updated_by: u64,
     ) -> KernelResult<AgentVisibilityPolicyRecord> {
         self.repository.update_visibility_policy(
             tenant_id,
+            organization_id,
             role_restriction_enabled,
             expected_version,
             updated_by,
@@ -13305,14 +13322,16 @@ mod task_tests {
         // No resolver wired: honest unattributed snapshot.
         assert_eq!(service.resolve_turn_department_id(100_001, 0, 700), None);
 
-        let service = service.with_turn_department_resolver(Some(Arc::new(StaticDepartmentResolver)));
+        let service =
+            service.with_turn_department_resolver(Some(Arc::new(StaticDepartmentResolver)));
         assert_eq!(
             service.resolve_turn_department_id(100_001, 0, 700),
             Some("dept.engineering".to_string())
         );
 
         // Resolver failure degrades to unattributed instead of failing creation.
-        let service = service.with_turn_department_resolver(Some(Arc::new(FailingDepartmentResolver)));
+        let service =
+            service.with_turn_department_resolver(Some(Arc::new(FailingDepartmentResolver)));
         assert_eq!(service.resolve_turn_department_id(100_001, 0, 700), None);
     }
 
@@ -15807,7 +15826,12 @@ mod agent_ownership_tests {
     #[test]
     fn scoped_agent_operations_never_cross_the_organization_lane() {
         let service = service();
-        let version = seed_agent(&service, "agent.scope.only-zero", OWNER_USER_ID, "scope-zero");
+        let version = seed_agent(
+            &service,
+            "agent.scope.only-zero",
+            OWNER_USER_ID,
+            "scope-zero",
+        );
 
         assert!(service
             .get_agent_in_organization(

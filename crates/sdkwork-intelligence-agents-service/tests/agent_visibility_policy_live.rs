@@ -1,9 +1,12 @@
 #![cfg(feature = "postgres-sync")]
 
 use sqlx::postgres::PgPoolOptions;
-use sqlx::PgPool;
+use sqlx::{PgPool, Row};
 
-use sdkwork_intelligence_agents_service::{SQL_COUNT_AGENT, SQL_LIST_AGENT};
+use sdkwork_intelligence_agents_service::{
+    SQL_COUNT_AGENT, SQL_LIST_AGENT, SQL_SELECT_AGENT_VISIBILITY_POLICY,
+    SQL_UPSERT_AGENT_VISIBILITY_POLICY,
+};
 
 const BASELINE: &str =
     include_str!("../../../database/ddl/baseline/postgres/0001_agents_baseline.sql");
@@ -11,6 +14,9 @@ const MIGRATION: &str =
     include_str!("../../../database/migrations/postgres/0014_agent_visibility_policy.up.sql");
 const EXPERT_KIND_MIGRATION: &str =
     include_str!("../../../database/migrations/postgres/0015_expert_collection_kind.up.sql");
+const POLICY_SCOPE_MIGRATION: &str = include_str!(
+    "../../../database/migrations/postgres/0022_agent_visibility_policy_organization_scope.up.sql"
+);
 
 async fn connect(url: &str) -> PgPool {
     PgPoolOptions::new()
@@ -47,7 +53,7 @@ async fn list_agent_ids(
 ) -> Vec<String> {
     sqlx::query(SQL_LIST_AGENT)
         .bind(100001_i64)
-        .bind(None::<i64>)
+        .bind(0_i64)
         .bind(None::<i64>)
         .bind(false)
         .bind(None::<String>)
@@ -75,14 +81,10 @@ async fn list_agent_ids(
         .collect()
 }
 
-async fn count_agents(
-    pool: &PgPool,
-    role_codes: &[&str],
-    role_restriction_enabled: bool,
-) -> i64 {
+async fn count_agents(pool: &PgPool, role_codes: &[&str], role_restriction_enabled: bool) -> i64 {
     sqlx::query_scalar(SQL_COUNT_AGENT)
         .bind(100001_i64)
-        .bind(None::<i64>)
+        .bind(0_i64)
         .bind(None::<i64>)
         .bind(false)
         .bind(None::<String>)
@@ -139,12 +141,20 @@ async fn catalog_role_switch_filters_the_agent_listing() {
         .execute(&pool)
         .await
         .expect("apply Agents visibility migration");
+    sqlx::raw_sql(POLICY_SCOPE_MIGRATION)
+        .execute(&pool)
+        .await
+        .expect("apply visibility policy organization scope migration");
 
     insert_agent(&pool, 1, "agent.engineering.open", &[]).await;
     insert_agent(&pool, 2, "agent.engineering.admin", &["org_admin"]).await;
 
     let open_only = list_agent_ids(&pool, &["org_finance"], false).await;
-    assert_eq!(open_only.len(), 2, "off: every viewer sees the same catalog");
+    assert_eq!(
+        open_only.len(),
+        2,
+        "off: every viewer sees the same catalog"
+    );
     assert_eq!(count_agents(&pool, &["org_finance"], false).await, 2);
 
     let restricted = list_agent_ids(&pool, &["org_finance"], true).await;
@@ -176,25 +186,70 @@ async fn catalog_role_switch_filters_the_agent_listing() {
 
     sqlx::query(
         "INSERT INTO agent_visibility_policy
-             (tenant_id, role_restriction_enabled, version, updated_by)
-         VALUES (100001, TRUE, 1, 42)",
+             (tenant_id, organization_id, role_restriction_enabled, version, updated_by)
+         VALUES (100001, 0, TRUE, 1, 42), (100001, 77, FALSE, 1, 43)",
     )
     .execute(&pool)
     .await
-    .expect("write the tenant policy");
-    let enabled: bool = sqlx::query_scalar(
-        "SELECT role_restriction_enabled FROM agent_visibility_policy WHERE tenant_id = 100001",
-    )
-    .fetch_one(&pool)
-    .await
-    .expect("read the tenant policy");
-    assert!(enabled);
+    .expect("write two organization-lane policies");
+    for (organization_id, expected) in [(0_i64, true), (77_i64, false)] {
+        let enabled: bool = sqlx::query_scalar(
+            "SELECT role_restriction_enabled FROM agent_visibility_policy \
+             WHERE tenant_id = 100001 AND organization_id = $1",
+        )
+        .bind(organization_id)
+        .fetch_one(&pool)
+        .await
+        .expect("read the exact policy lane");
+        assert_eq!(
+            enabled, expected,
+            "organization {organization_id} must read only its own policy"
+        );
+    }
+    let updated = sqlx::query(SQL_UPSERT_AGENT_VISIBILITY_POLICY)
+        .bind(100001_i64)
+        .bind(77_i64)
+        .bind(true)
+        .bind(43_i64)
+        .bind(1_i64)
+        .fetch_one(&pool)
+        .await
+        .expect("upsert the organization policy row");
+    assert_eq!(updated.try_get::<i64, _>("version").unwrap(), 2);
+    let tenant_row = sqlx::query(SQL_SELECT_AGENT_VISIBILITY_POLICY)
+        .bind(100001_i64)
+        .bind(0_i64)
+        .fetch_one(&pool)
+        .await
+        .expect("read the tenant-global policy row");
+    assert_eq!(
+        tenant_row
+            .try_get::<bool, _>("role_restriction_enabled")
+            .unwrap(),
+        true
+    );
+    assert_eq!(tenant_row.try_get::<i64, _>("version").unwrap(), 1);
+    let org_row = sqlx::query(SQL_SELECT_AGENT_VISIBILITY_POLICY)
+        .bind(100001_i64)
+        .bind(77_i64)
+        .fetch_one(&pool)
+        .await
+        .expect("read the organization policy row");
+    assert_eq!(
+        org_row
+            .try_get::<bool, _>("role_restriction_enabled")
+            .unwrap(),
+        true
+    );
+    assert_eq!(org_row.try_get::<i64, _>("version").unwrap(), 2);
 
     pool.close().await;
-    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA \"{schema}\" CASCADE")))
-        .execute(&admin)
-        .await
-        .expect("drop Agents visibility schema");
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP SCHEMA \"{schema}\" CASCADE"
+    )))
+    .execute(&admin)
+    .await
+    .expect("drop Agents visibility schema");
     admin.close().await;
 }
 
@@ -255,9 +310,11 @@ async fn expert_featured_migration_adds_kind_and_curation_columns() {
     assert_eq!(kind_check, 1);
 
     pool.close().await;
-    sqlx::query(sqlx::AssertSqlSafe(format!("DROP SCHEMA \"{schema}\" CASCADE")))
-        .execute(&admin)
-        .await
-        .expect("drop Agents featured schema");
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "DROP SCHEMA \"{schema}\" CASCADE"
+    )))
+    .execute(&admin)
+    .await
+    .expect("drop Agents featured schema");
     admin.close().await;
 }

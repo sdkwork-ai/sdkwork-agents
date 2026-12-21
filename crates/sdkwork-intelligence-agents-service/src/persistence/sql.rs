@@ -37,10 +37,10 @@ pub const SQL_SUMMARIZE_AGENT: &str =
     "SELECT COUNT(*)::bigint AS total_count, COUNT(*) FILTER (WHERE status = 1)::bigint AS active_count, COUNT(*) FILTER (WHERE agent_kind = 'local-execution')::bigint AS local_execution_count, COUNT(*) FILTER (WHERE status = 3)::bigint AS archived_count FROM ai_agent WHERE tenant_id = $1 AND organization_id = $2 AND ($3 IS NULL OR owner_user_id = $3) AND (deleted_at IS NULL OR $4::bool = true) AND ($5::text IS NULL OR LOWER(agent_id) LIKE LOWER($5::text) OR LOWER(code) LIKE LOWER($5::text) OR LOWER(display_name) LIKE LOWER($5::text) OR LOWER(COALESCE(description, '')) LIKE LOWER($5::text)) AND ($6::smallint IS NULL OR visibility = $6) AND ($9::smallint IS NULL OR status = $9) AND ($7::text IS NULL OR category_code = $7) AND (array_length($8::text[], 1) IS NULL OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $8::text[]) AND ($10::bool = FALSE OR jsonb_array_length(allowed_role_codes) = 0 OR allowed_role_codes ?| $11::text[])";
 
 pub const SQL_SELECT_AGENT_VISIBILITY_POLICY: &str =
-    "SELECT role_restriction_enabled, version, updated_at::text AS updated_at, updated_by FROM agent_visibility_policy WHERE tenant_id = $1";
+    "SELECT role_restriction_enabled, version, updated_at::text AS updated_at, updated_by FROM agent_visibility_policy WHERE tenant_id = $1 AND organization_id = $2";
 
 pub const SQL_UPSERT_AGENT_VISIBILITY_POLICY: &str =
-    "INSERT INTO agent_visibility_policy (tenant_id, role_restriction_enabled, version, updated_at, updated_by) VALUES ($1, $2, 1, CURRENT_TIMESTAMP, $3) ON CONFLICT (tenant_id) DO UPDATE SET role_restriction_enabled = EXCLUDED.role_restriction_enabled, version = agent_visibility_policy.version + 1, updated_at = CURRENT_TIMESTAMP, updated_by = EXCLUDED.updated_by WHERE agent_visibility_policy.version = $4 RETURNING role_restriction_enabled, version, updated_at::text AS updated_at, updated_by";
+    "INSERT INTO agent_visibility_policy (tenant_id, organization_id, role_restriction_enabled, version, updated_at, updated_by) VALUES ($1, $2, $3, 1, CURRENT_TIMESTAMP, $4) ON CONFLICT (tenant_id, organization_id) DO UPDATE SET role_restriction_enabled = EXCLUDED.role_restriction_enabled, version = agent_visibility_policy.version + 1, updated_at = CURRENT_TIMESTAMP, updated_by = EXCLUDED.updated_by WHERE agent_visibility_policy.version = $5 RETURNING role_restriction_enabled, version, updated_at::text AS updated_at, updated_by";
 
 #[cfg(feature = "postgres-sync")]
 pub const SQL_INSERT_AGENT_WORKSPACE: &str =
@@ -732,13 +732,12 @@ pub const SQL_LIST_AGENT_TOOL_ASSETS: &str =
 mod tests {
     use super::{
         SQL_LIST_AGENT_USAGE_RECORDS, SQL_LIST_AGENT_USAGE_RECORDS_TENANT,
-        SQL_SUMMARIZE_AGENT_USAGE,
-        SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION,
+        SQL_SUMMARIZE_AGENT_USAGE, SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION,
         SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_APPLICATION_TENANT,
         SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT,
         SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_DEPARTMENT_TENANT,
-        SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER,
-        SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER_TENANT, SQL_SUMMARIZE_AGENT_USAGE_TENANT,
+        SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER, SQL_SUMMARIZE_AGENT_USAGE_GROUPS_BY_USER_TENANT,
+        SQL_SUMMARIZE_AGENT_USAGE_TENANT,
     };
 
     #[test]

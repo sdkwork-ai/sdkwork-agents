@@ -13,9 +13,9 @@ pub(crate) use media_tools::{
     backend_update_media_tool_configuration,
 };
 
-use crate::response::ProblemAction;
-use crate::realtime::{ClientInstanceStore, RealtimeHub, RealtimeOriginPolicy, RealtimeRuntime};
 use crate::realtime::RealtimeTurnPublisher;
+use crate::realtime::{ClientInstanceStore, RealtimeHub, RealtimeOriginPolicy, RealtimeRuntime};
+use crate::response::ProblemAction;
 use crate::toolkit::TurnToolkitConfig;
 
 use crate::agent_turn_input_queue::{
@@ -284,19 +284,22 @@ impl AgentRepository for DynAgentRepository {
     fn get_visibility_policy(
         &self,
         tenant_id: u64,
+        organization_id: u64,
     ) -> KernelResult<crate::ports::AgentVisibilityPolicyRecord> {
-        self.0.get_visibility_policy(tenant_id)
+        self.0.get_visibility_policy(tenant_id, organization_id)
     }
 
     fn update_visibility_policy(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         role_restriction_enabled: bool,
         expected_version: u64,
         updated_by: u64,
     ) -> KernelResult<crate::ports::AgentVisibilityPolicyRecord> {
         self.0.update_visibility_policy(
             tenant_id,
+            organization_id,
             role_restriction_enabled,
             expected_version,
             updated_by,
@@ -1927,19 +1930,13 @@ impl AgentHttpState {
     }
 
     /// Installs the client-instance presence store.
-    pub fn with_realtime_instance_store(
-        mut self,
-        store: Arc<dyn ClientInstanceStore>,
-    ) -> Self {
+    pub fn with_realtime_instance_store(mut self, store: Arc<dyn ClientInstanceStore>) -> Self {
         self.realtime = self.realtime.with_instance_store(store);
         self
     }
 
     /// Installs the browser-origin admission policy for the device surface.
-    pub fn with_realtime_origin_policy(
-        mut self,
-        policy: Arc<dyn RealtimeOriginPolicy>,
-    ) -> Self {
+    pub fn with_realtime_origin_policy(mut self, policy: Arc<dyn RealtimeOriginPolicy>) -> Self {
         self.realtime = self.realtime.with_origin_policy(policy);
         self
     }
@@ -7255,13 +7252,6 @@ struct UpdateAgentVisibilityPolicyBody {
     expected_version: u64,
 }
 
-fn policy_tenant_id(scope: &RequestScope) -> Result<u64, ApiProblem> {
-    scope
-        .tenant_id
-        .parse::<u64>()
-        .map_err(|_| ApiProblem::validation("tenant scope must be numeric"))
-}
-
 async fn backend_get_agent_visibility_policy(
     State(state): State<AgentHttpState>,
     Extension(context): Extension<AgentRequestContext>,
@@ -7269,9 +7259,10 @@ async fn backend_get_agent_visibility_policy(
 ) -> Response {
     let result: ApiResult<ResourceData<AgentVisibilityPolicyResponse>> = async {
         let scope = RequestScope::from_context(context);
-        let tenant_id = policy_tenant_id(&scope)?;
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
         let record = with_service(&state, move |service| {
-            service.get_visibility_policy(tenant_id)
+            service.get_visibility_policy(tenant_id, organization_id)
         })
         .await?;
         Ok(ResourceData {
@@ -7291,11 +7282,13 @@ async fn backend_update_agent_visibility_policy(
     let result: ApiResult<ResourceData<AgentVisibilityPolicyResponse>> = async {
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
         let scope = RequestScope::from_context(context);
-        let tenant_id = policy_tenant_id(&scope)?;
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
         let updated_by = scope.owner_user_id.parse::<u64>().unwrap_or(0);
         let record = with_service(&state, move |service| {
             service.update_visibility_policy(
                 tenant_id,
+                organization_id,
                 body.role_restriction_enabled,
                 body.expected_version,
                 updated_by,
@@ -8139,14 +8132,7 @@ async fn backend_add_provider_binding(
         let scope = RequestScope::from_context(context);
         let organization_id = scope.organization_id_u64()?;
         ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
-        execute_add_provider_binding(
-            state,
-            scope,
-            path.agent_id,
-            body,
-            Some(organization_id),
-        )
-        .await
+        execute_add_provider_binding(state, scope, path.agent_id, body, Some(organization_id)).await
     }
     .await;
     match result {
@@ -9144,12 +9130,7 @@ async fn backend_create_usage_export(
             to: body.to,
         };
         let export = with_service(&state, move |service| {
-            service.export_usage_records(
-                tenant_id,
-                organization_id,
-                filters,
-                scope.subject,
-            )
+            service.export_usage_records(tenant_id, organization_id, filters, scope.subject)
         })
         .await?;
         Ok(ResourceData {
@@ -9216,8 +9197,15 @@ async fn app_list_composition_slots(
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let scope = RequestScope::from_context(context);
         ensure_app_agent_readable(&state, &scope, &path.agent_id).await?;
-        execute_list_composition_slots(state, scope, path.agent_id, query.page, query.page_size, None)
-            .await
+        execute_list_composition_slots(
+            state,
+            scope,
+            path.agent_id,
+            query.page,
+            query.page_size,
+            None,
+        )
+        .await
     }
     .await;
     finish_api_json(&web_ctx, result)
@@ -9438,13 +9426,7 @@ async fn backend_create_composition_slot(
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
         let scope = RequestScope::from_context(context);
         ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
-        execute_create_composition_slot(
-            state,
-            scope,
-            path.agent_id,
-            body,
-        )
-        .await
+        execute_create_composition_slot(state, scope, path.agent_id, body).await
     }
     .await;
     match result {
@@ -9464,13 +9446,7 @@ async fn backend_get_composition_slot(
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let scope = RequestScope::from_context(context);
         ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
-        execute_get_composition_slot(
-            state,
-            scope,
-            path.agent_id,
-            path.slot_id,
-        )
-        .await
+        execute_get_composition_slot(state, scope, path.agent_id, path.slot_id).await
     }
     .await;
     finish_api_json(&web_ctx, result)
@@ -9488,14 +9464,7 @@ async fn backend_update_composition_slot(
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
         let scope = RequestScope::from_context(context);
         ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
-        execute_update_composition_slot(
-            state,
-            scope,
-            path.agent_id,
-            path.slot_id,
-            body,
-        )
-        .await
+        execute_update_composition_slot(state, scope, path.agent_id, path.slot_id, body).await
     }
     .await;
     finish_api_json(&web_ctx, result)
@@ -9511,13 +9480,7 @@ async fn backend_delete_composition_slot(
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let scope = RequestScope::from_context(context);
         ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
-        execute_delete_composition_slot(
-            state,
-            scope,
-            path.agent_id,
-            path.slot_id,
-        )
-        .await
+        execute_delete_composition_slot(state, scope, path.agent_id, path.slot_id).await
     }
     .await;
     match result {
@@ -15284,10 +15247,7 @@ async fn build_agent_list_command(
 ) -> ApiResult<ListAgentsCommand> {
     let include_deleted = query.include_deleted.unwrap_or(false);
     let viewer_role_codes = scope.viewer_role_codes.clone();
-    let policy_tenant_id = scope
-        .tenant_id
-        .parse::<u64>()
-        .map_err(|_| ApiProblem::validation("tenant scope must be numeric"))?;
+    let policy_scope = (scope.tenant_id_u64()?, scope.organization_id_u64()?);
     // The marketplace scope is the public storefront: it lists only public
     // agents that are actually published, so a draft or archived agent the
     // console still owns never surfaces there.
@@ -15333,7 +15293,7 @@ async fn build_agent_list_command(
     command.query.role_restriction_enabled = false;
     if market_scope {
         let policy = with_service(state, move |service| {
-            service.get_visibility_policy(policy_tenant_id)
+            service.get_visibility_policy(policy_scope.0, policy_scope.1)
         })
         .await?;
         if owner_scoped {
@@ -15623,7 +15583,8 @@ async fn execute_restore(
 
     let record = with_service(&state, move |service| {
         service.restore_agent_in_organization(command, organization_id)
-    }).await?;
+    })
+    .await?;
     Ok(ResourceData {
         item: map_agent_record(&AgentRecordDto::from_record(&record))?,
     })
@@ -16529,12 +16490,7 @@ impl TurnExecutionStreamSink for HttpTurnExecutionStreamSink {
     fn push_delta(&self, delta: &str) {
         let index = self.delta_index.fetch_add(1, Ordering::AcqRel);
         if let (Some(publisher), Some(identity)) = (self.realtime.as_ref(), self.identity.get()) {
-            publisher.publish_delta(
-                &identity.session_id,
-                &identity.turn_id,
-                index as u64,
-                delta,
-            );
+            publisher.publish_delta(&identity.session_id, &identity.turn_id, index as u64, delta);
         }
         let mut chunk = String::new();
         let encoded = append_turn_delta_event(&mut chunk, index, delta).map(|_| chunk);
@@ -16589,12 +16545,7 @@ impl TurnExecutionStreamSink for HttpTurnExecutionStreamSink {
         }
         let sequence = self.event_sequence.fetch_add(1, Ordering::AcqRel);
         if let Some(publisher) = self.realtime.as_ref() {
-            publisher.publish_event(
-                sequence,
-                &identity.session_id,
-                &identity.turn_id,
-                event,
-            );
+            publisher.publish_event(sequence, &identity.session_id, &identity.turn_id, event);
         }
         if !self.rich_events_requested || self.closed.load(Ordering::Acquire) {
             return Ok(());
@@ -16988,9 +16939,8 @@ pub(crate) fn kernel_v1_event_inner(
     let payload = match event.redaction_classification {
         sdkwork_agent_kernel::KernelEventRedaction::Secret
         | sdkwork_agent_kernel::KernelEventRedaction::Regulated => json!({ "redacted": true }),
-        _ => serde_json::from_str(&event.payload).map_err(|error| {
-            format!("turn runtime event payload is invalid JSON: {error}")
-        })?,
+        _ => serde_json::from_str(&event.payload)
+            .map_err(|error| format!("turn runtime event payload is invalid JSON: {error}"))?,
     };
     let provider_session_id = payload
         .get("providerSessionId")
@@ -17903,10 +17853,8 @@ mod tests {
         );
         let owner = build_test_router_with_context(state.clone(), test_agent_context());
         create_app_agent(&owner, "agent.binding.owner", "binding-owner").await;
-        let foreign = build_test_router_with_context(
-            state,
-            test_agent_context().with_organization_id("42"),
-        );
+        let foreign =
+            build_test_router_with_context(state, test_agent_context().with_organization_id("42"));
         let body = json!({
             "bindingId": "binding.foreign",
             "providerId": "provider.codex",
@@ -17939,10 +17887,8 @@ mod tests {
         let owner = build_test_router_with_context(state.clone(), test_agent_context());
         create_app_agent(&owner, "agent.binding.activate", "binding-activate").await;
         create_app_provider_binding(&owner, "agent.binding.activate").await;
-        let foreign = build_test_router_with_context(
-            state,
-            test_agent_context().with_organization_id("42"),
-        );
+        let foreign =
+            build_test_router_with_context(state, test_agent_context().with_organization_id("42"));
         let request = Request::builder()
             .method("POST")
             .uri("/backend/v3/api/ai/agents/agent.binding.activate/provider_bindings/binding.codex/activate")
@@ -17968,10 +17914,8 @@ mod tests {
         let owner = build_test_router_with_context(state.clone(), test_agent_context());
         create_app_agent(&owner, "agent.binding.list", "binding-list").await;
         create_app_provider_binding(&owner, "agent.binding.list").await;
-        let foreign = build_test_router_with_context(
-            state,
-            test_agent_context().with_organization_id("42"),
-        );
+        let foreign =
+            build_test_router_with_context(state, test_agent_context().with_organization_id("42"));
         let request = Request::builder()
             .method("GET")
             .uri("/backend/v3/api/ai/agents/agent.binding.list/provider_bindings?page_size=50")
@@ -17993,10 +17937,8 @@ mod tests {
         );
         let owner = build_test_router_with_context(state.clone(), test_agent_context());
         create_app_agent(&owner, "agent.composition.list", "composition-list").await;
-        let foreign = build_test_router_with_context(
-            state,
-            test_agent_context().with_organization_id("42"),
-        );
+        let foreign =
+            build_test_router_with_context(state, test_agent_context().with_organization_id("42"));
         let request = Request::builder()
             .method("GET")
             .uri("/backend/v3/api/ai/agents/agent.composition.list/composition_slots?page_size=50")
@@ -18018,10 +17960,8 @@ mod tests {
         );
         let owner = build_test_router_with_context(state.clone(), test_agent_context());
         create_app_agent(&owner, "agent.composition.create", "composition-create").await;
-        let foreign = build_test_router_with_context(
-            state,
-            test_agent_context().with_organization_id("42"),
-        );
+        let foreign =
+            build_test_router_with_context(state, test_agent_context().with_organization_id("42"));
         let body = json!({
             "slotId": "slot.skill.primary",
             "slotKind": "skill",
@@ -18079,10 +18019,8 @@ mod tests {
                 .status(),
             StatusCode::CREATED
         );
-        let foreign = build_test_router_with_context(
-            state,
-            test_agent_context().with_organization_id("42"),
-        );
+        let foreign =
+            build_test_router_with_context(state, test_agent_context().with_organization_id("42"));
         let request = Request::builder()
             .method("GET")
             .uri("/backend/v3/api/ai/agents/agent.composition.get/composition_slots/slot.skill.primary")
@@ -18129,10 +18067,8 @@ mod tests {
                 .status(),
             StatusCode::CREATED
         );
-        let foreign = build_test_router_with_context(
-            state,
-            test_agent_context().with_organization_id("42"),
-        );
+        let foreign =
+            build_test_router_with_context(state, test_agent_context().with_organization_id("42"));
         let update = Request::builder()
             .method("PATCH")
             .uri("/backend/v3/api/ai/agents/agent.composition.mutate/composition_slots/slot.skill.primary")
@@ -18172,10 +18108,8 @@ mod tests {
         );
         let owner = build_test_router_with_context(state.clone(), test_agent_context());
         create_app_agent(&owner, "agent.audit.owner", "audit-owner").await;
-        let foreign = build_test_router_with_context(
-            state,
-            test_agent_context().with_organization_id("42"),
-        );
+        let foreign =
+            build_test_router_with_context(state, test_agent_context().with_organization_id("42"));
         let request = Request::builder()
             .method("GET")
             .uri("/backend/v3/api/ai/agents/agent.audit.owner/audit_events?page_size=50")
@@ -23083,21 +23017,43 @@ mod expert_catalog_http_tests {
         );
     }
 
-    /// Test-only catalog store that records the tenant/organization scope the
-    /// summary handler hands to the store. Only the two read paths the summary
-    /// uses are implemented; every other catalog operation is unreachable here.
+    /// Test-only catalog store that records the tenant/organization scope every
+    /// catalog handler hands to the store. The inner in-memory store ignores
+    /// scope, so this wrapper proves the HTTP boundary forwards the verified
+    /// request scope consistently; the live PostgreSQL test proves the SQL.
     struct ScopeRecordingExpertStore {
         inner: InMemoryExpertCatalogStore,
         scopes: std::sync::Mutex<Vec<(u64, u64)>>,
+        calls: std::sync::Mutex<Vec<(&'static str, u64, u64)>>,
+    }
+
+    impl ScopeRecordingExpertStore {
+        fn record(&self, method: &'static str, tenant_id: u64, organization_id: u64) {
+            self.calls
+                .lock()
+                .unwrap()
+                .push((method, tenant_id, organization_id));
+        }
     }
 
     impl ExpertCatalogStore for ScopeRecordingExpertStore {
+        fn role_restriction_enabled(
+            &self,
+            tenant_id: u64,
+            organization_id: u64,
+        ) -> KernelResult<bool> {
+            self.record("role_restriction_enabled", tenant_id, organization_id);
+            self.inner
+                .role_restriction_enabled(tenant_id, organization_id)
+        }
+
         fn divisions(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
+            tenant_id: u64,
+            organization_id: u64,
         ) -> KernelResult<Vec<ExpertDivisionRecord>> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("divisions", tenant_id, organization_id);
+            self.inner.divisions(tenant_id, organization_id)
         }
 
         fn experts(&self, tenant_id: u64, organization_id: u64) -> KernelResult<Vec<ExpertRecord>> {
@@ -23105,18 +23061,21 @@ mod expert_catalog_http_tests {
                 .lock()
                 .unwrap()
                 .push((tenant_id, organization_id));
+            self.record("experts", tenant_id, organization_id);
             self.inner.experts(tenant_id, organization_id)
         }
 
         fn expert_page(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _filter: &ExpertPageFilter,
-            _page: i64,
-            _page_size: i64,
+            tenant_id: u64,
+            organization_id: u64,
+            filter: &ExpertPageFilter,
+            page: i64,
+            page_size: i64,
         ) -> KernelResult<ExpertPageRecord> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("expert_page", tenant_id, organization_id);
+            self.inner
+                .expert_page(tenant_id, organization_id, filter, page, page_size)
         }
 
         fn expert_summary(
@@ -23129,137 +23088,156 @@ mod expert_catalog_http_tests {
                 .lock()
                 .unwrap()
                 .push((tenant_id, organization_id));
+            self.record("expert_summary", tenant_id, organization_id);
             self.inner
                 .expert_summary(tenant_id, organization_id, filter)
         }
 
         fn expert(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _slug: &str,
+            tenant_id: u64,
+            organization_id: u64,
+            slug: &str,
         ) -> KernelResult<Option<ExpertRecord>> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("expert", tenant_id, organization_id);
+            self.inner.expert(tenant_id, organization_id, slug)
         }
 
         fn persona(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _expert_agent_id: &str,
-            _locale: &str,
+            tenant_id: u64,
+            organization_id: u64,
+            expert_agent_id: &str,
+            locale: &str,
         ) -> KernelResult<Option<ExpertPersonaRecord>> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("persona", tenant_id, organization_id);
+            self.inner
+                .persona(tenant_id, organization_id, expert_agent_id, locale)
         }
 
         fn personas(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _locale: &str,
+            tenant_id: u64,
+            organization_id: u64,
+            locale: &str,
         ) -> KernelResult<Vec<ExpertPersonaRecord>> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("personas", tenant_id, organization_id);
+            self.inner.personas(tenant_id, organization_id, locale)
         }
 
-        fn teams(
-            &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-        ) -> KernelResult<Vec<ExpertTeamRow>> {
-            unimplemented!("summary test store only serves the summary read")
+        fn teams(&self, tenant_id: u64, organization_id: u64) -> KernelResult<Vec<ExpertTeamRow>> {
+            self.record("teams", tenant_id, organization_id);
+            self.inner.teams(tenant_id, organization_id)
         }
 
         fn team(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _team_id: &str,
+            tenant_id: u64,
+            organization_id: u64,
+            team_id: &str,
         ) -> KernelResult<Option<ExpertTeamRow>> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("team", tenant_id, organization_id);
+            self.inner.team(tenant_id, organization_id, team_id)
         }
 
         fn set_team_role_codes(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _team_id: &str,
-            _role_codes: &[String],
+            tenant_id: u64,
+            organization_id: u64,
+            team_id: &str,
+            role_codes: &[String],
         ) -> KernelResult<bool> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("set_team_role_codes", tenant_id, organization_id);
+            self.inner
+                .set_team_role_codes(tenant_id, organization_id, team_id, role_codes)
         }
 
         fn insert_team(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _operator_id: u64,
-            _team: &ExpertTeamRow,
+            tenant_id: u64,
+            organization_id: u64,
+            operator_id: u64,
+            team: &ExpertTeamRow,
         ) -> KernelResult<()> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("insert_team", tenant_id, organization_id);
+            self.inner
+                .insert_team(tenant_id, organization_id, operator_id, team)
         }
 
         fn replace_team(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _operator_id: u64,
-            _team: &ExpertTeamRow,
+            tenant_id: u64,
+            organization_id: u64,
+            operator_id: u64,
+            team: &ExpertTeamRow,
         ) -> KernelResult<bool> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("replace_team", tenant_id, organization_id);
+            self.inner
+                .replace_team(tenant_id, organization_id, operator_id, team)
         }
 
         fn delete_team(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _operator_id: u64,
-            _team_id: &str,
+            tenant_id: u64,
+            organization_id: u64,
+            operator_id: u64,
+            team_id: &str,
         ) -> KernelResult<bool> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("delete_team", tenant_id, organization_id);
+            self.inner
+                .delete_team(tenant_id, organization_id, operator_id, team_id)
         }
 
         fn collections(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
+            tenant_id: u64,
+            organization_id: u64,
         ) -> KernelResult<Vec<ExpertCollectionRow>> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("collections", tenant_id, organization_id);
+            self.inner.collections(tenant_id, organization_id)
         }
 
         fn collection(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _collection_code: &str,
+            tenant_id: u64,
+            organization_id: u64,
+            collection_code: &str,
         ) -> KernelResult<Option<ExpertCollectionRow>> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("collection", tenant_id, organization_id);
+            self.inner
+                .collection(tenant_id, organization_id, collection_code)
         }
 
         fn featured_shelves(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
+            tenant_id: u64,
+            organization_id: u64,
         ) -> KernelResult<Vec<ExpertFeaturedShelfRecord>> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("featured_shelves", tenant_id, organization_id);
+            self.inner.featured_shelves(tenant_id, organization_id)
         }
 
         fn upsert_featured_shelf(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _operator_id: u64,
-            _command: &ExpertFeaturedShelfCommand,
+            tenant_id: u64,
+            organization_id: u64,
+            operator_id: u64,
+            command: &ExpertFeaturedShelfCommand,
         ) -> KernelResult<ExpertFeaturedShelfRecord> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("upsert_featured_shelf", tenant_id, organization_id);
+            self.inner
+                .upsert_featured_shelf(tenant_id, organization_id, operator_id, command)
         }
 
         fn delete_featured_shelf(
             &self,
-            _tenant_id: u64,
-            _organization_id: u64,
-            _shelf_code: &str,
+            tenant_id: u64,
+            organization_id: u64,
+            shelf_code: &str,
         ) -> KernelResult<()> {
-            unimplemented!("summary test store only serves the summary read")
+            self.record("delete_featured_shelf", tenant_id, organization_id);
+            self.inner
+                .delete_featured_shelf(tenant_id, organization_id, shelf_code)
         }
     }
 
@@ -23268,6 +23246,7 @@ mod expert_catalog_http_tests {
         let store = Arc::new(ScopeRecordingExpertStore {
             inner: summary_store(),
             scopes: std::sync::Mutex::new(Vec::new()),
+            calls: std::sync::Mutex::new(Vec::new()),
         });
         let state = AgentHttpState::new(
             InMemoryAgentRepository::new(),
@@ -23300,6 +23279,158 @@ mod expert_catalog_http_tests {
             [(300301_u64, 77_u64), (300301, 77)],
             "both the aggregate and keyword read must bind the resolved tenant/organization scope"
         );
+    }
+
+    #[tokio::test]
+    async fn expert_catalog_capabilities_forward_the_verified_scope_in_both_login_modes() {
+        for (organization_id, expected_organization) in [("0", 0_u64), ("77", 77_u64)] {
+            let store = Arc::new(ScopeRecordingExpertStore {
+                inner: store(),
+                scopes: std::sync::Mutex::new(Vec::new()),
+                calls: std::sync::Mutex::new(Vec::new()),
+            });
+            let state = AgentHttpState::new(
+                InMemoryAgentRepository::new(),
+                InMemoryAgentAuditSink::default(),
+                IamGatedPolicyProvider::new("policy.agents.test.iam-gated"),
+            )
+            .with_expert_catalog_store(store.clone());
+            let context = AgentRequestContext::new("300301", "100")
+                .with_organization_id(organization_id)
+                .with_subject_id("100")
+                .with_roles(["ai.agents.read", "ai.agents.manage"])
+                .with_trace_id("trace-test-fixed")
+                .with_request_id("req-test-fixed");
+            let mut web = test_web_context();
+            web.api_surface = sdkwork_web_core::WebApiSurface::BackendApi;
+            let app = build_combined_routes()
+                .with_state(state)
+                .layer(Extension(context))
+                .layer(Extension(web));
+
+            for uri in [
+                "/backend/v3/api/ai/expert_divisions?page=1&page_size=10",
+                "/backend/v3/api/ai/experts?page=1&page_size=10",
+                "/backend/v3/api/ai/experts/summary",
+                "/backend/v3/api/ai/experts/design-ui?locale=zh-CN",
+                "/backend/v3/api/ai/expert_teams?page=1&page_size=10",
+                "/backend/v3/api/ai/expert_teams/team-product?locale=zh-CN",
+                "/backend/v3/api/ai/expert_personas?page=1&page_size=10&locale=zh-CN",
+                "/backend/v3/api/ai/expert_collections?page=1&page_size=10",
+                "/backend/v3/api/experts/featured_shelves?scope=expert",
+                "/backend/v3/api/ai/agents/visibility_policy",
+            ] {
+                let (status, body) = get_json(&app, uri).await;
+                assert_eq!(status, StatusCode::OK, "{organization_id} {uri}: {body}");
+            }
+
+            let expected_restriction = expected_organization == 77;
+            let (status, body) = send_json(
+                &app,
+                "PUT",
+                "/backend/v3/api/ai/agents/visibility_policy",
+                Some(serde_json::json!({
+                    "roleRestrictionEnabled": expected_restriction,
+                    "expectedVersion": "1"
+                })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{organization_id}: {body}");
+            let (status, body) =
+                get_json(&app, "/backend/v3/api/ai/agents/visibility_policy").await;
+            assert_eq!(status, StatusCode::OK, "{organization_id}: {body}");
+            assert_eq!(
+                body["data"]["item"]["roleRestrictionEnabled"],
+                serde_json::Value::Bool(expected_restriction)
+            );
+
+            let (status, body) = send_json(
+                &app,
+                "PUT",
+                "/backend/v3/api/ai/expert_teams/team-product/roles",
+                Some(serde_json::json!({ "allowedRoleCodes": ["org_finance"] })),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{organization_id}: {body}");
+
+            let team_id = format!("team-scope-{organization_id}");
+            let team_body = team_create_body(&team_id);
+            let (status, body) = send_json(
+                &app,
+                "POST",
+                "/backend/v3/api/ai/expert_teams",
+                Some(team_body.clone()),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CREATED, "{organization_id}: {body}");
+            let (status, body) = send_json(
+                &app,
+                "PUT",
+                &format!("/backend/v3/api/ai/expert_teams/{team_id}"),
+                Some(team_body),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{organization_id}: {body}");
+            let (status, body) = send_json(
+                &app,
+                "DELETE",
+                &format!("/backend/v3/api/ai/expert_teams/{team_id}"),
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::NO_CONTENT, "{organization_id}: {body}");
+
+            let shelf_body = featured_command("collection", &[("agent.expert.design-ui", 0)]);
+            let (status, body) = send_json(
+                &app,
+                "PUT",
+                "/backend/v3/api/experts/featured_shelves/expert/collection-ecommerce",
+                Some(shelf_body),
+            )
+            .await;
+            assert_eq!(status, StatusCode::OK, "{organization_id}: {body}");
+            let (status, body) = send_json(
+                &app,
+                "DELETE",
+                "/backend/v3/api/experts/featured_shelves/expert/collection-ecommerce",
+                None,
+            )
+            .await;
+            assert_eq!(status, StatusCode::NO_CONTENT, "{organization_id}: {body}");
+
+            let calls = store.calls.lock().unwrap();
+            for method in [
+                "divisions",
+                "experts",
+                "expert_page",
+                "expert_summary",
+                "expert",
+                "persona",
+                "teams",
+                "team",
+                "set_team_role_codes",
+                "insert_team",
+                "replace_team",
+                "delete_team",
+                "personas",
+                "collections",
+                "featured_shelves",
+                "upsert_featured_shelf",
+                "delete_featured_shelf",
+            ] {
+                assert!(
+                    calls.iter().any(|(recorded, _, _)| *recorded == method),
+                    "scope regression did not exercise {method} for organization {organization_id}"
+                );
+            }
+            assert!(
+                calls
+                    .iter()
+                    .all(|(_, tenant_id, org_id)| *tenant_id == 300301
+                        && *org_id == expected_organization),
+                "every expert capability must bind the verified tenant and organization: {calls:?}"
+            );
+        }
     }
 
     #[tokio::test]

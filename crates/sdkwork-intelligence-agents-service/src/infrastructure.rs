@@ -367,7 +367,7 @@ impl<T> RecoveringMutex<T> for Mutex<T> {
 pub struct InMemoryAgentRepository {
     id_generator: AgentBusinessIdGenerator,
     agents: RwLock<HashMap<AgentPrimaryKey, AgentBusinessRecord>>,
-    visibility_policies: RwLock<HashMap<u64, crate::ports::AgentVisibilityPolicyRecord>>,
+    visibility_policies: RwLock<HashMap<(u64, u64), crate::ports::AgentVisibilityPolicyRecord>>,
     agent_list_index: RwLock<BTreeMap<AgentIndexKey, AgentPrimaryKey>>,
     projects: RwLock<HashMap<ProjectPrimaryKey, AgentProjectRecord>>,
     project_index: RwLock<BTreeMap<ProjectIndexKey, ProjectPrimaryKey>>,
@@ -1224,11 +1224,12 @@ impl AgentRepository for InMemoryAgentRepository {
     fn get_visibility_policy(
         &self,
         tenant_id: u64,
+        organization_id: u64,
     ) -> KernelResult<crate::ports::AgentVisibilityPolicyRecord> {
         Ok(self
             .visibility_policies
             .recovering_read()
-            .get(&tenant_id)
+            .get(&(tenant_id, organization_id))
             .cloned()
             .unwrap_or_default())
     }
@@ -1236,12 +1237,14 @@ impl AgentRepository for InMemoryAgentRepository {
     fn update_visibility_policy(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         role_restriction_enabled: bool,
         expected_version: u64,
         updated_by: u64,
     ) -> KernelResult<crate::ports::AgentVisibilityPolicyRecord> {
         let mut policies = self.visibility_policies.recovering_write();
-        let current = policies.get(&tenant_id).cloned().unwrap_or_default();
+        let key = (tenant_id, organization_id);
+        let current = policies.get(&key).cloned().unwrap_or_default();
         if current.version != expected_version {
             return Err(KernelError::conflict(
                 "agent visibility policy version mismatch",
@@ -1253,7 +1256,7 @@ impl AgentRepository for InMemoryAgentRepository {
             updated_at: format_datetime(chrono::Utc::now(), None),
             updated_by,
         };
-        policies.insert(tenant_id, record.clone());
+        policies.insert(key, record.clone());
         Ok(record)
     }
 
@@ -7866,9 +7869,36 @@ mod tests {
         {
             let mut map = repository.turns.recovering_write();
             for turn in [
-                usage_turn(1, "turn.e.1", "session.e.1", "agent.usage.demo", Some("model.a"), 100, 20, "2026-09-01T10:00:00.000Z"),
-                usage_turn(2, "turn.e.2", "session.e.1", "agent.usage.demo", Some("model.a"), 50, 10, "2026-09-01T11:00:00.000Z"),
-                usage_turn(3, "turn.e.3", "session.e.2", "agent.usage.other", Some("model.b"), 7, 3, "2026-09-02T09:00:00.000Z"),
+                usage_turn(
+                    1,
+                    "turn.e.1",
+                    "session.e.1",
+                    "agent.usage.demo",
+                    Some("model.a"),
+                    100,
+                    20,
+                    "2026-09-01T10:00:00.000Z",
+                ),
+                usage_turn(
+                    2,
+                    "turn.e.2",
+                    "session.e.1",
+                    "agent.usage.demo",
+                    Some("model.a"),
+                    50,
+                    10,
+                    "2026-09-01T11:00:00.000Z",
+                ),
+                usage_turn(
+                    3,
+                    "turn.e.3",
+                    "session.e.2",
+                    "agent.usage.other",
+                    Some("model.b"),
+                    7,
+                    3,
+                    "2026-09-02T09:00:00.000Z",
+                ),
             ] {
                 map.insert(
                     (turn.tenant_id, turn.organization_id, turn.turn_id.clone()),
@@ -7912,16 +7942,9 @@ mod tests {
         assert!(!department_export.truncated);
         // A subject without the agents read capability is denied.
         let denied = PolicySubject::new("user.nobody", "100001").with_role("ai.unrelated.read");
-        assert!(
-            service
-                .export_usage_records(
-                    100001,
-                    0,
-                    crate::usage::UsageFilterSet::default(),
-                    denied,
-                )
-                .is_err()
-        );
+        assert!(service
+            .export_usage_records(100001, 0, crate::usage::UsageFilterSet::default(), denied,)
+            .is_err());
     }
 
     #[test]
@@ -7972,7 +7995,10 @@ mod tests {
         assert_eq!(groups[0].label, "dept.engineering");
         assert_eq!(groups[0].turn_count, 1);
         assert_eq!(groups[1].key, crate::usage::USAGE_UNATTRIBUTED_GROUP_KEY);
-        assert_eq!(groups[1].label, crate::usage::USAGE_UNATTRIBUTED_GROUP_LABEL);
+        assert_eq!(
+            groups[1].label,
+            crate::usage::USAGE_UNATTRIBUTED_GROUP_LABEL
+        );
         assert_eq!(groups[1].turn_count, 1);
 
         let filtered = repository
@@ -7995,7 +8021,10 @@ mod tests {
             )
             .expect("records");
         assert_eq!(records.len(), 1);
-        assert_eq!(records[0].department_id.as_deref(), Some("dept.engineering"));
+        assert_eq!(
+            records[0].department_id.as_deref(),
+            Some("dept.engineering")
+        );
     }
     use crate::domain::{
         AgentBusinessStatus, AgentImplementationKind, AgentImplementationType,

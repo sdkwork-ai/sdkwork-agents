@@ -278,10 +278,12 @@ tables:
     profile: tenant_entity
     lifecycle_status: active
     owner: agents-platform
-    description: Per-tenant role-restriction switch for the managed agent and
-      expert catalogs. Off means every viewer sees the same published catalog;
-      on means a row with a non-empty allowed-role list is visible only to a
-      viewer holding one of those roles.
+    description: Per-tenant, per-organization role-restriction switch for the
+      managed agent and expert catalogs. TENANT sessions bind organization 0;
+      ORGANIZATION sessions bind their verified positive organization. Off
+      means every viewer sees the same published catalog in that lane; on means
+      a row with a non-empty allowed-role list is visible only to a viewer
+      holding one of those roles.
 external_references:
   - module: sdkwork-memory
     columns: [target_ref, target_version_ref]

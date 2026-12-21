@@ -342,9 +342,9 @@ pub struct AgentListQuery {
     /// the all-data view. It is never fed from the app API query and never
     /// substitutes for the server-side visibility policy below.
     pub catalog_view: CatalogViewFilter,
-    /// Whether the tenant's "role restriction" switch is on. When false the
-    /// consumer visibility rule below is ignored and every viewer sees the
-    /// same tenant/audience-scoped catalog.
+    /// Whether the verified tenant/organization lane's "role restriction"
+    /// switch is on. When false the consumer visibility rule below is ignored
+    /// and every viewer sees the same lane/audience-scoped catalog.
     pub role_restriction_enabled: bool,
     /// Server-resolved IAM roles of the authenticated viewer.
     ///
@@ -444,7 +444,7 @@ impl AgentListQuery {
         self
     }
 
-    /// Enable or disable the tenant's consumer role-restriction policy.
+    /// Enable or disable the lane's consumer role-restriction policy.
     pub fn with_role_restriction_enabled(mut self, enabled: bool) -> Self {
         self.role_restriction_enabled = enabled;
         self
@@ -1627,18 +1627,23 @@ pub trait AgentRepository: Send + Sync {
     /// row set rather than one page.
     fn summarize_agents(&self, query: &AgentListQuery) -> KernelResult<AgentSummaryRecord>;
 
-    /// Tenant role-restriction policy. Repositories without a policy store keep
-    /// the default (off), which is the platform default for a new tenant.
-    fn get_visibility_policy(&self, _tenant_id: u64) -> KernelResult<AgentVisibilityPolicyRecord> {
+    /// Role-restriction policy for the exact verified resource lane.
+    /// Repositories without a policy store keep the default (off).
+    fn get_visibility_policy(
+        &self,
+        _tenant_id: u64,
+        _organization_id: u64,
+    ) -> KernelResult<AgentVisibilityPolicyRecord> {
         Ok(AgentVisibilityPolicyRecord::default())
     }
 
-    /// Flips the tenant policy with optimistic concurrency. A repository that
-    /// does not persist the policy rejects the write instead of pretending it
-    /// succeeded.
+    /// Flips the organization-lane policy with optimistic concurrency. A
+    /// repository that does not persist the policy rejects the write instead of
+    /// pretending it succeeded.
     fn update_visibility_policy(
         &self,
         _tenant_id: u64,
+        _organization_id: u64,
         _role_restriction_enabled: bool,
         _expected_version: u64,
         _updated_by: u64,
