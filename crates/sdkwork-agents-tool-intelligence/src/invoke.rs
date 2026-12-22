@@ -1,7 +1,7 @@
 //! Invocation behaviour for the intelligence category tools.
 
 use cloudrouter_open_sdk::models::{OpenAiEmbeddingsRequest, OpenAiModerationCreateRequest};
-use sdkwork_agents_tool_cloudrouter::{run_sync, CloudRouterMediaClient};
+use sdkwork_agents_tool_cloudrouter::{model_arg_or, run_sync, CloudRouterMediaClient};
 use sdkwork_agents_tool_contract::{MediaToolCall, MediaToolError, MediaToolResult};
 
 use crate::definitions::tool_ids;
@@ -59,10 +59,7 @@ fn invoke_embedding_create(
     let auth_token = CloudRouterMediaClient::require_auth_token(auth_token, &call.tool_id)?;
     let request = OpenAiEmbeddingsRequest {
         input: call.string_arg("input")?,
-        model: call
-            .optional_string_arg("model")
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "default".to_string()),
+        model: model_arg_or(call, "model", "text-embedding-3-large"),
         dimensions: call
             .optional_number_arg("dimensions")
             .map(|value| value as i64),
@@ -104,10 +101,7 @@ fn invoke_moderation_create(
     let auth_token = CloudRouterMediaClient::require_auth_token(auth_token, &call.tool_id)?;
     let request = OpenAiModerationCreateRequest {
         input: call.string_arg("input")?,
-        model: call
-            .optional_string_arg("model")
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "default".to_string()),
+        model: model_arg_or(call, "model", "omni-moderation-latest"),
     };
 
     let client = CloudRouterMediaClient::from_env();

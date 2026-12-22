@@ -38,8 +38,7 @@ fn generate_definition() -> MediaToolDefinition {
                 },
                 "model": {
                     "type": "string",
-                    "description": "Sound-effect model id or Cloud Router catalog key.",
-                    "default": "default"
+                    "description": "Sound-effect model id or Cloud Router catalog key."
                 },
                 "duration": {
                     "type": "number",

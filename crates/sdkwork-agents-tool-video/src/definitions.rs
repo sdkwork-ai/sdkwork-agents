@@ -59,8 +59,7 @@ fn generation_input_schema(required: &[&str]) -> serde_json::Value {
             },
             "model": {
                 "type": "string",
-                "description": "Video model id or Cloud Router catalog key.",
-                "default": "default"
+                "description": "Video model id or Cloud Router catalog key."
             },
             "image": {
                 "type": "string",
@@ -376,7 +375,7 @@ fn kling_generations_create_definition() -> MediaToolDefinition {
             "type": "object",
             "properties": {
                 "prompt": { "type": "string", "description": "Kling video prompt." },
-                "model": { "type": "string", "description": "Model id or catalog key.", "default": "default" },
+                "model": { "type": "string", "description": "Model id or catalog key." },
                 "image": { "type": "string", "description": "Source image URL or asset reference (image-to-video)." },
                 "imageTail": { "type": "string", "description": "Trailing frame image reference." },
                 "duration": { "type": "integer", "description": "Requested duration in seconds." },
@@ -434,7 +433,7 @@ fn vidu_text2video_definition() -> MediaToolDefinition {
             "type": "object",
             "properties": {
                 "prompt": { "type": "string", "description": "Video description." },
-                "model": { "type": "string", "description": "Model id or catalog key.", "default": "default" },
+                "model": { "type": "string", "description": "Model id or catalog key." },
                 "duration": { "type": "integer" },
                 "aspectRatio": { "type": "string" },
                 "resolution": { "type": "string" },
@@ -470,7 +469,7 @@ fn vidu_img2video_definition() -> MediaToolDefinition {
                     "description": "Source image URLs or asset references."
                 },
                 "prompt": { "type": "string" },
-                "model": { "type": "string", "description": "Model id or catalog key.", "default": "default" },
+                "model": { "type": "string", "description": "Model id or catalog key." },
                 "duration": { "type": "integer" },
                 "aspectRatio": { "type": "string" },
                 "resolution": { "type": "string" },
@@ -506,7 +505,7 @@ fn vidu_reference2video_definition() -> MediaToolDefinition {
                     "description": "Reference image URLs or asset references."
                 },
                 "prompt": { "type": "string" },
-                "model": { "type": "string", "description": "Model id or catalog key.", "default": "default" },
+                "model": { "type": "string", "description": "Model id or catalog key." },
                 "duration": { "type": "integer" },
                 "aspectRatio": { "type": "string" },
                 "resolution": { "type": "string" },
@@ -542,7 +541,7 @@ fn vidu_start_end2video_definition() -> MediaToolDefinition {
                     "description": "Start/end frame image URLs (two entries)."
                 },
                 "prompt": { "type": "string" },
-                "model": { "type": "string", "description": "Model id or catalog key.", "default": "default" },
+                "model": { "type": "string", "description": "Model id or catalog key." },
                 "duration": { "type": "integer" },
                 "aspectRatio": { "type": "string" },
                 "resolution": { "type": "string" },
@@ -598,7 +597,7 @@ fn volcengine_generations_create_definition() -> MediaToolDefinition {
             "type": "object",
             "properties": {
                 "prompt": { "type": "string", "description": "Content generation prompt." },
-                "model": { "type": "string", "description": "Model id or catalog key.", "default": "default" },
+                "model": { "type": "string", "description": "Model id or catalog key." },
                 "imageUrl": { "type": "string", "description": "Optional reference image URL." }
             },
             "required": ["prompt"]

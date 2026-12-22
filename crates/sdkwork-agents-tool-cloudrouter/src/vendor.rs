@@ -94,6 +94,25 @@ pub fn model_arg(call: &MediaToolCall, name: &str) -> String {
         .unwrap_or_else(|| "default".to_string())
 }
 
+/// Reads an optional model argument, discarding the tool-schema sentinel
+/// `default`.
+///
+/// `default` is neither a Cloud Router catalog key nor a model id; forwarding
+/// it makes route planning reject the request with "model is not available".
+/// An absent model must stay absent so the vendor surface can apply its own
+/// default.
+pub fn optional_model_arg(call: &MediaToolCall, name: &str) -> Option<String> {
+    call.optional_string_arg(name)
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty() && !value.eq_ignore_ascii_case("default"))
+}
+
+/// Reads a model argument with a known active catalog model as the fallback
+/// for request types whose `model` field is a required string.
+pub fn model_arg_or(call: &MediaToolCall, name: &str, fallback: &str) -> String {
+    optional_model_arg(call, name).unwrap_or_else(|| fallback.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -168,6 +187,34 @@ mod tests {
         assert_eq!(
             model_arg(&call(serde_json::json!({"model": "  "})), "model"),
             "default"
+        );
+    }
+
+    #[test]
+    fn model_arg_filters_the_placeholder_sentinel() {
+        assert_eq!(
+            optional_model_arg(&call(serde_json::json!({})), "model"),
+            None
+        );
+        assert_eq!(
+            optional_model_arg(&call(serde_json::json!({"model": "default"})), "model"),
+            None
+        );
+        assert_eq!(
+            model_arg_or(
+                &call(serde_json::json!({"model": "  DEFAULT  "})),
+                "model",
+                "gpt-image-2.6-sunburst"
+            ),
+            "gpt-image-2.6-sunburst"
+        );
+        assert_eq!(
+            model_arg_or(
+                &call(serde_json::json!({"model": "viduq1"})),
+                "model",
+                "viduq2"
+            ),
+            "viduq1"
         );
     }
 }

@@ -12114,12 +12114,19 @@ dependencies = [
  "async-trait",
  "reqwest 0.13.5",
  "sdkwork-assets-app-sdk-generated-rust",
+ "sdkwork-drive-object-runtime",
+ "sdkwork-drive-storage-contract",
+ "sdkwork-drive-uploader-service",
+ "sdkwork-drive-workspace-service",
  "sdkwork-intelligence-generations-service",
  "sdkwork-utils-rust",
  "serde",
  "serde_json",
+ "sqlx",
  "tokio",
+ "tokio-stream",
  "tracing",
+ "uuid",
 ]
 
 [[package]]

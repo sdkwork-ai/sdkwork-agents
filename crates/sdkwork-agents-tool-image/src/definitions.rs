@@ -72,8 +72,7 @@ fn generations_create_definition() -> MediaToolDefinition {
                 },
                 "model": {
                     "type": "string",
-                    "description": "Image model id or Cloud Router catalog key.",
-                    "default": "default"
+                    "description": "Image model id or Cloud Router catalog key."
                 },
                 "n": {
                     "type": "integer",
@@ -129,8 +128,7 @@ fn edits_create_definition() -> MediaToolDefinition {
                 },
                 "model": {
                     "type": "string",
-                    "description": "Image model id or Cloud Router catalog key.",
-                    "default": "default"
+                    "description": "Image model id or Cloud Router catalog key."
                 }
             },
             "required": ["prompt", "image"]
@@ -162,8 +160,7 @@ fn variations_create_definition() -> MediaToolDefinition {
                 },
                 "model": {
                     "type": "string",
-                    "description": "Image model id or Cloud Router catalog key.",
-                    "default": "default"
+                    "description": "Image model id or Cloud Router catalog key."
                 },
                 "size": {
                     "type": "string",
@@ -235,7 +232,7 @@ fn midjourney_generations_create_definition() -> MediaToolDefinition {
             "type": "object",
             "properties": {
                 "prompt": { "type": "string", "description": "Midjourney prompt." },
-                "model": { "type": "string", "description": "Model id or catalog key.", "default": "default" },
+                "model": { "type": "string", "description": "Model id or catalog key." },
                 "aspectRatio": { "type": "string", "description": "e.g. 16:9, 1:1, 9:16." },
                 "style": { "type": "string", "description": "Style reference." },
                 "seed": { "type": "integer", "description": "Reproducibility seed." }
@@ -289,7 +286,7 @@ fn nano_banana_generations_create_definition() -> MediaToolDefinition {
             "type": "object",
             "properties": {
                 "prompt": { "type": "string", "description": "Image prompt or edit instruction." },
-                "model": { "type": "string", "description": "Model id or catalog key.", "default": "default" },
+                "model": { "type": "string", "description": "Model id or catalog key." },
                 "images": {
                     "type": "array",
                     "items": { "type": "string" },
@@ -348,7 +345,7 @@ fn vidu_reference2image_definition() -> MediaToolDefinition {
             "type": "object",
             "properties": {
                 "prompt": { "type": "string", "description": "Image description." },
-                "model": { "type": "string", "description": "Model id or catalog key.", "default": "default" },
+                "model": { "type": "string", "description": "Model id or catalog key." },
                 "images": {
                     "type": "array",
                     "items": { "type": "string" },

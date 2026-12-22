@@ -47,8 +47,7 @@ fn speech_create_definition() -> MediaToolDefinition {
                 },
                 "model": {
                     "type": "string",
-                    "description": "Audio model id or Cloud Router catalog key.",
-                    "default": "default"
+                    "description": "Audio model id or Cloud Router catalog key."
                 },
                 "voice": {
                     "type": "string",
@@ -101,8 +100,7 @@ fn transcriptions_create_definition() -> MediaToolDefinition {
                 },
                 "model": {
                     "type": "string",
-                    "description": "Transcription model id or Cloud Router catalog key.",
-                    "default": "default"
+                    "description": "Transcription model id or Cloud Router catalog key."
                 },
                 "language": {
                     "type": "string",
@@ -154,8 +152,7 @@ fn translations_create_definition() -> MediaToolDefinition {
                 },
                 "model": {
                     "type": "string",
-                    "description": "Translation model id or Cloud Router catalog key.",
-                    "default": "default"
+                    "description": "Translation model id or Cloud Router catalog key."
                 },
                 "prompt": {
                     "type": "string",

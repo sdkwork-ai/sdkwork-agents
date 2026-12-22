@@ -4,7 +4,9 @@ use cloudrouter_open_sdk::models::{
     OpenAiAudioTranscriptionRequest, OpenAiFileReferenceInput, OpenAiSpeechCreateRequest,
     OpenAiVoiceCreateRequest,
 };
-use sdkwork_agents_tool_cloudrouter::{run_sync, CloudRouterMediaClient};
+use sdkwork_agents_tool_cloudrouter::{
+    model_arg_or, optional_model_arg, run_sync, CloudRouterMediaClient,
+};
 use sdkwork_agents_tool_contract::{MediaResource, MediaToolCall, MediaToolError, MediaToolResult};
 
 use crate::definitions::tool_ids;
@@ -34,10 +36,7 @@ fn invoke_speech_create(
 ) -> Result<MediaToolResult, MediaToolError> {
     let auth_token = CloudRouterMediaClient::require_auth_token(auth_token, &call.tool_id)?;
     let input = call.string_arg("input")?;
-    let model = call
-        .optional_string_arg("model")
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "default".to_string());
+    let model = model_arg_or(call, "model", "gpt-audio-1.5");
     let voice = call
         .optional_string_arg("voice")
         .filter(|value| !value.trim().is_empty())
@@ -84,10 +83,7 @@ fn invoke_transcriptions_create(
 ) -> Result<MediaToolResult, MediaToolError> {
     let auth_token = CloudRouterMediaClient::require_auth_token(auth_token, &call.tool_id)?;
     let file = file_reference_arg(call)?;
-    let model = call
-        .optional_string_arg("model")
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "default".to_string());
+    let model = model_arg_or(call, "model", "gpt-transcribe");
     let language = call.optional_string_arg("language");
     let prompt = call.optional_string_arg("prompt");
     let response_format = call.optional_string_arg("response_format");
@@ -123,10 +119,7 @@ fn invoke_translations_create(
 ) -> Result<MediaToolResult, MediaToolError> {
     let auth_token = CloudRouterMediaClient::require_auth_token(auth_token, &call.tool_id)?;
     let file = file_reference_arg(call)?;
-    let model = call
-        .optional_string_arg("model")
-        .filter(|value| !value.trim().is_empty())
-        .unwrap_or_else(|| "default".to_string());
+    let model = model_arg_or(call, "model", "gpt-transcribe");
     let prompt = call.optional_string_arg("prompt");
     let response_format = call.optional_string_arg("response_format");
 
@@ -238,7 +231,7 @@ fn invoke_voices_create(
         prompt,
         r#type: "prompt".to_string(),
         script_hint: call.optional_string_arg("scriptHint"),
-        model: call.optional_string_arg("model"),
+        model: optional_model_arg(call, "model"),
     };
 
     let client = CloudRouterMediaClient::from_env();

@@ -74,8 +74,7 @@ fn embedding_create_definition() -> MediaToolDefinition {
                 },
                 "model": {
                     "type": "string",
-                    "description": "Embedding model id or Cloud Router catalog key.",
-                    "default": "default"
+                    "description": "Embedding model id or Cloud Router catalog key."
                 },
                 "dimensions": {
                     "type": "integer",
@@ -132,8 +131,7 @@ fn moderation_create_definition() -> MediaToolDefinition {
                 },
                 "model": {
                     "type": "string",
-                    "description": "Moderation model id or Cloud Router catalog key.",
-                    "default": "default"
+                    "description": "Moderation model id or Cloud Router catalog key."
                 }
             },
             "required": ["input"]

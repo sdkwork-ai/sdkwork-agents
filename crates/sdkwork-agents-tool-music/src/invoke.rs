@@ -1,7 +1,7 @@
 //! Invocation behaviour for the music category tools.
 
 use cloudrouter_open_sdk::models::SunoMusicGenerationRequest;
-use sdkwork_agents_tool_cloudrouter::{run_sync, CloudRouterMediaClient};
+use sdkwork_agents_tool_cloudrouter::{optional_model_arg, run_sync, CloudRouterMediaClient};
 use sdkwork_agents_tool_contract::{MediaToolCall, MediaToolError, MediaToolResult};
 
 use crate::definitions::tool_ids;
@@ -27,10 +27,7 @@ fn invoke_generations_create(
     let auth_token = CloudRouterMediaClient::require_auth_token(auth_token, &call.tool_id)?;
     let request = SunoMusicGenerationRequest {
         prompt: call.string_arg("prompt")?,
-        model: call
-            .optional_string_arg("model")
-            .filter(|value| !value.trim().is_empty())
-            .or_else(|| Some("default".to_string())),
+        model: optional_model_arg(call, "model"),
         title: call.optional_string_arg("title"),
         tags: call.optional_string_arg("tags"),
         duration: call.optional_number_arg("duration"),

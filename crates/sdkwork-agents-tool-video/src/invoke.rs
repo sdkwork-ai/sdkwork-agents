@@ -7,7 +7,7 @@ use cloudrouter_open_sdk::models::{
     VolcengineContentGenerationTaskCreateRequest, VolcengineContentPart,
 };
 use sdkwork_agents_tool_cloudrouter::{
-    model_arg, normalize_vendor_status, normalized_vendor_media, optional_i64_arg, run_sync,
+    model_arg_or, normalize_vendor_status, normalized_vendor_media, optional_i64_arg, run_sync,
     string_array_arg, CloudRouterMediaClient,
 };
 use sdkwork_agents_tool_contract::{MediaToolCall, MediaToolError, MediaToolResult};
@@ -54,7 +54,7 @@ fn invoke_create(
     let auth_token = CloudRouterMediaClient::require_auth_token(auth_token, &call.tool_id)?;
     let request = OpenAiVideoCreateRequest {
         prompt: call.string_arg("prompt")?,
-        model: call.optional_string_arg("model").filter(|value| !value.trim().is_empty()),
+        model: sdkwork_agents_tool_cloudrouter::optional_model_arg(call, "model"),
         input_reference: call
             .optional_string_arg("image")
             .map(|url| std::collections::HashMap::from([("image_url".to_string(), url)])),
@@ -287,7 +287,7 @@ fn invoke_kling_generations_create(
     let auth_token = CloudRouterMediaClient::require_auth_token(auth_token, &call.tool_id)?;
     let request = KlingVideoGenerationRequest {
         prompt: call.string_arg("prompt")?,
-        model: call.optional_string_arg("model"),
+        model: sdkwork_agents_tool_cloudrouter::optional_model_arg(call, "model"),
         image: call.optional_string_arg("image"),
         image_tail: call.optional_string_arg("imageTail"),
         duration: optional_i64_arg(call, "duration"),
@@ -347,7 +347,7 @@ fn invoke_vidu_text2video(
     let auth_token = CloudRouterMediaClient::require_auth_token(auth_token, &call.tool_id)?;
     let request = ViduTextToVideoRequest {
         prompt: call.string_arg("prompt")?,
-        model: model_arg(call, "model"),
+        model: model_arg_or(call, "model", "viduq1"),
         duration: optional_i64_arg(call, "duration"),
         aspect_ratio: call.optional_string_arg("aspectRatio"),
         resolution: call.optional_string_arg("resolution"),
@@ -386,7 +386,7 @@ fn invoke_vidu_img2video(
     })?;
     let request = ViduImageToVideoRequest {
         images,
-        model: model_arg(call, "model"),
+        model: model_arg_or(call, "model", "viduq1"),
         prompt: call.optional_string_arg("prompt"),
         duration: optional_i64_arg(call, "duration"),
         resolution: call.optional_string_arg("resolution"),
@@ -425,7 +425,7 @@ fn invoke_vidu_reference2video(
     })?;
     let request = ViduReferenceToVideoRequest {
         images,
-        model: model_arg(call, "model"),
+        model: model_arg_or(call, "model", "viduq1"),
         prompt: call.optional_string_arg("prompt"),
         duration: optional_i64_arg(call, "duration"),
         aspect_ratio: call.optional_string_arg("aspectRatio"),
@@ -466,7 +466,7 @@ fn invoke_vidu_start_end2video(
     })?;
     let request = ViduStartEndToVideoRequest {
         images,
-        model: model_arg(call, "model"),
+        model: model_arg_or(call, "model", "viduq1"),
         prompt: call.optional_string_arg("prompt"),
         duration: optional_i64_arg(call, "duration"),
         resolution: call.optional_string_arg("resolution"),
@@ -546,7 +546,7 @@ fn invoke_volcengine_generations_create(
     }
     let request = VolcengineContentGenerationTaskCreateRequest {
         content,
-        model: model_arg(call, "model"),
+        model: model_arg_or(call, "model", "viduq1"),
         callback_url: None,
         ..Default::default()
     };

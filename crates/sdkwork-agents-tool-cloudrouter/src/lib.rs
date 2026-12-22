@@ -32,6 +32,7 @@ pub use turn_transport::{
     EmbeddedSurfaceDispatcher, SurfaceOutcome,
 };
 pub use vendor::{
-    model_arg, normalize_vendor_status, normalized_vendor_media, optional_i64_arg, string_array_arg,
+    model_arg, model_arg_or, normalize_vendor_status, normalized_vendor_media, optional_i64_arg,
+    optional_model_arg, string_array_arg,
 };
 pub use wire_protocol::WireProtocol;

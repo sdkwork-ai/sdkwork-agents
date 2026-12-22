@@ -5,7 +5,7 @@ use cloudrouter_open_sdk::models::{
     OpenAiImageVariationRequest, ViduReferenceToImageRequest,
 };
 use sdkwork_agents_tool_cloudrouter::{
-    model_arg, run_sync, string_array_arg, CloudRouterMediaClient,
+    model_arg_or, run_sync, string_array_arg, CloudRouterMediaClient,
 };
 use sdkwork_agents_tool_contract::{MediaResource, MediaToolCall, MediaToolError, MediaToolResult};
 
@@ -46,10 +46,7 @@ fn invoke_generations_create(
     let auth_token = CloudRouterMediaClient::require_auth_token(auth_token, &call.tool_id)?;
     let request = OpenAiImageGenerationRequest {
         prompt: call.string_arg("prompt")?,
-        model: call
-            .optional_string_arg("model")
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "default".to_string()),
+        model: model_arg_or(call, "model", "gpt-image-2.6-sunburst"),
         n: call.optional_number_arg("n").map(|value| value as i64),
         size: call.optional_string_arg("size"),
         quality: call.optional_string_arg("quality"),
@@ -84,11 +81,7 @@ fn invoke_edits_create(
                 .filter_map(|(key, value)| value.as_str().map(|text| (key, text.to_string())))
                 .collect()
         }),
-        model: Some(
-            call.optional_string_arg("model")
-                .filter(|value| !value.trim().is_empty())
-                .unwrap_or_else(|| "default".to_string()),
-        ),
+        model: Some(model_arg_or(call, "model", "gpt-image-2.6-sunburst")),
         prompt: call.string_arg("prompt")?,
         ..Default::default()
     };
@@ -112,10 +105,7 @@ fn invoke_variations_create(
 
     let request = OpenAiImageVariationRequest {
         image,
-        model: call
-            .optional_string_arg("model")
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "default".to_string()),
+        model: model_arg_or(call, "model", "gpt-image-2.6-sunburst"),
         size: call.optional_string_arg("size"),
     };
 
@@ -207,7 +197,7 @@ fn invoke_vidu_reference2image(
     })?;
     let request = ViduReferenceToImageRequest {
         prompt: call.string_arg("prompt")?,
-        model: model_arg(call, "model"),
+        model: model_arg_or(call, "model", "viduq1"),
         images: Some(images),
         aspect_ratio: call.optional_string_arg("aspectRatio"),
         seed: call.optional_number_arg("seed").map(|value| value as i64),

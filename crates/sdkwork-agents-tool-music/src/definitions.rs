@@ -37,8 +37,7 @@ fn generations_create_definition() -> MediaToolDefinition {
                 },
                 "model": {
                     "type": "string",
-                    "description": "Music model id or Cloud Router catalog key.",
-                    "default": "default"
+                    "description": "Music model id or Cloud Router catalog key."
                 },
                 "title": {
                     "type": "string",
