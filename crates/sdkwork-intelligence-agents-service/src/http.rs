@@ -8102,12 +8102,15 @@ async fn app_add_provider_binding(
     let result: ApiResult<ResourceData<AgentProviderBindingRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let organization_id = scope.organization_id_u64()?;
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_add_provider_binding(
             state,
-            RequestScope::from_context(context),
+            scope,
             path.agent_id,
             body,
-            None,
+            Some(organization_id),
         )
         .await
     }
@@ -8152,12 +8155,15 @@ async fn app_activate_provider_binding(
     let result: ApiResult<ResourceData<AgentProviderBindingRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let organization_id = scope.organization_id_u64()?;
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_activate_provider_binding(
             state,
-            RequestScope::from_context(context),
+            scope,
             path,
             body,
-            None,
+            Some(organization_id),
         )
         .await
     }
@@ -8432,6 +8438,7 @@ async fn app_create_agent_version(
         let scope = RequestScope::from_context(context);
         let tenant_id = scope.tenant_id_u64()?;
         let organization_id = scope.organization_id_u64()?;
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         let occurred_at = server_now_rfc3339();
         let record = with_service(&state, move |service| {
             service.create_agent_version(
@@ -8463,7 +8470,7 @@ async fn app_list_agent_versions(
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let scope = RequestScope::from_context(context);
-        ensure_app_agent_readable(&state, &scope, &path.agent_id).await?;
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         let page_size = normalized_cursor_page_size(query.page_size)?;
         let tenant_id = scope.tenant_id_u64()?;
         let organization_id = scope.organization_id_u64()?;
@@ -8509,7 +8516,7 @@ async fn app_get_agent_version(
     let result: ApiResult<ResourceData<AgentVersionResponse>> = async {
         let Path((agent_id, version_id)) = path.map_err(ApiProblem::from_path_rejection)?;
         let scope = RequestScope::from_context(context);
-        ensure_app_agent_readable(&state, &scope, &agent_id).await?;
+        ensure_agent_in_request_organization(&state, &scope, &agent_id).await?;
         let tenant_id = scope.tenant_id_u64()?;
         let organization_id = scope.organization_id_u64()?;
         let record = with_service(&state, move |service| {
@@ -8538,7 +8545,7 @@ async fn app_activate_agent_version(
     let result: ApiResult<ResourceData<AgentVersionResponse>> = async {
         let Path((agent_id, version_id)) = path.map_err(ApiProblem::from_path_rejection)?;
         let scope = RequestScope::from_context(context);
-        ensure_app_agent_readable(&state, &scope, &agent_id).await?;
+        ensure_agent_in_request_organization(&state, &scope, &agent_id).await?;
         let tenant_id = scope.tenant_id_u64()?;
         let organization_id = scope.organization_id_u64()?;
         let occurred_at = server_now_rfc3339();
@@ -9196,14 +9203,15 @@ async fn app_list_composition_slots(
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
         let scope = RequestScope::from_context(context);
-        ensure_app_agent_readable(&state, &scope, &path.agent_id).await?;
+        let organization_id = scope.organization_id_u64()?;
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_list_composition_slots(
             state,
             scope,
             path.agent_id,
             query.page,
             query.page_size,
-            None,
+            Some(organization_id),
         )
         .await
     }
@@ -9308,9 +9316,11 @@ async fn app_create_composition_slot(
     let result: ApiResult<ResourceData<AgentCompositionSlotRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let scope = RequestScope::from_context(context);
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_create_composition_slot(
             state,
-            RequestScope::from_context(context),
+            scope,
             path.agent_id,
             body,
         )
@@ -9333,7 +9343,7 @@ async fn app_get_composition_slot(
     let result: ApiResult<ResourceData<AgentCompositionSlotRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let scope = RequestScope::from_context(context);
-        ensure_app_agent_readable(&state, &scope, &path.agent_id).await?;
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_get_composition_slot(state, scope, path.agent_id, path.slot_id).await
     }
     .await;
@@ -9350,9 +9360,11 @@ async fn app_update_composition_slot(
     let result: ApiResult<ResourceData<AgentCompositionSlotRecordResponse>> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let scope = RequestScope::from_context(context);
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_update_composition_slot(
             state,
-            RequestScope::from_context(context),
+            scope,
             path.agent_id,
             path.slot_id,
             body,
@@ -9371,9 +9383,11 @@ async fn app_delete_composition_slot(
 ) -> Response {
     let result: ApiResult<()> = async {
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
+        let scope = RequestScope::from_context(context);
+        ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
         execute_delete_composition_slot(
             state,
-            RequestScope::from_context(context),
+            scope,
             path.agent_id,
             path.slot_id,
         )
@@ -9584,8 +9598,10 @@ async fn execute_get_composition_slot(
     slot_id: String,
 ) -> ApiResult<ResourceData<AgentCompositionSlotRecordResponse>> {
     let tenant_id = scope.tenant_id_u64()?;
+    let organization_id = scope.organization_id_u64()?;
     let command = AgentCompositionSlotGetCommand {
         tenant_id,
+        organization_id,
         agent_id,
         slot_id,
         requested_by: scope.subject,
@@ -9604,6 +9620,7 @@ async fn execute_update_composition_slot(
     body: AgentCompositionSlotUpdateRequestDto,
 ) -> ApiResult<ResourceData<AgentCompositionSlotRecordResponse>> {
     let tenant_id = scope.tenant_id_u64()?;
+    let organization_id = scope.organization_id_u64()?;
     validate_requested_at(body.requested_at.as_str()).map_err(ApiProblem::from_kernel_error)?;
     let expected_version = body
         .expected_version
@@ -9631,6 +9648,7 @@ async fn execute_update_composition_slot(
         .map_err(ApiProblem::from_kernel_error)?;
     let command = AgentCompositionSlotUpdateCommand {
         tenant_id,
+        organization_id,
         agent_id,
         slot_id,
         expected_version,
@@ -9660,8 +9678,10 @@ async fn execute_delete_composition_slot(
     slot_id: String,
 ) -> ApiResult<()> {
     let tenant_id = scope.tenant_id_u64()?;
+    let organization_id = scope.organization_id_u64()?;
     let command = AgentCompositionSlotDeleteCommand {
         tenant_id,
+        organization_id,
         agent_id,
         slot_id,
         expected_version: None,
@@ -17926,6 +17946,195 @@ mod tests {
             .await
             .expect("foreign provider binding list request should complete");
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn app_provider_binding_mutations_reject_a_foreign_organization_agent() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let owner = build_test_router_with_context(state.clone(), test_agent_context());
+        create_app_agent(&owner, "agent.app.binding", "app-binding").await;
+        create_app_provider_binding(&owner, "agent.app.binding").await;
+        let foreign =
+            build_test_router_with_context(state, test_agent_context().with_organization_id("42"));
+        let add = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents/agent.app.binding/provider_bindings")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({
+                    "bindingId": "binding.foreign",
+                    "providerId": "provider.codex",
+                    "implementationKind": "process-adapter",
+                    "configurationProfileId": "profile.codex.default",
+                    "capabilities": ["agent.runtime.preview"],
+                    "makeDefault": true,
+                    "requestedAt": "2026-06-01T00:01:00Z"
+                })
+                .to_string(),
+            ))
+            .expect("foreign app provider binding request should be built");
+        assert_eq!(
+            foreign
+                .clone()
+                .oneshot(add)
+                .await
+                .expect("foreign app provider binding request should complete")
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        let activate = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents/agent.app.binding/provider_bindings/binding.codex/activate")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({ "requestedAt": "2026-06-01T00:02:00Z" }).to_string(),
+            ))
+            .expect("foreign app provider binding activation request should be built");
+        assert_eq!(
+            foreign
+                .oneshot(activate)
+                .await
+                .expect("foreign app provider binding activation request should complete")
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn app_agent_version_writes_reject_a_foreign_organization_agent() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let owner = build_test_router_with_context(state.clone(), test_agent_context());
+        create_app_agent(&owner, "agent.app.version", "app-version").await;
+        let create_version = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents/agent.app.version/versions")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({ "versionId": "version.app.1" }).to_string(),
+            ))
+            .expect("owner version create request should be built");
+        assert_eq!(
+            owner
+                .clone()
+                .oneshot(create_version)
+                .await
+                .expect("owner version create request should complete")
+                .status(),
+            StatusCode::OK
+        );
+        let foreign =
+            build_test_router_with_context(state, test_agent_context().with_organization_id("42"));
+        let foreign_create = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents/agent.app.version/versions")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({ "versionId": "version.app.foreign" }).to_string(),
+            ))
+            .expect("foreign version create request should be built");
+        assert_eq!(
+            foreign
+                .clone()
+                .oneshot(foreign_create)
+                .await
+                .expect("foreign version create request should complete")
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        let foreign_activate = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents/agent.app.version/versions/version.app.1/activate")
+            .body(Body::empty())
+            .expect("foreign version activate request should be built");
+        assert_eq!(
+            foreign
+                .oneshot(foreign_activate)
+                .await
+                .expect("foreign version activate request should complete")
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn app_composition_slots_reject_a_foreign_organization_agent() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let owner = build_test_router_with_context(state.clone(), test_agent_context());
+        create_app_agent(&owner, "agent.app.composition", "app-composition").await;
+        let body = json!({
+            "slotId": "slot.skill.primary",
+            "slotKind": "skill",
+            "targetModule": "skills",
+            "targetRef": "skill.primary",
+            "priority": 10,
+            "enabled": true,
+            "policyJson": "{}",
+            "requestedAt": "2026-06-01T00:04:00Z"
+        });
+        let create = Request::builder()
+            .method("POST")
+            .uri("/app/v3/api/ai/agents/agent.app.composition/composition_slots")
+            .header(CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .expect("owner app composition slot create request should be built");
+        assert_eq!(
+            owner
+                .clone()
+                .oneshot(create)
+                .await
+                .expect("owner app composition slot create request should complete")
+                .status(),
+            StatusCode::CREATED
+        );
+        let foreign =
+            build_test_router_with_context(state, test_agent_context().with_organization_id("42"));
+        for request in [
+            Request::builder()
+                .method("GET")
+                .uri("/app/v3/api/ai/agents/agent.app.composition/composition_slots?page_size=50")
+                .body(Body::empty())
+                .expect("foreign app composition slot list request should be built"),
+            Request::builder()
+                .method("GET")
+                .uri("/app/v3/api/ai/agents/agent.app.composition/composition_slots/slot.skill.primary")
+                .body(Body::empty())
+                .expect("foreign app composition slot get request should be built"),
+            Request::builder()
+                .method("PATCH")
+                .uri("/app/v3/api/ai/agents/agent.app.composition/composition_slots/slot.skill.primary")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({ "priority": 20, "requestedAt": "2026-06-01T00:05:00Z" }).to_string(),
+                ))
+                .expect("foreign app composition slot update request should be built"),
+            Request::builder()
+                .method("DELETE")
+                .uri("/app/v3/api/ai/agents/agent.app.composition/composition_slots/slot.skill.primary")
+                .body(Body::empty())
+                .expect("foreign app composition slot delete request should be built"),
+        ] {
+            assert_eq!(
+                foreign
+                    .clone()
+                    .oneshot(request)
+                    .await
+                    .expect("foreign app composition slot request should complete")
+                    .status(),
+                StatusCode::NOT_FOUND
+            );
+        }
     }
 
     #[tokio::test]

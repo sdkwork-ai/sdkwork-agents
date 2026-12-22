@@ -2829,7 +2829,7 @@ where
         )?;
         let record = self
             .repository
-            .get(tenant_id, agent_id)?
+            .get_in_organization(tenant_id, organization_id, agent_id)?
             .ok_or_else(|| KernelError::not_found("agent not found"))?;
         if record.is_deleted() {
             return Err(KernelError::validation("deleted agent cannot be versioned"));
@@ -2986,7 +2986,7 @@ where
             .ok_or_else(|| KernelError::not_found("agent version not found"))?;
         let mut record = self
             .repository
-            .get(tenant_id, agent_id)?
+            .get_in_organization(tenant_id, organization_id, agent_id)?
             .ok_or_else(|| KernelError::not_found("agent not found"))?;
         if record.is_deleted() {
             return Err(KernelError::validation(
@@ -3343,6 +3343,11 @@ where
         )?;
         validate_agent_id(command.agent_id.as_str())?;
         validate_standard_id(command.slot_id.as_str(), "slotId", Some(ID_PREFIX_SLOT))?;
+        self.ensure_agent_exists_in_scope(
+            command.tenant_id,
+            Some(command.organization_id),
+            command.agent_id.as_str(),
+        )?;
         self.repository
             .get_composition_slot(
                 command.tenant_id,
@@ -3367,6 +3372,11 @@ where
         )?;
         validate_agent_id(command.agent_id.as_str())?;
         validate_standard_id(command.slot_id.as_str(), "slotId", Some(ID_PREFIX_SLOT))?;
+        self.ensure_agent_exists_in_scope(
+            command.tenant_id,
+            Some(command.organization_id),
+            command.agent_id.as_str(),
+        )?;
         let mut record = self
             .repository
             .get_composition_slot(
@@ -3441,6 +3451,11 @@ where
         )?;
         validate_agent_id(command.agent_id.as_str())?;
         validate_standard_id(command.slot_id.as_str(), "slotId", Some(ID_PREFIX_SLOT))?;
+        self.ensure_agent_exists_in_scope(
+            command.tenant_id,
+            Some(command.organization_id),
+            command.agent_id.as_str(),
+        )?;
         let mut record = self
             .repository
             .get_composition_slot(

@@ -262,6 +262,7 @@ pub struct AgentCompositionSlotCreateCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentCompositionSlotUpdateCommand {
     pub tenant_id: u64,
+    pub organization_id: u64,
     pub agent_id: String,
     pub slot_id: String,
     pub expected_version: Option<u64>,
@@ -279,6 +280,7 @@ pub struct AgentCompositionSlotUpdateCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentCompositionSlotDeleteCommand {
     pub tenant_id: u64,
+    pub organization_id: u64,
     pub agent_id: String,
     pub slot_id: String,
     pub expected_version: Option<u64>,
@@ -320,6 +322,7 @@ pub struct AgentCompositionSlotListCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentCompositionSlotGetCommand {
     pub tenant_id: u64,
+    pub organization_id: u64,
     pub agent_id: String,
     pub slot_id: String,
     pub requested_by: PolicySubject,
