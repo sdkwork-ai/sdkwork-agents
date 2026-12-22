@@ -31,7 +31,7 @@ fn invoke_model_list(
     let sdk = client.with_dual_tokens(auth_token, call.access_token.as_deref())?;
     client.with_trace_id(&sdk, call.trace_id.as_deref());
     let models = run_sync(&call.tool_id, |runtime| {
-        runtime.block_on(sdk.models().list())
+        runtime.block_on(sdk.models().list(None))
     })?;
 
     let items: Vec<serde_json::Value> = models
