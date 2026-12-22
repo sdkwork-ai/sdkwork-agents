@@ -302,7 +302,7 @@ fn invoke_kling_generations_create(
     let sdk = client.with_dual_tokens(auth_token, call.access_token.as_deref())?;
     client.with_trace_id(&sdk, call.trace_id.as_deref());
     let task = run_sync(&call.tool_id, |runtime| {
-        runtime.block_on(sdk.videos_kling().create_v1_videos_generation(&request))
+        runtime.block_on(sdk.video().create_text2video(&request))
     })?;
 
     let task_id = task
@@ -326,7 +326,7 @@ fn invoke_kling_generations_retrieve(
     let sdk = client.with_dual_tokens(auth_token, call.access_token.as_deref())?;
     client.with_trace_id(&sdk, call.trace_id.as_deref());
     let task = run_sync(&call.tool_id, |runtime| {
-        runtime.block_on(sdk.videos_kling().list_v1_videos_generations(&task_id))
+        runtime.block_on(sdk.video().list_text2video(&task_id))
     })?;
 
     let status = normalize_vendor_status(task.status.as_deref().or(task.state.as_deref()));
@@ -361,7 +361,7 @@ fn invoke_vidu_text2video(
     let sdk = client.with_dual_tokens(auth_token, call.access_token.as_deref())?;
     client.with_trace_id(&sdk, call.trace_id.as_deref());
     let task = run_sync(&call.tool_id, |runtime| {
-        runtime.block_on(sdk.videos_vidu().create_ent_v2_text2video(&request))
+        runtime.block_on(sdk.videos_vidu().create_text2video(&request))
     })?;
 
     let task_id = task
@@ -400,7 +400,7 @@ fn invoke_vidu_img2video(
     let sdk = client.with_dual_tokens(auth_token, call.access_token.as_deref())?;
     client.with_trace_id(&sdk, call.trace_id.as_deref());
     let task = run_sync(&call.tool_id, |runtime| {
-        runtime.block_on(sdk.videos_vidu().create_ent_v2_img2video(&request))
+        runtime.block_on(sdk.videos_vidu().create_img2video(&request))
     })?;
 
     let task_id = task
@@ -441,7 +441,7 @@ fn invoke_vidu_reference2video(
     let sdk = client.with_dual_tokens(auth_token, call.access_token.as_deref())?;
     client.with_trace_id(&sdk, call.trace_id.as_deref());
     let task = run_sync(&call.tool_id, |runtime| {
-        runtime.block_on(sdk.videos_vidu().create_ent_v2_reference2video(&request))
+        runtime.block_on(sdk.videos_vidu().create_reference2video(&request))
     })?;
 
     let task_id = task
@@ -480,7 +480,7 @@ fn invoke_vidu_start_end2video(
     let sdk = client.with_dual_tokens(auth_token, call.access_token.as_deref())?;
     client.with_trace_id(&sdk, call.trace_id.as_deref());
     let task = run_sync(&call.tool_id, |runtime| {
-        runtime.block_on(sdk.videos_vidu().create_ent_v2_start_end2video(&request))
+        runtime.block_on(sdk.videos_vidu().create_start_end2video(&request))
     })?;
 
     let task_id = task
@@ -503,7 +503,7 @@ fn invoke_vidu_tasks_creations(
     let sdk = client.with_dual_tokens(auth_token, call.access_token.as_deref())?;
     client.with_trace_id(&sdk, call.trace_id.as_deref());
     let task = run_sync(&call.tool_id, |runtime| {
-        runtime.block_on(sdk.videos_vidu().list_ent_v2_tasks_creations(&task_id))
+        runtime.block_on(sdk.videos_vidu().retrieve_creations(&task_id))
     })?;
 
     let status = normalize_vendor_status(task.state.as_deref());

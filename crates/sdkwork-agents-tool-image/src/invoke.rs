@@ -220,7 +220,7 @@ fn invoke_vidu_reference2image(
     let sdk = client.with_dual_tokens(auth_token, call.access_token.as_deref())?;
     client.with_trace_id(&sdk, call.trace_id.as_deref());
     let task = run_sync(&call.tool_id, |runtime| {
-        runtime.block_on(sdk.images_vidu().create_ent_v2_reference2image(&request))
+        runtime.block_on(sdk.images_vidu().create_reference2image(&request))
     })?;
 
     let task_id = task
