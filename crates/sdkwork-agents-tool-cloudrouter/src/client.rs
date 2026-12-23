@@ -426,13 +426,12 @@ pub fn map_cloudrouter_error(
 mod tests {
     use super::*;
     use cloudrouter_open_sdk::SdkworkError;
-    use std::sync::{Mutex, OnceLock};
+    use std::sync::Mutex;
 
     /// Serializes env-mutating base-url tests: `std::env` is process-global,
     /// so parallel tests would race on the same variables.
     fn env_guard() -> &'static Mutex<()> {
-        static GUARD: OnceLock<Mutex<()>> = OnceLock::new();
-        GUARD.get_or_init(|| Mutex::new(()))
+        &crate::TEST_ENV_LOCK
     }
 
     /// Snapshot/restore the base-URL resolution inputs so the process-global

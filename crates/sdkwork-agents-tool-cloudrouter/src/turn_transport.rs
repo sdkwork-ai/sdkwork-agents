@@ -600,8 +600,7 @@ mod tests {
     /// Serializes env-mutating tests: `std::env` is process-global, and the
     /// transport resolver reads the profile from it.
     fn env_guard() -> &'static Mutex<()> {
-        static GUARD: Mutex<()> = Mutex::new(());
-        &GUARD
+        &crate::TEST_ENV_LOCK
     }
 
     /// Snapshot/restore the resolution inputs so the process environment is
@@ -682,6 +681,7 @@ mod tests {
     fn blank_open_api_key_is_absent() {
         // Guards the identity input: a blank variable must not become a
         // `Bearer ` header with an empty credential.
+        let _guard = env_guard().lock().expect("env test lock");
         std::env::set_var(crate::credentials::ENV_CLOUDROUTER_OPEN_API_KEY, "   ");
         assert_eq!(embedded_open_api_key(), None);
         std::env::remove_var(crate::credentials::ENV_CLOUDROUTER_OPEN_API_KEY);

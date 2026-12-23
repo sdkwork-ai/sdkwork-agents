@@ -1430,8 +1430,6 @@ mod tests {
 
     #[test]
     fn both_transports_present_the_same_credential_source() {
-        use std::sync::{Mutex, OnceLock};
-
         use crate::credentials::{
             embedded_open_api_key, ACCESS_TOKEN_HEADER, API_KEY_HEADER,
             ENV_CLOUDROUTER_OPEN_API_KEY,
@@ -1440,9 +1438,7 @@ mod tests {
 
         // `std::env` is process-global, so this test must not race the other
         // env-touching tests in this crate.
-        static GUARD: OnceLock<Mutex<()>> = OnceLock::new();
-        let _guard = GUARD
-            .get_or_init(|| Mutex::new(()))
+        let _guard = crate::TEST_ENV_LOCK
             .lock()
             .expect("credential parity env lock");
 

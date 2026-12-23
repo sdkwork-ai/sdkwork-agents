@@ -9,6 +9,12 @@ mod turn_transport;
 mod vendor;
 mod wire_protocol;
 
+/// Process-global environment lock shared by every env-mutating unit test in
+/// this crate. `std::env` is process-global, so per-module mutexes do not
+/// serialize across modules and produced a flaky credential-parity test.
+#[cfg(test)]
+pub(crate) static TEST_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub use chat_stream::{
     create_llm_completion_blocking, stream_chat_completion_blocking,
     stream_chat_completion_with_tools_blocking, stream_llm_completion_blocking,
