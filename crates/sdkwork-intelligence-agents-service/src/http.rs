@@ -22163,6 +22163,147 @@ mod tests {
             .expect("summary request should be served");
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
+
+    #[tokio::test]
+    async fn backend_organization_session_list_scopes_members_keyword_and_requires_organization_login() {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            test_policy_provider(),
+        );
+        let org_context = |owner: &str| {
+            AgentRequestContext::new("100001", owner)
+                .with_organization_id("77")
+                .with_subject_id(owner)
+                .with_roles(["ai.agents.manage"])
+                .with_trace_id("trace-test-fixed")
+                .with_request_id("req-test-fixed")
+        };
+        let owner_a = build_test_router_with_context(state.clone(), org_context("101"));
+        create_app_agent(&owner_a, "agent.org.sessions", "org-sessions").await;
+
+        for (owner, session_id, title, idempotency_key) in [
+            ("101", "session.org.alpha", "Alpha planning", "idem-alpha"),
+            ("102", "session.org.beta", "Beta billing", "idem-beta"),
+        ] {
+            let router = build_test_router_with_context(state.clone(), org_context(owner));
+            let request = Request::builder()
+                .method("POST")
+                .uri("/app/v3/api/ai/agents/agent.org.sessions/sessions")
+                .header(CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "sessionId": session_id,
+                        "title": title,
+                        "sessionKind": "assistant",
+                        "entrySurface": "pc",
+                        "idempotencyKey": idempotency_key,
+                        "payloadHash": format!("sha256:{idempotency_key}"),
+                        "requestedAt": "2026-06-01T00:00:00Z"
+                    })
+                    .to_string(),
+                ))
+                .expect("session create request should be built");
+            let response = router
+                .oneshot(request)
+                .await
+                .expect("session create request should be served");
+            assert_eq!(response.status(), StatusCode::CREATED);
+        }
+
+        let backend = build_test_router_with_context(state.clone(), org_context("999"));
+        let get_page = |uri: &str| {
+            let app = backend.clone();
+            let uri = uri.to_string();
+            async move {
+                let request = Request::builder()
+                    .method("GET")
+                    .uri(uri)
+                    .body(Body::empty())
+                    .expect("organization session list request should be built");
+                let response = app
+                    .oneshot(request)
+                    .await
+                    .expect("organization session list request should be served");
+                let status = response.status();
+                let bytes = to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .expect("organization session list body should read");
+                let body: Value =
+                    serde_json::from_slice(&bytes).expect("organization session list body should be JSON");
+                (status, body)
+            }
+        };
+
+        let (status, body) = get_page("/backend/v3/api/ai/sessions?page_size=20").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["data"]["items"]
+            .as_array()
+            .expect("organization session list items");
+        assert_eq!(items.len(), 2);
+        assert!(items.iter().any(|item| item["ownerUserId"] == "101"));
+        assert!(items.iter().any(|item| item["ownerUserId"] == "102"));
+
+        let (status, body) =
+            get_page("/backend/v3/api/ai/sessions?page_size=20&owner_user_id=101").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["data"]["items"]
+            .as_array()
+            .expect("member-scoped session list items");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["ownerUserId"], "101");
+        assert_eq!(items[0]["sessionId"], "session.org.alpha");
+
+        let (status, body) = get_page("/backend/v3/api/ai/sessions?page_size=20&q=BETA").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["data"]["items"]
+            .as_array()
+            .expect("keyword session list items");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0]["sessionId"], "session.org.beta");
+        assert_eq!(items[0]["ownerUserId"], "102");
+
+        let (status, body) = get_page("/backend/v3/api/ai/sessions?page_size=20&agent_id=agent.org.sessions").await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["data"]["items"]
+                .as_array()
+                .expect("agent-filtered session list items")
+                .len(),
+            2
+        );
+
+        let (status, _) = get_page("/backend/v3/api/ai/sessions?page_size=20&agent_id=bad").await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+
+        let tenant_context = AgentRequestContext::new("100001", "101")
+            .with_organization_id("0")
+            .with_subject_id("101")
+            .with_roles(["ai.agents.manage"])
+            .with_trace_id("trace-test-fixed")
+            .with_request_id("req-test-fixed");
+        let tenant_router = build_test_router_with_context(state, tenant_context);
+        let (status, body) = {
+            let request = Request::builder()
+                .method("GET")
+                .uri("/backend/v3/api/ai/sessions?page_size=20")
+                .body(Body::empty())
+                .expect("tenant session list request should be built");
+            let response = tenant_router
+                .oneshot(request)
+                .await
+                .expect("tenant session list request should be served");
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("tenant session list body should read");
+            let body: Value =
+                serde_json::from_slice(&bytes).expect("tenant session list body should be JSON");
+            (status, body)
+        };
+        assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+        assert_eq!(body["code"], 40304, "{body}");
+    }
 }
 
 #[cfg(test)]

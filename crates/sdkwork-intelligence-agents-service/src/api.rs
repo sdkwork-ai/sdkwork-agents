@@ -1263,7 +1263,7 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         method: "GET",
         path: "/backend/v3/api/ai/sessions",
         tag: "ai",
-        operation_id: "agents.sessions.listOrganization",
+        operation_id: "agents.organizationSessions.list",
     },
     ApiOperation {
         method: "GET",

@@ -1047,16 +1047,6 @@ export class AiAgentsSessionItemsApi {
   }
 }
 
-export interface AiAgentsSessionsListOrganizationParams {
-  ownerUserId?: string;
-  agentId?: string;
-  q?: string;
-  status?: AgentSessionStatus;
-  includeArchived?: boolean;
-  cursor?: string;
-  pageSize?: number;
-}
-
 export interface AiAgentsSessionsListParams {
   cursor?: string;
   pageSize?: number;
@@ -1069,20 +1059,6 @@ export class AiAgentsSessionsApi {
     this.client = client;
   }
 
-
-/** List managed agent sessions for the verified organization */
-  async listOrganization(params?: AiAgentsSessionsListOrganizationParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: AgentSessionRecord[]; }> {
-    const query = buildQueryString([
-      { name: 'owner_user_id', value: params?.ownerUserId, style: 'form', explode: true, allowReserved: false },
-      { name: 'agent_id', value: params?.agentId, style: 'form', explode: true, allowReserved: false },
-      { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
-      { name: 'status', value: params?.status, style: 'form', explode: true, allowReserved: false },
-      { name: 'include_archived', value: params?.includeArchived, style: 'form', explode: true, allowReserved: false },
-      { name: 'cursor', value: params?.cursor, style: 'form', explode: true, allowReserved: false },
-      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
-    ]);
-    return this.client.request<SdkWorkPageData & { items: AgentSessionRecord[]; }>(appendQueryString(backendApiPath(`/ai/sessions`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
-  }
 
 /** List agent sessions for one managed agent */
   async list(agentId: string, params?: AiAgentsSessionsListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: AgentSessionRecord[]; }> {
@@ -1111,6 +1087,39 @@ export class AiAgentsSessionsApi {
 /** Archive one agent session */
   async archive(agentId: string, sessionId: string, body: ArchiveAgentSessionRequest, requestOptions?: ApiRequestOptions): Promise<AgentSessionRecord> {
     return this.client.request<AgentSessionRecord>(backendApiPath(`/ai/agents/${serializePathParameter(agentId, { name: 'agentId', style: 'simple', explode: false })}/sessions/${serializePathParameter(sessionId, { name: 'sessionId', style: 'simple', explode: false })}/archive`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
+  }
+}
+
+export interface AiAgentsOrganizationSessionsListParams {
+  ownerUserId?: string;
+  agentId?: string;
+  q?: string;
+  status?: AgentSessionStatus;
+  includeArchived?: boolean;
+  cursor?: string;
+  pageSize?: number;
+}
+
+export class AiAgentsOrganizationSessionsApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** List managed agent sessions for the verified organization */
+  async list(params?: AiAgentsOrganizationSessionsListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: AgentSessionRecord[]; }> {
+    const query = buildQueryString([
+      { name: 'owner_user_id', value: params?.ownerUserId, style: 'form', explode: true, allowReserved: false },
+      { name: 'agent_id', value: params?.agentId, style: 'form', explode: true, allowReserved: false },
+      { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
+      { name: 'status', value: params?.status, style: 'form', explode: true, allowReserved: false },
+      { name: 'include_archived', value: params?.includeArchived, style: 'form', explode: true, allowReserved: false },
+      { name: 'cursor', value: params?.cursor, style: 'form', explode: true, allowReserved: false },
+      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<SdkWorkPageData & { items: AgentSessionRecord[]; }>(appendQueryString(backendApiPath(`/ai/sessions`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
   }
 }
 
@@ -1255,6 +1264,7 @@ export class AiAgentsApi {
   public readonly status: AiAgentsStatusApi;
   public readonly auditEvents: AiAgentsAuditEventsApi;
   public readonly providerBindings: AiAgentsProviderBindingsApi;
+  public readonly organizationSessions: AiAgentsOrganizationSessionsApi;
   public readonly sessions: AiAgentsSessionsApi;
   public readonly sessionItems: AiAgentsSessionItemsApi;
   public readonly turns: AiAgentsTurnsApi;
@@ -1281,6 +1291,7 @@ export class AiAgentsApi {
     this.status = new AiAgentsStatusApi(client);
     this.auditEvents = new AiAgentsAuditEventsApi(client);
     this.providerBindings = new AiAgentsProviderBindingsApi(client);
+    this.organizationSessions = new AiAgentsOrganizationSessionsApi(client);
     this.sessions = new AiAgentsSessionsApi(client);
     this.sessionItems = new AiAgentsSessionItemsApi(client);
     this.turns = new AiAgentsTurnsApi(client);

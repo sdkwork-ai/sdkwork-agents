@@ -752,7 +752,7 @@ paths:
         case-insensitive title/sessionId keyword. Requires an ORGANIZATION login;
         the server resolves the tenant and organization from the verified credential
         and never accepts a client-supplied scope.
-      operationId: agents.sessions.listOrganization
+      operationId: agents.organizationSessions.list
       x-sdkwork-pagination-mode: cursor
       security:
       - AuthToken: []
