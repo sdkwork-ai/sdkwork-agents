@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "34b137933535253ba3c59fbd574ca3b60958baa8d7b1a4bd8e19e4e22e213f60"
+      "sha256": "4edb2432407ae57d9d3cba2d202ee101f6d274ec64cb570c756d8709e2f6dbf2"
     },
     {
       "path": "src/api/base.ts",

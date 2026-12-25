@@ -7128,6 +7128,17 @@ fn session_matches_list_query(
             return false;
         }
     }
+    if let Some(search_query) = query.search_query.as_ref() {
+        let needle = search_query.to_lowercase();
+        let matches_title = record
+            .title
+            .as_ref()
+            .is_some_and(|title| title.to_lowercase().contains(needle.as_str()));
+        let matches_session_id = record.session_id.to_lowercase().contains(needle.as_str());
+        if !matches_title && !matches_session_id {
+            return false;
+        }
+    }
     query.include_archived || record.status.as_str() != "archived"
 }
 

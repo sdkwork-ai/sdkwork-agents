@@ -12,12 +12,11 @@
   "mode": "apply",
   "hasChanges": true,
   "hasDestructiveChanges": false,
-  "changeFingerprint": "3d32458faf94defd16d1a952343b5f53d88f028c87432fa5bf0a6b4d8a7077a2",
+  "changeFingerprint": "0ba69c754e163d0c8c8e7f4b330264421bd0686a3fe0cbd9428e92c08385a83e",
   "changeImpact": {
     "schemaVersion": 1,
     "areas": [
-      "api-surface",
-      "models"
+      "api-surface"
     ],
     "details": [
       {
@@ -25,23 +24,10 @@
         "paths": [
           "src/api/ai.ts"
         ]
-      },
-      {
-        "area": "models",
-        "paths": [
-          "src/types/expert-data-template-apply-command.ts",
-          "src/types/expert-data-template-apply-result-response.ts",
-          "src/types/expert-data-template-apply-result.ts",
-          "src/types/expert-data-template-catalog-response.ts",
-          "src/types/expert-data-template-catalog.ts",
-          "src/types/expert-data-template-item-record.ts",
-          "src/types/expert-data-template-record.ts",
-          "src/types/index.ts"
-        ]
       }
     ],
     "requiresVerification": true,
-    "summary": "Detected impact areas: api-surface, models. Verification is required."
+    "summary": "Detected impact areas: api-surface. Verification is required."
   },
   "executionDecision": {
     "schemaVersion": 1,
@@ -62,7 +48,7 @@
         "id": "verify-check",
         "title": "Unified package check",
         "required": true,
-        "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface, models.",
+        "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface.",
         "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
         "command": "node",
         "args": [
@@ -80,7 +66,7 @@
         "id": "verify-build",
         "title": "Unified package build",
         "required": true,
-        "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface, models.",
+        "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface.",
         "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
         "command": "node",
         "args": [
@@ -99,13 +85,13 @@
   "verificationPlan": {
     "shouldRun": true,
     "runPhase": "now",
-    "summary": "Detected impact areas: api-surface, models. Verification is required. Run the required verification commands now against the generated SDK output.",
+    "summary": "Detected impact areas: api-surface. Verification is required. Run the required verification commands now against the generated SDK output.",
     "steps": [
       {
         "id": "check",
         "title": "Unified package check",
         "required": true,
-        "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface, models.",
+        "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface.",
         "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
         "command": "node",
         "args": [
@@ -123,7 +109,7 @@
         "id": "build",
         "title": "Unified package build",
         "required": true,
-        "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface, models.",
+        "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface.",
         "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
         "command": "node",
         "args": [
@@ -162,25 +148,16 @@
   "syncSummary": {
     "dryRun": false,
     "controlPlaneEnabled": true,
-    "writtenFiles": 9,
+    "writtenFiles": 1,
     "skippedScaffoldFiles": 2,
-    "skippedUnchangedGeneratedFiles": 210,
+    "skippedUnchangedGeneratedFiles": 218,
     "deletedGeneratedFiles": 0,
     "changeSummaryPath": ".sdkwork/sdkwork-generator-changes.json",
-    "changeFingerprint": "3d32458faf94defd16d1a952343b5f53d88f028c87432fa5bf0a6b4d8a7077a2",
+    "changeFingerprint": "0ba69c754e163d0c8c8e7f4b330264421bd0686a3fe0cbd9428e92c08385a83e",
     "changes": {
-      "createdGeneratedFiles": [
-        "src/types/expert-data-template-apply-command.ts",
-        "src/types/expert-data-template-apply-result-response.ts",
-        "src/types/expert-data-template-apply-result.ts",
-        "src/types/expert-data-template-catalog-response.ts",
-        "src/types/expert-data-template-catalog.ts",
-        "src/types/expert-data-template-item-record.ts",
-        "src/types/expert-data-template-record.ts"
-      ],
+      "createdGeneratedFiles": [],
       "updatedGeneratedFiles": [
-        "src/api/ai.ts",
-        "src/types/index.ts"
+        "src/api/ai.ts"
       ],
       "unchangedGeneratedFiles": [
         "bin/publish-core.mjs",
@@ -339,6 +316,13 @@
         "src/types/expert-collection-list-response.ts",
         "src/types/expert-collection-member.ts",
         "src/types/expert-collection-record.ts",
+        "src/types/expert-data-template-apply-command.ts",
+        "src/types/expert-data-template-apply-result-response.ts",
+        "src/types/expert-data-template-apply-result.ts",
+        "src/types/expert-data-template-catalog-response.ts",
+        "src/types/expert-data-template-catalog.ts",
+        "src/types/expert-data-template-item-record.ts",
+        "src/types/expert-data-template-record.ts",
         "src/types/expert-detail-record.ts",
         "src/types/expert-detail-response.ts",
         "src/types/expert-division-list-response.ts",
@@ -367,6 +351,7 @@
         "src/types/featured-shelf-item-record.ts",
         "src/types/featured-shelf-member-command.ts",
         "src/types/field-error.ts",
+        "src/types/index.ts",
         "src/types/int64-string.ts",
         "src/types/invalidate-agent-session-checkpoint-request.ts",
         "src/types/legacy-agent-interaction-resolution.ts",
@@ -405,8 +390,7 @@
     "impact": {
       "schemaVersion": 1,
       "areas": [
-        "api-surface",
-        "models"
+        "api-surface"
       ],
       "details": [
         {
@@ -414,34 +398,21 @@
           "paths": [
             "src/api/ai.ts"
           ]
-        },
-        {
-          "area": "models",
-          "paths": [
-            "src/types/expert-data-template-apply-command.ts",
-            "src/types/expert-data-template-apply-result-response.ts",
-            "src/types/expert-data-template-apply-result.ts",
-            "src/types/expert-data-template-catalog-response.ts",
-            "src/types/expert-data-template-catalog.ts",
-            "src/types/expert-data-template-item-record.ts",
-            "src/types/expert-data-template-record.ts",
-            "src/types/index.ts"
-          ]
         }
       ],
       "requiresVerification": true,
-      "summary": "Detected impact areas: api-surface, models. Verification is required."
+      "summary": "Detected impact areas: api-surface. Verification is required."
     },
     "verificationPlan": {
       "shouldRun": true,
       "runPhase": "now",
-      "summary": "Detected impact areas: api-surface, models. Verification is required. Run the required verification commands now against the generated SDK output.",
+      "summary": "Detected impact areas: api-surface. Verification is required. Run the required verification commands now against the generated SDK output.",
       "steps": [
         {
           "id": "check",
           "title": "Unified package check",
           "required": true,
-          "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface, models.",
+          "rationale": "Validate the generated package with the unified publish helper. Triggered by: api-surface.",
           "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
           "command": "node",
           "args": [
@@ -459,7 +430,7 @@
           "id": "build",
           "title": "Unified package build",
           "required": true,
-          "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface, models.",
+          "rationale": "Run the full package build because this language uses a lighter check path than the final build. Triggered by: api-surface.",
           "workingDirectory": "D:\\sdkwork-space\\sdkwork-agents\\sdks\\sdkwork-agents-backend-sdk\\sdkwork-agents-backend-sdk-typescript\\generated\\server-openapi",
           "command": "node",
           "args": [

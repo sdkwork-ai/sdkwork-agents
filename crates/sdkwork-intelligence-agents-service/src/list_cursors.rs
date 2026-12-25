@@ -193,6 +193,7 @@ pub(crate) fn session_list_scope_fingerprint(
     workspace_id: Option<&str>,
     owner_user_id: Option<u64>,
     status: Option<&str>,
+    search_query: Option<&str>,
     include_archived: bool,
 ) -> String {
     sha256_hash(
@@ -206,6 +207,7 @@ pub(crate) fn session_list_scope_fingerprint(
             "workspaceId": workspace_id,
             "ownerUserId": owner_user_id.map(|value| value.to_string()),
             "status": status,
+            "searchQuery": search_query,
             "includeArchived": include_archived,
             "sort": ["-createdAt", "-id"],
         })
@@ -343,6 +345,7 @@ mod tests {
                 None,
                 Some(30),
                 Some("active"),
+                None,
                 false,
             ),
         };

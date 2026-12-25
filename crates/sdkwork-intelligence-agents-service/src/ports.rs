@@ -699,6 +699,7 @@ pub struct SessionListQuery {
     pub workspace_id: Option<String>,
     pub owner_user_id: Option<u64>,
     pub status: Option<String>,
+    pub search_query: Option<String>,
     pub include_archived: bool,
     pub pagination: PaginationParams,
     pub cursor: Option<SessionListCursor>,
@@ -714,6 +715,7 @@ impl SessionListQuery {
             self.workspace_id.as_deref(),
             self.owner_user_id,
             self.status.as_deref(),
+            self.search_query.as_deref(),
             self.include_archived,
         )
     }
@@ -920,6 +922,7 @@ impl SessionListQuery {
             workspace_id: None,
             owner_user_id: None,
             status: None,
+            search_query: None,
             include_archived: false,
             pagination: PaginationParams::default(),
             cursor: None,
@@ -953,6 +956,12 @@ impl SessionListQuery {
 
     pub fn with_status(mut self, status: impl Into<String>) -> Self {
         self.status = Some(status.into());
+        self
+    }
+
+    pub fn with_search(mut self, search_query: impl Into<String>) -> Self {
+        let value = search_query.into().trim().to_string();
+        self.search_query = if value.is_empty() { None } else { Some(value) };
         self
     }
 

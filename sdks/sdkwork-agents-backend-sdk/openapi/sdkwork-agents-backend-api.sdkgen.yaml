@@ -836,6 +836,77 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/sessions:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: List managed agent sessions for the verified organization
+      description: Lists sessions across the caller's organization, optionally scoped
+        to one member (`owner_user_id`), one agent, one lifecycle status, and a
+        case-insensitive title/sessionId keyword. Requires an ORGANIZATION login;
+        the server resolves the tenant and organization from the verified credential
+        and never accepts a client-supplied scope.
+      operationId: agents.sessions.listOrganization
+      x-sdkwork-pagination-mode: cursor
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agents.sessions
+      x-sdkwork-permission: agent.business.session.list
+      x-sdkwork-tenant-scope: organization
+      x-sdkwork-performance-class: P1
+      parameters:
+      - name: owner_user_id
+        in: query
+        required: false
+        description: Target member user id inside the verified organization. Omit
+          to list sessions of every member in the organization.
+        schema:
+          type: string
+          format: int64
+          pattern: ^[0-9]+$
+          x-sdkwork-int64-string: true
+      - name: agent_id
+        in: query
+        required: false
+        description: Optional managed agent id filter.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^agent\.[a-z0-9_-]+(\.[a-z0-9_-]+)*$
+      - $ref: '#/components/parameters/SearchQ'
+      - name: status
+        in: query
+        required: false
+        description: Optional session lifecycle status filter.
+        schema:
+          $ref: '#/components/schemas/AgentSessionStatus'
+      - name: include_archived
+        in: query
+        required: false
+        description: When true, archived sessions stay in the list.
+        schema:
+          type: boolean
+          default: false
+      - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Organization managed agent session list response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentSessionListResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
   /backend/v3/api/ai/agents/{agentId}/sessions:
     get:
       x-sdkwork-owner: sdkwork-agents

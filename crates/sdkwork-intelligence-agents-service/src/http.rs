@@ -117,7 +117,7 @@ use crate::turn_runtime::{ContractTurnExecutor, TurnExecutionStreamSink, TurnExe
 use crate::validation::{
     is_trimmed_blank, parse_expected_version, parse_optional_rfc3339_datetime,
     parse_organization_id, parse_tenant_id, validate_requested_at, validate_standard_id,
-    ID_PREFIX_MODEL, ID_PREFIX_PROFILE, ID_PREFIX_REQUEST,
+    ID_PREFIX_AGENT, ID_PREFIX_MODEL, ID_PREFIX_PROFILE, ID_PREFIX_REQUEST,
 };
 use crate::workspace::{AgentWorkspaceRecord, AgentWorkspaceStatus};
 use axum::body::{Body, Bytes};
@@ -4101,6 +4101,10 @@ pub fn build_backend_routes() -> Router<AgentHttpState> {
                 .delete(backend_delete_composition_slot),
         )
         .route(
+            "/backend/v3/api/ai/sessions",
+            get(backend_list_organization_sessions),
+        )
+        .route(
             "/backend/v3/api/ai/agents/{agentId}/sessions",
             get(backend_list_sessions).post(backend_create_session),
         )
@@ -5662,6 +5666,18 @@ struct TenantAgentSlotPathParams {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ListSessionsQueryParams {
+    pub(crate) status: Option<String>,
+    pub(crate) include_archived: Option<bool>,
+    pub(crate) cursor: Option<String>,
+    pub(crate) page_size: Option<usize>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OrganizationSessionsQueryParams {
+    pub(crate) owner_user_id: Option<String>,
+    pub(crate) agent_id: Option<String>,
+    pub(crate) q: Option<String>,
     pub(crate) status: Option<String>,
     pub(crate) include_archived: Option<bool>,
     pub(crate) cursor: Option<String>,
@@ -13965,6 +13981,81 @@ async fn app_deactivate_session_runtime_binding(
 // ===========================================================================
 // Session handlers  - Backend API
 // ===========================================================================
+
+async fn backend_list_organization_sessions(
+    State(state): State<AgentHttpState>,
+    Extension(web_ctx): Extension<sdkwork_web_core::WebRequestContext>,
+    query: Result<Query<OrganizationSessionsQueryParams>, QueryRejection>,
+    Extension(context): Extension<AgentRequestContext>,
+) -> Response {
+    let result: ApiResult<PageData<AgentSessionRecordDto>> = async {
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let organization_id = scope.organization_id_u64()?;
+        if organization_id == 0 {
+            return Err(ApiProblem::organization_access_denied(
+                "listing organization sessions requires an ORGANIZATION login",
+            ));
+        }
+        let page_size = normalized_cursor_page_size(query.page_size)?;
+        let cursor = query
+            .cursor
+            .as_deref()
+            .map(decode_session_list_cursor)
+            .transpose()
+            .map_err(ApiProblem::from_kernel_error)?;
+        let search_query = match query.q {
+            Some(value) => {
+                let trimmed = value.trim();
+                if trimmed.is_empty() {
+                    None
+                } else if trimmed.chars().count() > 128 {
+                    return Err(ApiProblem::invalid_parameter(
+                        "q must be at most 128 characters",
+                    ));
+                } else {
+                    Some(trimmed.to_string())
+                }
+            }
+            None => None,
+        };
+        let mut command = ListSessionsRequestDto {
+            tenant_id: scope.tenant_id.clone(),
+            owner_user_id: query.owner_user_id,
+            status: query.status,
+            include_archived: query.include_archived.unwrap_or(false),
+        }
+        .into_command(scope.subject.clone())
+        .map_err(ApiProblem::from_kernel_error)?;
+        command.query = command
+            .query
+            .for_organization(organization_id)
+            .with_cursor_page(page_size, cursor);
+        if let Some(agent_id) = query.agent_id {
+            validate_standard_id(&agent_id, "agentId", Some(ID_PREFIX_AGENT))
+                .map_err(ApiProblem::from_kernel_error)?;
+            command.query = command.query.for_agent(agent_id);
+        }
+        if let Some(search_query) = search_query {
+            command.query = command.query.with_search(search_query);
+        }
+        let records = with_service(&state, move |service| service.list_sessions(command)).await?;
+        Ok(PageData {
+            items: records
+                .items
+                .iter()
+                .map(AgentSessionRecordDto::from_record)
+                .collect(),
+            page_info: sdkwork_utils_rust::http_api::cursor_window_page_info(
+                Some(page_size),
+                records.next_page_token,
+                records.has_more,
+            ),
+        })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
 
 async fn backend_list_sessions(
     State(state): State<AgentHttpState>,

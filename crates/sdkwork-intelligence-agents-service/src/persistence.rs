@@ -8949,6 +8949,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
             .and_then(AgentSessionStatus::from_code)
             .map(|s| s.as_db_code());
         let include_archived = query.include_archived;
+        let search_query = query.search_query.as_deref();
         let store_limit = usize_to_i64(
             query.pagination.page_size.saturating_add(1),
             "pagination.page_size",
@@ -8975,6 +8976,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 owner_user_id,
                 status_code,
                 include_archived,
+                search_query,
                 cursor_created_at,
                 cursor_session_internal_id,
                 store_limit
@@ -9095,6 +9097,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
             .and_then(AgentSessionStatus::from_code)
             .map(|s| s.as_db_code());
         let include_archived = query.include_archived;
+        let search_query = query.search_query.as_deref();
 
         self.with_pool(|pool| {
             let row = pg_query_optional!(
@@ -9107,7 +9110,8 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 workspace_id,
                 owner_user_id,
                 status_code,
-                include_archived
+                include_archived,
+                search_query
             )?;
             let total: i64 = row
                 .map(|value| {
