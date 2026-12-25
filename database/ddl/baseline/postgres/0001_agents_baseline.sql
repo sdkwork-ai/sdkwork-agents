@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS ai_agent (
     updated_at TIMESTAMPTZ NOT NULL,
     deleted_at TIMESTAMPTZ,
     version BIGINT NOT NULL DEFAULT 0,
+    public_market_public_id BIGINT NOT NULL DEFAULT 0,
+    public_market_source_organization_id BIGINT NOT NULL DEFAULT 0,
+    public_market_source_agent_id BIGINT NOT NULL DEFAULT 0,
     -- Manifest-derived delivery projections. The manifest is the authored
     -- authority; these STORED columns keep list filters and drift checks
     -- consistent for every writer without a second write path.
@@ -218,6 +221,10 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_expert_slug_gen
     WHERE deleted_at IS NULL
       AND status = 1
       AND manifest_json->>'domain' = 'experts';
+
+CREATE INDEX IF NOT EXISTS idx_ai_agent_public_market_source
+    ON ai_agent (tenant_id, organization_id, public_market_source_organization_id, public_market_source_agent_id)
+    WHERE deleted_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS ai_agent_runtime_binding (
     id BIGINT NOT NULL PRIMARY KEY,

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.organization-global-fallback",
+  "authority": {
+    "spec": "../../sdkwork-specs/API_SPEC.md",
+    "section": "10.4.2"
+  },
+  "declarations": [
+    {
+      "domain": "base-data",
+      "readOnly": true,
+      "operations": [
+        "agents.experts.public.list",
+        "agents.experts.public.import",
+        "agentCategories.public.list",
+        "agentCategories.public.import",
+        "agents.featuredShelves.public.list",
+        "agents.featuredShelves.public.import"
+      ],
+      "resources": [
+        "ai_agent",
+        "ai_agent_version",
+        "ai_expert_translation",
+        "ai_expert_persona",
+        "ai_expert_profile",
+        "ai_agent_category",
+        "ai_agent_category_translation",
+        "ai_expert_collection",
+        "ai_expert_collection_item"
+      ],
+      "sources": [
+        "crates/sdkwork-intelligence-agents-service/src/expert_catalog.rs",
+        "crates/sdkwork-intelligence-agents-service/src/agent_category.rs"
+      ],
+      "fallbackRule": "Read-only public-market catalog fallback for the verified tenant's tenant-global tier (tenant_id bound to the verified tenant, organization_id = 0): active public experts with their translations, personas and editorial profile, active public expert-* categories with their translations and ancestor chain, and public curated featured shelves with their members. A TENANT login reads its own tenant-global tier; an ORGANIZATION login browses the same public tier through this fallback without ever widening to another organization or tenant. Import operations read only those public sources and write clones to the resolved target organization only: experts are cloned with a fresh deterministic organization-scoped slug together with their translations, persona bodies, editorial profile and version row, categories with their ancestor chain and translations (parent remapped to the cloned parent), and shelves with members remapped to reused or auto-cloned organization experts. No statement updates or deletes a tenant-global row, and an import under a TENANT login is rejected with 40304."
+    }
+  ]
+}

@@ -1,0 +1,1658 @@
+{
+  "catalogVersion": "2026.12.1",
+  "updatedAt": "2026-12-25T00:00:00Z",
+  "industries": [
+    {
+      "industryCode": "general",
+      "name": "通用企业",
+      "nameEn": "General Enterprise",
+      "sortOrder": 10
+    },
+    {
+      "industryCode": "internet-tech",
+      "name": "互联网科技",
+      "nameEn": "Internet & Technology",
+      "sortOrder": 20
+    },
+    {
+      "industryCode": "manufacturing",
+      "name": "制造业",
+      "nameEn": "Manufacturing",
+      "sortOrder": 30
+    },
+    {
+      "industryCode": "retail-ecommerce",
+      "name": "零售电商",
+      "nameEn": "Retail & E-commerce",
+      "sortOrder": 40
+    },
+    {
+      "industryCode": "healthcare",
+      "name": "医疗健康",
+      "nameEn": "Healthcare",
+      "sortOrder": 50
+    },
+    {
+      "industryCode": "professional-services",
+      "name": "专业服务",
+      "nameEn": "Professional Services",
+      "sortOrder": 60
+    },
+    {
+      "industryCode": "finance",
+      "name": "金融",
+      "nameEn": "Finance",
+      "sortOrder": 70
+    },
+    {
+      "industryCode": "education",
+      "name": "教育",
+      "nameEn": "Education",
+      "sortOrder": 80
+    },
+    {
+      "industryCode": "construction-real-estate",
+      "name": "建筑地产",
+      "nameEn": "Construction & Real Estate",
+      "sortOrder": 90
+    },
+    {
+      "industryCode": "logistics",
+      "name": "物流运输",
+      "nameEn": "Logistics & Transportation",
+      "sortOrder": 100
+    },
+    {
+      "industryCode": "hospitality-tourism",
+      "name": "住宿餐饮与文旅",
+      "nameEn": "Hospitality & Tourism",
+      "sortOrder": 110
+    },
+    {
+      "industryCode": "media-culture",
+      "name": "文化传媒",
+      "nameEn": "Media & Culture",
+      "sortOrder": 120
+    },
+    {
+      "industryCode": "energy-environment",
+      "name": "能源环保",
+      "nameEn": "Energy & Environment",
+      "sortOrder": 130
+    },
+    {
+      "industryCode": "agriculture-forestry-fishery",
+      "name": "农林牧渔",
+      "nameEn": "Agriculture, Forestry & Fishery",
+      "sortOrder": 140
+    },
+    {
+      "industryCode": "scientific-research",
+      "name": "科学研究",
+      "nameEn": "Scientific Research",
+      "sortOrder": 150
+    }
+  ],
+  "templates": [
+    {
+      "templateCode": "experts-general",
+      "industryCode": "general",
+      "industryName": "通用企业",
+      "industryNameEn": "General Enterprise",
+      "name": "通用企业专家分类模板",
+      "nameEn": "General Enterprise Expert Division Taxonomy",
+      "description": "按管理与战略、产品与技术、市场与销售、职能支持组织的通用企业专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "General Enterprise expert taxonomy organized around Management & Strategy, Product & Technology, Marketing & Sales, Corporate Functions; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 0,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-general-management",
+          "parentCode": null,
+          "name": "管理与战略",
+          "nameEn": "Management & Strategy",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-general-management-consultant",
+          "parentCode": "expert-general-management",
+          "name": "企业顾问",
+          "nameEn": "Business Consultant",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-general-management-strategy",
+          "parentCode": "expert-general-management",
+          "name": "战略规划",
+          "nameEn": "Strategy Planner",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-general-product-tech",
+          "parentCode": null,
+          "name": "产品与技术",
+          "nameEn": "Product & Technology",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-general-product-tech-product-expert",
+          "parentCode": "expert-general-product-tech",
+          "name": "产品专家",
+          "nameEn": "Product Expert",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-general-product-tech-tech-expert",
+          "parentCode": "expert-general-product-tech",
+          "name": "技术专家",
+          "nameEn": "Technology Expert",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-general-market-sales",
+          "parentCode": null,
+          "name": "市场与销售",
+          "nameEn": "Marketing & Sales",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-general-market-sales-brand-marketing",
+          "parentCode": "expert-general-market-sales",
+          "name": "品牌营销",
+          "nameEn": "Brand Marketing",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-general-market-sales-sales-growth",
+          "parentCode": "expert-general-market-sales",
+          "name": "销售增长",
+          "nameEn": "Sales Growth",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-general-corporate",
+          "parentCode": null,
+          "name": "职能支持",
+          "nameEn": "Corporate Functions",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-general-corporate-hr-expert",
+          "parentCode": "expert-general-corporate",
+          "name": "人力专家",
+          "nameEn": "HR Expert",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-general-corporate-finance-legal",
+          "parentCode": "expert-general-corporate",
+          "name": "财务法务",
+          "nameEn": "Finance & Legal",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-general-quickstart",
+      "industryCode": "general",
+      "industryName": "通用企业",
+      "industryNameEn": "General Enterprise",
+      "name": "快速落地精简专家分类模板",
+      "nameEn": "Quick-start Lean Expert Division Taxonomy",
+      "description": "4 个一级分类开箱即用，适合首次落地或小团队快速启用，后续可按需继续细分。",
+      "descriptionEn": "Four ready-to-use root categories for a fast first rollout or a small team; refine into subcategories later as needed.",
+      "version": "1.0.0",
+      "sortOrder": 1,
+      "quickStart": true,
+      "nodeCount": 4,
+      "maxDepth": 1,
+      "nodes": [
+        {
+          "code": "expert-general-quick-consultant",
+          "parentCode": null,
+          "name": "综合顾问",
+          "nameEn": "General Consultant",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-general-quick-tech",
+          "parentCode": null,
+          "name": "技术专家",
+          "nameEn": "Technology Expert",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-general-quick-marketing",
+          "parentCode": null,
+          "name": "营销专家",
+          "nameEn": "Marketing Expert",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-general-quick-ops",
+          "parentCode": null,
+          "name": "运营专家",
+          "nameEn": "Operations Expert",
+          "sortOrder": 40
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-internet-tech",
+      "industryCode": "internet-tech",
+      "industryName": "互联网科技",
+      "industryNameEn": "Internet & Technology",
+      "name": "互联网科技专家分类模板",
+      "nameEn": "Internet & Technology Expert Division Taxonomy",
+      "description": "按研发工程、产品设计、数据智能、增长运营组织的互联网科技专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Internet & Technology expert taxonomy organized around Engineering, Product & Design, Data & AI, Growth & Operations; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 10,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-internet-tech-engineering",
+          "parentCode": null,
+          "name": "研发工程",
+          "nameEn": "Engineering",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-internet-tech-engineering-frontend",
+          "parentCode": "expert-internet-tech-engineering",
+          "name": "前端开发",
+          "nameEn": "Frontend Engineering",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-internet-tech-engineering-backend",
+          "parentCode": "expert-internet-tech-engineering",
+          "name": "后端与架构",
+          "nameEn": "Backend & Architecture",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-internet-tech-product-design",
+          "parentCode": null,
+          "name": "产品设计",
+          "nameEn": "Product & Design",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-internet-tech-product-design-product-manager",
+          "parentCode": "expert-internet-tech-product-design",
+          "name": "产品经理",
+          "nameEn": "Product Manager",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-internet-tech-product-design-ux-designer",
+          "parentCode": "expert-internet-tech-product-design",
+          "name": "体验设计",
+          "nameEn": "UX Design",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-internet-tech-data-ai",
+          "parentCode": null,
+          "name": "数据智能",
+          "nameEn": "Data & AI",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-internet-tech-data-ai-data-engineering",
+          "parentCode": "expert-internet-tech-data-ai",
+          "name": "数据工程",
+          "nameEn": "Data Engineering",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-internet-tech-data-ai-algorithm",
+          "parentCode": "expert-internet-tech-data-ai",
+          "name": "算法应用",
+          "nameEn": "Applied Algorithms",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-internet-tech-growth-ops",
+          "parentCode": null,
+          "name": "增长运营",
+          "nameEn": "Growth & Operations",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-internet-tech-growth-ops-user-growth",
+          "parentCode": "expert-internet-tech-growth-ops",
+          "name": "用户增长",
+          "nameEn": "User Growth",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-internet-tech-growth-ops-content-community",
+          "parentCode": "expert-internet-tech-growth-ops",
+          "name": "内容社区",
+          "nameEn": "Content & Community",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-manufacturing",
+      "industryCode": "manufacturing",
+      "industryName": "制造业",
+      "industryNameEn": "Manufacturing",
+      "name": "制造业专家分类模板",
+      "nameEn": "Manufacturing Expert Division Taxonomy",
+      "description": "按生产制造、质量精益、设备安全、供应链组织的制造业专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Manufacturing expert taxonomy organized around Production, Quality & Lean, Equipment & Safety, Supply Chain; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 20,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-manufacturing-production",
+          "parentCode": null,
+          "name": "生产制造",
+          "nameEn": "Production",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-manufacturing-production-process-engineering",
+          "parentCode": "expert-manufacturing-production",
+          "name": "工艺工程",
+          "nameEn": "Process Engineering",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-manufacturing-production-production-planning",
+          "parentCode": "expert-manufacturing-production",
+          "name": "生产计划",
+          "nameEn": "Production Planning",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-manufacturing-quality-lean",
+          "parentCode": null,
+          "name": "质量精益",
+          "nameEn": "Quality & Lean",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-manufacturing-quality-lean-quality-management",
+          "parentCode": "expert-manufacturing-quality-lean",
+          "name": "质量管理",
+          "nameEn": "Quality Management",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-manufacturing-quality-lean-lean-improvement",
+          "parentCode": "expert-manufacturing-quality-lean",
+          "name": "精益改善",
+          "nameEn": "Lean Improvement",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-manufacturing-equipment-safety",
+          "parentCode": null,
+          "name": "设备安全",
+          "nameEn": "Equipment & Safety",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-manufacturing-equipment-safety-maintenance",
+          "parentCode": "expert-manufacturing-equipment-safety",
+          "name": "设备维护",
+          "nameEn": "Equipment Maintenance",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-manufacturing-equipment-safety-safety",
+          "parentCode": "expert-manufacturing-equipment-safety",
+          "name": "安全生产",
+          "nameEn": "Workplace Safety",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-manufacturing-supply-chain",
+          "parentCode": null,
+          "name": "供应链",
+          "nameEn": "Supply Chain",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-manufacturing-supply-chain-procurement",
+          "parentCode": "expert-manufacturing-supply-chain",
+          "name": "采购管理",
+          "nameEn": "Procurement",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-manufacturing-supply-chain-warehouse-logistics",
+          "parentCode": "expert-manufacturing-supply-chain",
+          "name": "仓储物流",
+          "nameEn": "Warehouse & Logistics",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-retail-ecommerce",
+      "industryCode": "retail-ecommerce",
+      "industryName": "零售电商",
+      "industryNameEn": "Retail & E-commerce",
+      "name": "零售电商专家分类模板",
+      "nameEn": "Retail & E-commerce Expert Division Taxonomy",
+      "description": "按商品运营、营销增长、客户体验、履约数据组织的零售电商专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Retail & E-commerce expert taxonomy organized around Merchandising, Marketing & Growth, Customer Experience, Fulfillment & Data; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 30,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-retail-ecommerce-merchandise",
+          "parentCode": null,
+          "name": "商品运营",
+          "nameEn": "Merchandising",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-retail-ecommerce-merchandise-buyer",
+          "parentCode": "expert-retail-ecommerce-merchandise",
+          "name": "选品买手",
+          "nameEn": "Merchandise Buyer",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-retail-ecommerce-merchandise-merchandise-planning",
+          "parentCode": "expert-retail-ecommerce-merchandise",
+          "name": "商品企划",
+          "nameEn": "Merchandise Planning",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-retail-ecommerce-marketing-growth",
+          "parentCode": null,
+          "name": "营销增长",
+          "nameEn": "Marketing & Growth",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-retail-ecommerce-marketing-growth-ads-optimizer",
+          "parentCode": "expert-retail-ecommerce-marketing-growth",
+          "name": "投放优化",
+          "nameEn": "Ads Optimizer",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-retail-ecommerce-marketing-growth-content-seeding",
+          "parentCode": "expert-retail-ecommerce-marketing-growth",
+          "name": "内容种草",
+          "nameEn": "Content Seeding",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-retail-ecommerce-customer-exp",
+          "parentCode": null,
+          "name": "客户体验",
+          "nameEn": "Customer Experience",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-retail-ecommerce-customer-exp-customer-ops",
+          "parentCode": "expert-retail-ecommerce-customer-exp",
+          "name": "客服运营",
+          "nameEn": "Customer Service Ops",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-retail-ecommerce-customer-exp-member-ops",
+          "parentCode": "expert-retail-ecommerce-customer-exp",
+          "name": "会员运营",
+          "nameEn": "Member Operations",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-retail-ecommerce-fulfillment-data",
+          "parentCode": null,
+          "name": "履约数据",
+          "nameEn": "Fulfillment & Data",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-retail-ecommerce-fulfillment-data-inventory-planning",
+          "parentCode": "expert-retail-ecommerce-fulfillment-data",
+          "name": "库存计划",
+          "nameEn": "Inventory Planning",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-retail-ecommerce-fulfillment-data-business-analyst",
+          "parentCode": "expert-retail-ecommerce-fulfillment-data",
+          "name": "经营分析",
+          "nameEn": "Business Analyst",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-healthcare",
+      "industryCode": "healthcare",
+      "industryName": "医疗健康",
+      "industryNameEn": "Healthcare",
+      "name": "医疗健康专家分类模板",
+      "nameEn": "Healthcare Expert Division Taxonomy",
+      "description": "按临床医疗、护理康复、医技药事、医疗管理组织的医疗健康专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Healthcare expert taxonomy organized around Clinical Medicine, Nursing & Rehabilitation, Medtech & Pharmacy, Hospital Management; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 40,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-healthcare-clinical",
+          "parentCode": null,
+          "name": "临床医疗",
+          "nameEn": "Clinical Medicine",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-healthcare-clinical-internal-medicine",
+          "parentCode": "expert-healthcare-clinical",
+          "name": "内科",
+          "nameEn": "Internal Medicine",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-healthcare-clinical-surgery",
+          "parentCode": "expert-healthcare-clinical",
+          "name": "外科",
+          "nameEn": "Surgery",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-healthcare-nursing-rehab",
+          "parentCode": null,
+          "name": "护理康复",
+          "nameEn": "Nursing & Rehabilitation",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-healthcare-nursing-rehab-nursing",
+          "parentCode": "expert-healthcare-nursing-rehab",
+          "name": "护理",
+          "nameEn": "Nursing",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-healthcare-nursing-rehab-rehab-therapy",
+          "parentCode": "expert-healthcare-nursing-rehab",
+          "name": "康复治疗",
+          "nameEn": "Rehabilitation Therapy",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-healthcare-medtech-pharmacy",
+          "parentCode": null,
+          "name": "医技药事",
+          "nameEn": "Medtech & Pharmacy",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-healthcare-medtech-pharmacy-imaging-lab",
+          "parentCode": "expert-healthcare-medtech-pharmacy",
+          "name": "影像检验",
+          "nameEn": "Imaging & Laboratory",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-healthcare-medtech-pharmacy-clinical-pharmacy",
+          "parentCode": "expert-healthcare-medtech-pharmacy",
+          "name": "临床药学",
+          "nameEn": "Clinical Pharmacy",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-healthcare-hospital-mgmt",
+          "parentCode": null,
+          "name": "医疗管理",
+          "nameEn": "Hospital Management",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-healthcare-hospital-mgmt-hospital-admin",
+          "parentCode": "expert-healthcare-hospital-mgmt",
+          "name": "医院管理",
+          "nameEn": "Hospital Administration",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-healthcare-hospital-mgmt-quality-infection",
+          "parentCode": "expert-healthcare-hospital-mgmt",
+          "name": "质控感控",
+          "nameEn": "Quality & Infection Control",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-professional-services",
+      "industryCode": "professional-services",
+      "industryName": "专业服务",
+      "industryNameEn": "Professional Services",
+      "name": "专业服务专家分类模板",
+      "nameEn": "Professional Services Expert Division Taxonomy",
+      "description": "按战略咨询、法务合规、财税审计、组织人力组织的专业服务专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Professional Services expert taxonomy organized around Strategy Consulting, Legal & Compliance, Finance, Tax & Audit, People & Organization; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 50,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-professional-services-strategy-consulting",
+          "parentCode": null,
+          "name": "战略咨询",
+          "nameEn": "Strategy Consulting",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-professional-services-strategy-consulting-management-consulting",
+          "parentCode": "expert-professional-services-strategy-consulting",
+          "name": "管理咨询",
+          "nameEn": "Management Consulting",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-professional-services-strategy-consulting-industry-research",
+          "parentCode": "expert-professional-services-strategy-consulting",
+          "name": "行业研究",
+          "nameEn": "Industry Research",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-professional-services-legal-compliance",
+          "parentCode": null,
+          "name": "法务合规",
+          "nameEn": "Legal & Compliance",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-professional-services-legal-compliance-corporate-law",
+          "parentCode": "expert-professional-services-legal-compliance",
+          "name": "公司法律",
+          "nameEn": "Corporate Law",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-professional-services-legal-compliance-compliance-risk",
+          "parentCode": "expert-professional-services-legal-compliance",
+          "name": "合规风控",
+          "nameEn": "Compliance & Risk",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-professional-services-finance-audit",
+          "parentCode": null,
+          "name": "财税审计",
+          "nameEn": "Finance, Tax & Audit",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-professional-services-finance-audit-financial-advisory",
+          "parentCode": "expert-professional-services-finance-audit",
+          "name": "财务顾问",
+          "nameEn": "Financial Advisory",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-professional-services-finance-audit-audit-tax",
+          "parentCode": "expert-professional-services-finance-audit",
+          "name": "审计税务",
+          "nameEn": "Audit & Tax",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-professional-services-people-org",
+          "parentCode": null,
+          "name": "组织人力",
+          "nameEn": "People & Organization",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-professional-services-people-org-organization-dev",
+          "parentCode": "expert-professional-services-people-org",
+          "name": "组织发展",
+          "nameEn": "Organization Development",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-professional-services-people-org-recruiting-training",
+          "parentCode": "expert-professional-services-people-org",
+          "name": "招聘培训",
+          "nameEn": "Recruiting & Training",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-finance",
+      "industryCode": "finance",
+      "industryName": "金融",
+      "industryNameEn": "Finance",
+      "name": "金融专家分类模板",
+      "nameEn": "Finance Expert Division Taxonomy",
+      "description": "按银行金融、投资研究、风控合规、财务运营组织的金融专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Finance expert taxonomy organized around Banking, Investment Research, Risk & Compliance, Finance Operations; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 60,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-finance-banking",
+          "parentCode": null,
+          "name": "银行金融",
+          "nameEn": "Banking",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-finance-banking-corporate-finance",
+          "parentCode": "expert-finance-banking",
+          "name": "公司金融",
+          "nameEn": "Corporate Finance",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-finance-banking-retail-credit",
+          "parentCode": "expert-finance-banking",
+          "name": "零售信贷",
+          "nameEn": "Retail Credit",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-finance-investment-research",
+          "parentCode": null,
+          "name": "投资研究",
+          "nameEn": "Investment Research",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-finance-investment-research-securities-research",
+          "parentCode": "expert-finance-investment-research",
+          "name": "证券研究",
+          "nameEn": "Securities Research",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-finance-investment-research-asset-allocation",
+          "parentCode": "expert-finance-investment-research",
+          "name": "资产配置",
+          "nameEn": "Asset Allocation",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-finance-risk-compliance",
+          "parentCode": null,
+          "name": "风控合规",
+          "nameEn": "Risk & Compliance",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-finance-risk-compliance-risk-control",
+          "parentCode": "expert-finance-risk-compliance",
+          "name": "风险控制",
+          "nameEn": "Risk Control",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-finance-risk-compliance-aml",
+          "parentCode": "expert-finance-risk-compliance",
+          "name": "反洗钱",
+          "nameEn": "Anti-money Laundering",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-finance-finance-ops",
+          "parentCode": null,
+          "name": "财务运营",
+          "nameEn": "Finance Operations",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-finance-finance-ops-accounting",
+          "parentCode": "expert-finance-finance-ops",
+          "name": "财务会计",
+          "nameEn": "Financial Accounting",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-finance-finance-ops-treasury",
+          "parentCode": "expert-finance-finance-ops",
+          "name": "资金管理",
+          "nameEn": "Treasury",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-education",
+      "industryCode": "education",
+      "industryName": "教育",
+      "industryNameEn": "Education",
+      "name": "教育专家分类模板",
+      "nameEn": "Education Expert Division Taxonomy",
+      "description": "按教学教研、学生发展、教育技术、教育管理组织的教育专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Education expert taxonomy organized around Teaching & Research, Student Development, Educational Technology, Education Administration; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 70,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-education-teaching-research",
+          "parentCode": null,
+          "name": "教学教研",
+          "nameEn": "Teaching & Research",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-education-teaching-research-subject-teacher",
+          "parentCode": "expert-education-teaching-research",
+          "name": "学科教师",
+          "nameEn": "Subject Teacher",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-education-teaching-research-curriculum-research",
+          "parentCode": "expert-education-teaching-research",
+          "name": "课程教研",
+          "nameEn": "Curriculum Research",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-education-student-dev",
+          "parentCode": null,
+          "name": "学生发展",
+          "nameEn": "Student Development",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-education-student-dev-class-advisor",
+          "parentCode": "expert-education-student-dev",
+          "name": "班主任",
+          "nameEn": "Class Advisor",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-education-student-dev-counselor",
+          "parentCode": "expert-education-student-dev",
+          "name": "心理辅导",
+          "nameEn": "Psychological Counselor",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-education-edtech",
+          "parentCode": null,
+          "name": "教育技术",
+          "nameEn": "Educational Technology",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-education-edtech-instructional-design",
+          "parentCode": "expert-education-edtech",
+          "name": "教学设计",
+          "nameEn": "Instructional Design",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-education-edtech-edtech-specialist",
+          "parentCode": "expert-education-edtech",
+          "name": "教育信息化",
+          "nameEn": "EdTech Specialist",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-education-edu-admin",
+          "parentCode": null,
+          "name": "教育管理",
+          "nameEn": "Education Administration",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-education-edu-admin-academic-admin",
+          "parentCode": "expert-education-edu-admin",
+          "name": "教务管理",
+          "nameEn": "Academic Administration",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-education-edu-admin-school-ops",
+          "parentCode": "expert-education-edu-admin",
+          "name": "学校运营",
+          "nameEn": "School Operations",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-construction-real-estate",
+      "industryCode": "construction-real-estate",
+      "industryName": "建筑地产",
+      "industryNameEn": "Construction & Real Estate",
+      "name": "建筑地产专家分类模板",
+      "nameEn": "Construction & Real Estate Expert Division Taxonomy",
+      "description": "按建筑设计、工程管理、成本招采、营销物业组织的建筑地产专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Construction & Real Estate expert taxonomy organized around Architecture & Design, Engineering Management, Cost & Procurement, Sales & Property; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 80,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-construction-real-estate-architecture",
+          "parentCode": null,
+          "name": "建筑设计",
+          "nameEn": "Architecture & Design",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-construction-real-estate-architecture-architect",
+          "parentCode": "expert-construction-real-estate-architecture",
+          "name": "建筑方案",
+          "nameEn": "Architectural Design",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-construction-real-estate-architecture-structural",
+          "parentCode": "expert-construction-real-estate-architecture",
+          "name": "结构设计",
+          "nameEn": "Structural Design",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-construction-real-estate-engineering-mgmt",
+          "parentCode": null,
+          "name": "工程管理",
+          "nameEn": "Engineering Management",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-construction-real-estate-engineering-mgmt-project-mgmt",
+          "parentCode": "expert-construction-real-estate-engineering-mgmt",
+          "name": "项目管理",
+          "nameEn": "Project Management",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-construction-real-estate-engineering-mgmt-site-safety",
+          "parentCode": "expert-construction-real-estate-engineering-mgmt",
+          "name": "施工安全",
+          "nameEn": "Site Safety",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-construction-real-estate-cost-procurement",
+          "parentCode": null,
+          "name": "成本招采",
+          "nameEn": "Cost & Procurement",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-construction-real-estate-cost-procurement-cost-engineer",
+          "parentCode": "expert-construction-real-estate-cost-procurement",
+          "name": "造价工程",
+          "nameEn": "Cost Engineering",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-construction-real-estate-cost-procurement-procurement",
+          "parentCode": "expert-construction-real-estate-cost-procurement",
+          "name": "招标采购",
+          "nameEn": "Tendering & Procurement",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-construction-real-estate-sales-property",
+          "parentCode": null,
+          "name": "营销物业",
+          "nameEn": "Sales & Property",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-construction-real-estate-sales-property-site-marketing",
+          "parentCode": "expert-construction-real-estate-sales-property",
+          "name": "案场营销",
+          "nameEn": "Site Marketing",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-construction-real-estate-sales-property-property-mgmt",
+          "parentCode": "expert-construction-real-estate-sales-property",
+          "name": "物业管理",
+          "nameEn": "Property Management",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-logistics",
+      "industryCode": "logistics",
+      "industryName": "物流运输",
+      "industryNameEn": "Logistics & Transportation",
+      "name": "物流运输专家分类模板",
+      "nameEn": "Logistics & Transportation Expert Division Taxonomy",
+      "description": "按运输调度、仓储运营、跨境关务、物流客户组织的物流运输专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Logistics & Transportation expert taxonomy organized around Transportation, Warehouse Operations, Cross-border & Customs, Logistics Customer; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 90,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-logistics-transport",
+          "parentCode": null,
+          "name": "运输调度",
+          "nameEn": "Transportation",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-logistics-transport-transport-planning",
+          "parentCode": "expert-logistics-transport",
+          "name": "运输规划",
+          "nameEn": "Transport Planning",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-logistics-transport-fleet-mgmt",
+          "parentCode": "expert-logistics-transport",
+          "name": "车队管理",
+          "nameEn": "Fleet Management",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-logistics-warehouse",
+          "parentCode": null,
+          "name": "仓储运营",
+          "nameEn": "Warehouse Operations",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-logistics-warehouse-warehouse-planning",
+          "parentCode": "expert-logistics-warehouse",
+          "name": "仓储规划",
+          "nameEn": "Warehouse Planning",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-logistics-warehouse-inventory-mgmt",
+          "parentCode": "expert-logistics-warehouse",
+          "name": "库存管理",
+          "nameEn": "Inventory Management",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-logistics-cross-border",
+          "parentCode": null,
+          "name": "跨境关务",
+          "nameEn": "Cross-border & Customs",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-logistics-cross-border-intl-logistics",
+          "parentCode": "expert-logistics-cross-border",
+          "name": "国际物流",
+          "nameEn": "International Logistics",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-logistics-cross-border-customs-compliance",
+          "parentCode": "expert-logistics-cross-border",
+          "name": "关务合规",
+          "nameEn": "Customs Compliance",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-logistics-logistics-customer",
+          "parentCode": null,
+          "name": "物流客户",
+          "nameEn": "Logistics Customer",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-logistics-logistics-customer-customer-service",
+          "parentCode": "expert-logistics-logistics-customer",
+          "name": "客户服务",
+          "nameEn": "Customer Service",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-logistics-logistics-customer-exception-handling",
+          "parentCode": "expert-logistics-logistics-customer",
+          "name": "异常处理",
+          "nameEn": "Exception Handling",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-hospitality-tourism",
+      "industryCode": "hospitality-tourism",
+      "industryName": "住宿餐饮与文旅",
+      "industryNameEn": "Hospitality & Tourism",
+      "name": "住宿餐饮与文旅专家分类模板",
+      "nameEn": "Hospitality & Tourism Expert Division Taxonomy",
+      "description": "按酒店运营、餐饮服务、旅游策划、营销会员组织的住宿餐饮与文旅专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Hospitality & Tourism expert taxonomy organized around Hotel Operations, Dining Services, Tourism Planning, Marketing & Membership; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 100,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-hospitality-tourism-hotel-ops",
+          "parentCode": null,
+          "name": "酒店运营",
+          "nameEn": "Hotel Operations",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-hospitality-tourism-hotel-ops-hotel-mgmt",
+          "parentCode": "expert-hospitality-tourism-hotel-ops",
+          "name": "酒店管理",
+          "nameEn": "Hotel Management",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-hospitality-tourism-hotel-ops-front-office",
+          "parentCode": "expert-hospitality-tourism-hotel-ops",
+          "name": "前厅服务",
+          "nameEn": "Front Office",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-hospitality-tourism-dining",
+          "parentCode": null,
+          "name": "餐饮服务",
+          "nameEn": "Dining Services",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-hospitality-tourism-dining-dining-mgmt",
+          "parentCode": "expert-hospitality-tourism-dining",
+          "name": "餐饮管理",
+          "nameEn": "Dining Management",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-hospitality-tourism-dining-kitchen",
+          "parentCode": "expert-hospitality-tourism-dining",
+          "name": "厨政出品",
+          "nameEn": "Kitchen & Cuisine",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-hospitality-tourism-tourism-planning",
+          "parentCode": null,
+          "name": "旅游策划",
+          "nameEn": "Tourism Planning",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-hospitality-tourism-tourism-planning-tourism-planning",
+          "parentCode": "expert-hospitality-tourism-tourism-planning",
+          "name": "旅游规划",
+          "nameEn": "Tourism Planning",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-hospitality-tourism-tourism-planning-custom-itinerary",
+          "parentCode": "expert-hospitality-tourism-tourism-planning",
+          "name": "行程定制",
+          "nameEn": "Custom Itinerary",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-hospitality-tourism-marketing-member",
+          "parentCode": null,
+          "name": "营销会员",
+          "nameEn": "Marketing & Membership",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-hospitality-tourism-marketing-member-brand-marketing",
+          "parentCode": "expert-hospitality-tourism-marketing-member",
+          "name": "品牌营销",
+          "nameEn": "Brand Marketing",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-hospitality-tourism-marketing-member-member-ops",
+          "parentCode": "expert-hospitality-tourism-marketing-member",
+          "name": "会员运营",
+          "nameEn": "Member Operations",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-media-culture",
+      "industryCode": "media-culture",
+      "industryName": "文化传媒",
+      "industryNameEn": "Media & Culture",
+      "name": "文化传媒专家分类模板",
+      "nameEn": "Media & Culture Expert Division Taxonomy",
+      "description": "按内容创作、视觉艺术、影视后期、媒体运营组织的文化传媒专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Media & Culture expert taxonomy organized around Content Creation, Visual Arts, Film & Post-production, Media Operations; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 110,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-media-culture-content-creation",
+          "parentCode": null,
+          "name": "内容创作",
+          "nameEn": "Content Creation",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-media-culture-content-creation-content-planning",
+          "parentCode": "expert-media-culture-content-creation",
+          "name": "内容策划",
+          "nameEn": "Content Planning",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-media-culture-content-creation-editorial-writing",
+          "parentCode": "expert-media-culture-content-creation",
+          "name": "采编写作",
+          "nameEn": "Editorial & Writing",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-media-culture-visual-arts",
+          "parentCode": null,
+          "name": "视觉艺术",
+          "nameEn": "Visual Arts",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-media-culture-visual-arts-graphic-design",
+          "parentCode": "expert-media-culture-visual-arts",
+          "name": "平面设计",
+          "nameEn": "Graphic Design",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-media-culture-visual-arts-illustration-photo",
+          "parentCode": "expert-media-culture-visual-arts",
+          "name": "插画摄影",
+          "nameEn": "Illustration & Photography",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-media-culture-film-post",
+          "parentCode": null,
+          "name": "影视后期",
+          "nameEn": "Film & Post-production",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-media-culture-film-post-video-editing",
+          "parentCode": "expert-media-culture-film-post",
+          "name": "视频剪辑",
+          "nameEn": "Video Editing",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-media-culture-film-post-vfx-animation",
+          "parentCode": "expert-media-culture-film-post",
+          "name": "特效动画",
+          "nameEn": "VFX & Animation",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-media-culture-media-ops",
+          "parentCode": null,
+          "name": "媒体运营",
+          "nameEn": "Media Operations",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-media-culture-media-ops-new-media",
+          "parentCode": "expert-media-culture-media-ops",
+          "name": "新媒体运营",
+          "nameEn": "New Media Operations",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-media-culture-media-ops-rights-distribution",
+          "parentCode": "expert-media-culture-media-ops",
+          "name": "版权发行",
+          "nameEn": "Rights & Distribution",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-energy-environment",
+      "industryCode": "energy-environment",
+      "industryName": "能源环保",
+      "industryNameEn": "Energy & Environment",
+      "name": "能源环保专家分类模板",
+      "nameEn": "Energy & Environment Expert Division Taxonomy",
+      "description": "按能源工程、环保技术、碳管理、安全应急组织的能源环保专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Energy & Environment expert taxonomy organized around Energy Engineering, Environmental Technology, Carbon Management, Safety & Emergency; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 120,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-energy-environment-energy-engineering",
+          "parentCode": null,
+          "name": "能源工程",
+          "nameEn": "Energy Engineering",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-energy-environment-energy-engineering-new-energy",
+          "parentCode": "expert-energy-environment-energy-engineering",
+          "name": "新能源",
+          "nameEn": "New Energy",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-energy-environment-energy-engineering-power-engineering",
+          "parentCode": "expert-energy-environment-energy-engineering",
+          "name": "电力工程",
+          "nameEn": "Power Engineering",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-energy-environment-environmental-tech",
+          "parentCode": null,
+          "name": "环保技术",
+          "nameEn": "Environmental Technology",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-energy-environment-environmental-tech-environmental-eng",
+          "parentCode": "expert-energy-environment-environmental-tech",
+          "name": "环境工程",
+          "nameEn": "Environmental Engineering",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-energy-environment-environmental-tech-pollution-treatment",
+          "parentCode": "expert-energy-environment-environmental-tech",
+          "name": "污染治理",
+          "nameEn": "Pollution Treatment",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-energy-environment-carbon-mgmt",
+          "parentCode": null,
+          "name": "碳管理",
+          "nameEn": "Carbon Management",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-energy-environment-carbon-mgmt-carbon-accounting",
+          "parentCode": "expert-energy-environment-carbon-mgmt",
+          "name": "碳核算",
+          "nameEn": "Carbon Accounting",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-energy-environment-carbon-mgmt-carbon-assets",
+          "parentCode": "expert-energy-environment-carbon-mgmt",
+          "name": "碳资产",
+          "nameEn": "Carbon Assets",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-energy-environment-safety-emergency",
+          "parentCode": null,
+          "name": "安全应急",
+          "nameEn": "Safety & Emergency",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-energy-environment-safety-emergency-safety-mgmt",
+          "parentCode": "expert-energy-environment-safety-emergency",
+          "name": "安全管理",
+          "nameEn": "Safety Management",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-energy-environment-safety-emergency-emergency-mgmt",
+          "parentCode": "expert-energy-environment-safety-emergency",
+          "name": "应急管理",
+          "nameEn": "Emergency Management",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-agriculture-forestry-fishery",
+      "industryCode": "agriculture-forestry-fishery",
+      "industryName": "农林牧渔",
+      "industryNameEn": "Agriculture, Forestry & Fishery",
+      "name": "农林牧渔专家分类模板",
+      "nameEn": "Agriculture, Forestry & Fishery Expert Division Taxonomy",
+      "description": "按种植技术、养殖水产、农品经营、林业生态组织的农林牧渔专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Agriculture, Forestry & Fishery expert taxonomy organized around Crop Technology, Breeding & Aquaculture, Agri-business, Forestry & Ecology; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 130,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-agriculture-forestry-fishery-planting",
+          "parentCode": null,
+          "name": "种植技术",
+          "nameEn": "Crop Technology",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-agriculture-forestry-fishery-planting-agronomist",
+          "parentCode": "expert-agriculture-forestry-fishery-planting",
+          "name": "农艺师",
+          "nameEn": "Agronomist",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-agriculture-forestry-fishery-planting-plant-protection",
+          "parentCode": "expert-agriculture-forestry-fishery-planting",
+          "name": "植保",
+          "nameEn": "Plant Protection",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-agriculture-forestry-fishery-breeding",
+          "parentCode": null,
+          "name": "养殖水产",
+          "nameEn": "Breeding & Aquaculture",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-agriculture-forestry-fishery-breeding-livestock",
+          "parentCode": "expert-agriculture-forestry-fishery-breeding",
+          "name": "畜牧",
+          "nameEn": "Livestock",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-agriculture-forestry-fishery-breeding-aquaculture",
+          "parentCode": "expert-agriculture-forestry-fishery-breeding",
+          "name": "水产养殖",
+          "nameEn": "Aquaculture",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-agriculture-forestry-fishery-agri-business",
+          "parentCode": null,
+          "name": "农品经营",
+          "nameEn": "Agri-business",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-agriculture-forestry-fishery-agri-business-agri-ecommerce",
+          "parentCode": "expert-agriculture-forestry-fishery-agri-business",
+          "name": "农品电商",
+          "nameEn": "Agri E-commerce",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-agriculture-forestry-fishery-agri-business-agri-branding",
+          "parentCode": "expert-agriculture-forestry-fishery-agri-business",
+          "name": "品牌营销",
+          "nameEn": "Agri Brand Marketing",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-agriculture-forestry-fishery-forestry",
+          "parentCode": null,
+          "name": "林业生态",
+          "nameEn": "Forestry & Ecology",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-agriculture-forestry-fishery-forestry-forestry-eng",
+          "parentCode": "expert-agriculture-forestry-fishery-forestry",
+          "name": "林业工程",
+          "nameEn": "Forestry Engineering",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-agriculture-forestry-fishery-forestry-eco-restoration",
+          "parentCode": "expert-agriculture-forestry-fishery-forestry",
+          "name": "生态修复",
+          "nameEn": "Ecological Restoration",
+          "sortOrder": 20
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-scientific-research",
+      "industryCode": "scientific-research",
+      "industryName": "科学研究",
+      "industryNameEn": "Scientific Research",
+      "name": "科学研究专家分类模板",
+      "nameEn": "Scientific Research Expert Division Taxonomy",
+      "description": "按自然科学、生命科学、工程科学、社会科学组织的科学研究专家分类，可直接初始化并按企业实际继续调整。",
+      "descriptionEn": "Scientific Research expert taxonomy organized around Natural Sciences, Life Sciences, Engineering Sciences, Social Sciences; initialize in one step and refine to fit your organization.",
+      "version": "1.0.0",
+      "sortOrder": 140,
+      "quickStart": false,
+      "nodeCount": 12,
+      "maxDepth": 2,
+      "nodes": [
+        {
+          "code": "expert-scientific-research-natural-science",
+          "parentCode": null,
+          "name": "自然科学",
+          "nameEn": "Natural Sciences",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-scientific-research-natural-science-physics",
+          "parentCode": "expert-scientific-research-natural-science",
+          "name": "物理",
+          "nameEn": "Physics",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-scientific-research-natural-science-chemistry",
+          "parentCode": "expert-scientific-research-natural-science",
+          "name": "化学",
+          "nameEn": "Chemistry",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-scientific-research-life-science",
+          "parentCode": null,
+          "name": "生命科学",
+          "nameEn": "Life Sciences",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-scientific-research-life-science-biology",
+          "parentCode": "expert-scientific-research-life-science",
+          "name": "生物学",
+          "nameEn": "Biology",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-scientific-research-life-science-medical-research",
+          "parentCode": "expert-scientific-research-life-science",
+          "name": "医学研究",
+          "nameEn": "Medical Research",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-scientific-research-engineering-science",
+          "parentCode": null,
+          "name": "工程科学",
+          "nameEn": "Engineering Sciences",
+          "sortOrder": 30
+        },
+        {
+          "code": "expert-scientific-research-engineering-science-materials",
+          "parentCode": "expert-scientific-research-engineering-science",
+          "name": "材料",
+          "nameEn": "Materials",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-scientific-research-engineering-science-information-tech",
+          "parentCode": "expert-scientific-research-engineering-science",
+          "name": "信息技术",
+          "nameEn": "Information Technology",
+          "sortOrder": 20
+        },
+        {
+          "code": "expert-scientific-research-social-science",
+          "parentCode": null,
+          "name": "社会科学",
+          "nameEn": "Social Sciences",
+          "sortOrder": 40
+        },
+        {
+          "code": "expert-scientific-research-social-science-economics",
+          "parentCode": "expert-scientific-research-social-science",
+          "name": "经济学",
+          "nameEn": "Economics",
+          "sortOrder": 10
+        },
+        {
+          "code": "expert-scientific-research-social-science-management",
+          "parentCode": "expert-scientific-research-social-science",
+          "name": "管理学",
+          "nameEn": "Management",
+          "sortOrder": 20
+        }
+      ]
+    }
+  ]
+}

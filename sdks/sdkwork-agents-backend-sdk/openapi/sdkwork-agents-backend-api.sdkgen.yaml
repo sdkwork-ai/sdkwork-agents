@@ -2968,6 +2968,218 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/agent_categories/public:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: List public-market expert categories (admin)
+      description: >-
+        Active `expert-*` categories of the verified tenant's tenant-global
+        public tier (`organization_id = 0`). The read follows the declared
+        base-data tenant-global fallback (API_SPEC.md section 10.4.2 and
+        specs/organization-global-fallback.json), so a TENANT login reads its
+        tenant-global tier and an ORGANIZATION login browses the same public
+        taxonomy without reading another organization's rows. Requires
+        `agent.business.category.read`.
+      operationId: agentCategories.public.list
+      x-sdkwork-pagination-mode: offset
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agent_categories
+      x-sdkwork-permission: agent.business.category.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - name: q
+        in: query
+        required: false
+        description: Free-text filter over category code, name, and description.
+        schema:
+          type: string
+          maxLength: 256
+      responses:
+        '200':
+          description: Public-market expert category list response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCategoryListResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/agent_categories/public/{categoryCode}/import:
+    post:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Import one public-market expert category (admin)
+      description: >-
+        Clones one active tenant-global public `expert-*` category and its
+        public ancestor chain into the caller's organization, remapping each
+        parent to the cloned parent row. The source read follows the declared
+        base-data tenant-global fallback (API_SPEC.md section 10.4.2); the
+        write binds the resolved organization exactly and never mutates a
+        public row. A category code that already exists in the caller's
+        organization conflicts (409). A TENANT login is rejected with 40304.
+        Requires `agent.business.category.manage`.
+      operationId: agentCategories.public.import
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agent_categories
+      x-sdkwork-permission: agent.business.category.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: categoryCode
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 2
+          maxLength: 128
+          pattern: ^[a-z0-9][a-z0-9_-]{1,127}$
+      responses:
+        '200':
+          description: Imported expert category response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCategoryResponse'
+        '400':
+          description: Invalid category import
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Organization login required or permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Public expert category not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: Category already exists in this organization
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/agent_categories/templates:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Retrieve expert category templates (admin)
+      description: Backend-maintained, versioned industry templates for
+        expert-division category initialization.
+      operationId: agentCategories.templates.retrieve
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agent_categories
+      x-sdkwork-permission: agent.business.category.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters: []
+      responses:
+        '200':
+          description: Expert category template catalog
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCategoryTemplateCatalogResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/agent_categories/templates/{templateCode}/apply:
+    post:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Apply an expert category template (admin)
+      description: Initializes one backend-maintained industry expert-category
+        template into the caller's exact login scope. Existing category codes
+        are reused untouched; missing nodes are created parent-first.
+      operationId: agentCategories.templates.apply
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agent_categories
+      x-sdkwork-permission: agent.business.category.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: templateCode
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[a-z0-9][a-z0-9_-]{0,127}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentCategoryTemplateApplyCommand'
+      responses:
+        '200':
+          description: Applied expert category template result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCategoryTemplateApplyResultResponse'
+        '400':
+          description: Invalid template or locale
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Template not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
   /backend/v3/api/ai/agent_categories/bulk_status:
     post:
       x-sdkwork-owner: sdkwork-agents
@@ -3599,6 +3811,284 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/experts/public:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: List public-market experts (admin)
+      description: >-
+        Active experts of the verified tenant's tenant-global public tier
+        (`organization_id = 0`). The read follows the declared base-data
+        tenant-global fallback (API_SPEC.md section 10.4.2 and
+        specs/organization-global-fallback.json): a TENANT login reads its own
+        tenant-global tier and an ORGANIZATION login browses the same shared
+        public tier without ever reading another organization's rows. It is
+        read-only and requires `ai.agents.read`.
+      operationId: agents.experts.public.list
+      x-sdkwork-pagination-mode: offset
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: experts
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/SearchQ'
+      - name: division
+        in: query
+        required: false
+        description: Expert division code (`expert-<division>` or the bare division
+          code).
+        schema:
+          type: string
+          maxLength: 64
+      responses:
+        '200':
+          description: Public-market expert list response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertListResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/experts/public/{slug}/import:
+    post:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Import one public-market expert (admin)
+      description: >-
+        Clones one active tenant-global public expert (organization_id = 0) of
+        the verified tenant into the caller's organization as an
+        organization-owned managed agent, copying its localized translations,
+        persona bodies and editorial profile. The source read follows the
+        declared base-data tenant-global fallback (API_SPEC.md section 10.4.2);
+        the write binds the resolved organization exactly and never mutates a
+        public row. A TENANT login has no organization to own the clone and is
+        rejected with 40304. An expert already imported into the organization
+        conflicts (409). Requires `ai.agents.manage`.
+      operationId: agents.experts.public.import
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: experts
+      x-sdkwork-permission: ai.agents.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,127}$'
+      responses:
+        '200':
+          description: Imported expert response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertResponse'
+        '400':
+          description: Invalid expert slug
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Organization login required or permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Public expert not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: Expert already exists in this organization
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/experts/public/publications:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: List organization public-market expert publications (admin)
+      description: >-
+        Active tenant-global public-market clones linked from the caller
+        organization's own expert rows, used to drive the publish/unpublish row
+        action label. Binds the exact verified tenant and resolved organization
+        scope; requires `ai.agents.read`.
+      operationId: agents.experts.public.publications.list
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: experts
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Organization public-market expert publications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertPublicMarketPublicationListResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/experts/public/{slug}/publish:
+    post:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Publish one organization expert to the public market (admin)
+      description: >-
+        Clones one active organization-owned expert into the verified tenant's
+        tenant-global public market (organization_id = 0), copying its
+        translations, persona bodies, editorial profile and latest version in
+        one transaction while leaving the source expert untouched. A TENANT
+        login is rejected with 40304; a source expert already published or a
+        conflicting public identity returns 409. Requires `ai.agents.manage`.
+      operationId: agents.experts.public.publish
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: experts
+      x-sdkwork-permission: ai.agents.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,127}$'
+      responses:
+        '200':
+          description: Published expert clone linkage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertPublicMarketPublicationResponse'
+        '400':
+          description: Invalid expert slug
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Organization login required or permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Expert not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: Expert already published or public identity conflict
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/experts/public/{slug}/unpublish:
+    post:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Unpublish one organization expert from the public market (admin)
+      description: >-
+        Removes only the tenant-global public-market clone whose provenance
+        matches the caller organization and source expert, then clears the
+        source linkage; the organization's own expert row is untouched. A
+        TENANT login is rejected with 40304. Requires `ai.agents.manage`.
+      operationId: agents.experts.public.unpublish
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: experts
+      x-sdkwork-permission: ai.agents.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{1,127}$'
+      responses:
+        '200':
+          description: Expert unpublished from the public market
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertPublicMarketCommandResponse'
+        '400':
+          description: Invalid expert slug
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Organization login required or permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Expert or published clone not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
   /backend/v3/api/ai/experts/{slug}:
     get:
       x-sdkwork-owner: sdkwork-agents
@@ -4092,6 +4582,126 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExpertFeaturedShelfListResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/experts/featured_shelves/public:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: List public-market curated expert shelves (admin)
+      description: >-
+        Curated expert shelves of the verified tenant's tenant-global public
+        tier (`organization_id = 0`). The read follows the declared base-data
+        tenant-global fallback (API_SPEC.md section 10.4.2 and
+        specs/organization-global-fallback.json), so an ORGANIZATION login
+        browses the same public shelves without widening into its own or
+        another organization's shelves. Requires `ai.agents.read`.
+      operationId: agents.featuredShelves.public.list
+      x-sdkwork-pagination-mode: offset
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: featured_shelves
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: scope
+        in: query
+        required: false
+        description: Catalog scope; the agents module only curates `expert`.
+        schema:
+          type: string
+          enum:
+          - expert
+          default: expert
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      - $ref: '#/components/parameters/SearchQ'
+      responses:
+        '200':
+          description: Public-market expert shelf list response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertFeaturedShelfListResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/experts/featured_shelves/public/{shelfCode}/import:
+    post:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Import one public-market curated expert shelf (admin)
+      description: >-
+        Clones one tenant-global public expert shelf into the caller's
+        organization under the same shelf code. Existing organization experts
+        are reused, missing active public experts are cloned into the
+        organization first, and unresolvable members are dropped while keeping
+        the shelf kind's member rule. The source read follows the declared
+        base-data tenant-global fallback (API_SPEC.md section 10.4.2); the
+        write binds the resolved organization exactly and never mutates a
+        public row. A shelf code already owned by the organization conflicts
+        (409). A TENANT login is rejected with 40304. Requires
+        `ai.agents.manage`.
+      operationId: agents.featuredShelves.public.import
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: featured_shelves
+      x-sdkwork-permission: ai.agents.manage
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: shelfCode
+        in: path
+        required: true
+        description: Stable collection code (`collection-<slug>`).
+        schema:
+          type: string
+          pattern: '^collection-[a-z][a-z0-9-]{0,63}$'
+      responses:
+        '200':
+          description: Imported expert shelf response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertFeaturedShelfResponse'
+        '400':
+          description: Invalid shelf import
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Organization login required or permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Public featured shelf not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: Featured shelf already exists in this organization
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
         default:
           description: RFC 9457 problem detail response
           content:
@@ -5464,6 +6074,267 @@ components:
           format: int64
           pattern: '^[0-9]+$'
           x-sdkwork-int64-string: true
+    AgentCategoryTemplateIndustryRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - industryCode
+      - name
+      - nameEn
+      - sortOrder
+      properties:
+        industryCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        nameEn:
+          type: string
+          minLength: 1
+          maxLength: 255
+        sortOrder:
+          type: integer
+          format: int32
+    AgentCategoryTemplateNodeRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - code
+      - parentCode
+      - name
+      - nameEn
+      - description
+      - descriptionEn
+      - sortOrder
+      - iconRef
+      - tags
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 128
+        parentCode:
+          type:
+          - string
+          - 'null'
+          minLength: 1
+          maxLength: 128
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        nameEn:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+        descriptionEn:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+        sortOrder:
+          type: integer
+          format: int32
+        iconRef:
+          type:
+          - string
+          - 'null'
+          maxLength: 512
+        tags:
+          type: array
+          items:
+            type: string
+          default: []
+    AgentCategoryTemplateRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - templateCode
+      - industryCode
+      - industryName
+      - industryNameEn
+      - name
+      - nameEn
+      - description
+      - descriptionEn
+      - version
+      - sortOrder
+      - quickStart
+      - nodeCount
+      - maxDepth
+      - nodes
+      properties:
+        templateCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        industryCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        industryName:
+          type: string
+          minLength: 1
+          maxLength: 255
+        industryNameEn:
+          type: string
+          minLength: 1
+          maxLength: 255
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        nameEn:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          minLength: 1
+        descriptionEn:
+          type: string
+          minLength: 1
+        version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        sortOrder:
+          type: integer
+          format: int32
+        quickStart:
+          type: boolean
+        nodeCount:
+          type: integer
+          format: int32
+          minimum: 0
+        maxDepth:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 5
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentCategoryTemplateNodeRecord'
+    AgentCategoryTemplateCatalog:
+      type: object
+      additionalProperties: false
+      required:
+      - catalogVersion
+      - updatedAt
+      - industries
+      - templates
+      properties:
+        catalogVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        updatedAt:
+          type: string
+          format: date-time
+        industries:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentCategoryTemplateIndustryRecord'
+        templates:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentCategoryTemplateRecord'
+    AgentCategoryTemplateApplyCommand:
+      type: object
+      additionalProperties: false
+      properties:
+        locale:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+          description: Language of the created category names and descriptions;
+            defaults to zh-CN.
+    AgentCategoryTemplateApplyResult:
+      type: object
+      additionalProperties: false
+      required:
+      - templateCode
+      - templateVersion
+      - industryCode
+      - createdCount
+      - reusedCount
+      - totalCount
+      - items
+      properties:
+        templateCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        templateVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        industryCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        createdCount:
+          type: integer
+          format: int32
+          minimum: 0
+        reusedCount:
+          type: integer
+          format: int32
+          minimum: 0
+        totalCount:
+          type: integer
+          format: int32
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentCategoryRecord'
+    AgentCategoryTemplateCatalogResponse:
+      description: Expert category template catalog response following the
+        SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/AgentCategoryTemplateCatalog'
+    AgentCategoryTemplateApplyResultResponse:
+      description: Applied expert category template result following the
+        SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/AgentCategoryTemplateApplyResult'
     AgentCategoryRecord:
       type: object
       additionalProperties: false
@@ -9557,6 +10428,94 @@ components:
                   type: array
                   items:
                     $ref: '#/components/schemas/ExpertRecord'
+    ExpertPublicMarketPublicationRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - sourceSlug
+      - sourceAgentId
+      - publicSlug
+      - publicAgentId
+      properties:
+        sourceSlug:
+          type: string
+        sourceAgentId:
+          type: string
+        publicSlug:
+          type: string
+        publicAgentId:
+          type: string
+    ExpertPublicMarketPublicationResponse:
+      description: Published expert publication linkage following SdkWorkApiResponse
+        envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/ExpertPublicMarketPublicationRecord'
+    ExpertPublicMarketPublicationListResponse:
+      description: Paginated organization public-market expert publication list
+        following SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkPageData'
+            - type: object
+              required:
+              - items
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ExpertPublicMarketPublicationRecord'
+    ExpertPublicMarketCommandResponse:
+      description: Command acceptance for an expert public-market mutation following
+        SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            type: object
+            required:
+            - accepted
+            properties:
+              accepted:
+                type: boolean
+    ExpertResponse:
+      description: Single expert response following SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/ExpertRecord'
     ExpertSummaryResponse:
       description: Expert summary response following SdkWorkApiResponse envelope.
       allOf:

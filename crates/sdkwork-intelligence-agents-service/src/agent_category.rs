@@ -243,6 +243,65 @@ pub trait AgentCategoryStore: Send + Sync {
         organization_id: u64,
         category_code: &str,
     ) -> KernelResult<i64>;
+
+    /// Clones one active tenant-global public expert category and its
+    /// tenant-global ancestor chain into the caller's organization. The public
+    /// rows live at `organization_id = 0` of the verified tenant; every clone
+    /// is written to `organization_id` with `parent_id` remapped to the cloned
+    /// parent. A category code already owned by the organization conflicts.
+    fn import_public_category(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        category_code: &str,
+    ) -> KernelResult<AgentCategoryRecord>;
+}
+
+/// Resolves the active public expert category and its ancestor chain, ordered
+/// root first. Only tenant-global `expert-*` rows are public expert taxonomy.
+pub fn public_expert_category_chain(
+    public_categories: &[AgentCategoryRecord],
+    category_code: &str,
+) -> KernelResult<Vec<AgentCategoryRecord>> {
+    let category_code = category_code.trim();
+    let target = public_categories
+        .iter()
+        .find(|record| {
+            record.category_code == category_code
+                && record.category_code.starts_with("expert-")
+                && record.lifecycle_status.is_active()
+        })
+        .cloned()
+        .ok_or_else(|| KernelError::not_found("public expert category not found"))?;
+    let mut chain = vec![target.clone()];
+    let mut visited = vec![target.id];
+    let mut cursor = target;
+    let mut guard = 0usize;
+    while let Some(parent_id) = cursor.parent_id {
+        guard += 1;
+        if guard > 16 || visited.contains(&parent_id) {
+            return Err(KernelError::validation(
+                "public category ancestor chain is cyclic or too deep",
+            ));
+        }
+        let parent = public_categories
+            .iter()
+            .find(|record| {
+                record.id == parent_id
+                    && record.category_code.starts_with("expert-")
+                    && record.lifecycle_status.is_active()
+            })
+            .cloned()
+            .ok_or_else(|| {
+                KernelError::validation("public category parent is missing from the public market")
+            })?;
+        visited.push(parent_id);
+        chain.push(parent.clone());
+        cursor = parent;
+    }
+    chain.reverse();
+    Ok(chain)
 }
 
 /// Trims and validates an upsert command, failing before any row is touched.
@@ -728,6 +787,68 @@ impl AgentCategoryStore for InMemoryAgentCategoryStore {
         // callers that need the reference count use the PostgreSQL store.
         Ok(0)
     }
+
+    fn import_public_category(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        _operator_id: u64,
+        category_code: &str,
+    ) -> KernelResult<AgentCategoryRecord> {
+        if organization_id == 0 {
+            return Err(KernelError::validation(
+                "importing a public category requires an ORGANIZATION login",
+            ));
+        }
+        let mut records = self.locked()?;
+        let public_categories = records
+            .iter()
+            .filter(|((tenant, organization, _), record)| {
+                *tenant == tenant_id
+                    && *organization == 0
+                    && record.lifecycle_status != AgentCategoryStatus::Deleted
+            })
+            .map(|(_, record)| record.clone())
+            .collect::<Vec<_>>();
+        let chain = public_expert_category_chain(&public_categories, category_code)?;
+        for source in &chain {
+            let key = (tenant_id, organization_id, source.category_code.clone());
+            if records.contains_key(&key) {
+                return Err(KernelError::conflict(format!(
+                    "agent category already exists in this organization: {}",
+                    source.category_code
+                )));
+            }
+        }
+        let now = now_rfc3339();
+        let mut mapped_parent_id: Option<i64> = None;
+        let mut created: Option<AgentCategoryRecord> = None;
+        for source in chain {
+            let id = IN_MEMORY_CATEGORY_NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let record = AgentCategoryRecord {
+                id,
+                uuid: build_category_uuid(tenant_id, organization_id, &source.category_code),
+                tenant_id: tenant_id as i64,
+                organization_id: organization_id as i64,
+                category_code: source.category_code.clone(),
+                name: source.name.clone(),
+                description: source.description.clone(),
+                parent_id: mapped_parent_id,
+                sort_order: source.sort_order,
+                icon_ref: source.icon_ref.clone(),
+                tags: source.tags.clone(),
+                attributes: source.attributes.clone(),
+                lifecycle_status: source.lifecycle_status,
+                version: 0,
+                created_at: now.clone(),
+                updated_at: now.clone(),
+            };
+            mapped_parent_id = Some(record.id);
+            created = Some(record.clone());
+            records.insert((tenant_id, organization_id, source.category_code), record);
+        }
+        created.ok_or_else(|| KernelError::not_found("public expert category not found"))
+    }
 }
 
 #[cfg(feature = "postgres-sync")]
@@ -963,6 +1084,186 @@ impl AgentCategoryStore for PostgresAgentCategoryStore {
                 })
             })
             .unwrap_or(Ok(0))
+    }
+
+    fn import_public_category(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        category_code: &str,
+    ) -> KernelResult<AgentCategoryRecord> {
+        if organization_id == 0 {
+            return Err(KernelError::validation(
+                "importing a public category requires an ORGANIZATION login",
+            ));
+        }
+        let public_categories = self.list(tenant_id, 0)?;
+        let chain = public_expert_category_chain(&public_categories, category_code)?;
+        let existing = self.list(tenant_id, organization_id)?;
+        for source in &chain {
+            if existing
+                .iter()
+                .any(|record| record.category_code == source.category_code)
+            {
+                return Err(KernelError::conflict(format!(
+                    "agent category already exists in this organization: {}",
+                    source.category_code
+                )));
+            }
+        }
+        let source_codes = chain
+            .iter()
+            .map(|source| source.category_code.clone())
+            .collect::<Vec<_>>();
+        let translation_rows = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT category_code, locale, field_name, value, version \
+                 FROM ai_agent_category_translation \
+                 WHERE tenant_id = $1 AND organization_id = 0 \
+                   AND category_code = ANY($2::text[]) \
+                 ORDER BY category_code ASC, locale ASC, field_name ASC"
+            ),
+            tenant_id as i64,
+            source_codes
+        )?;
+        let now = now_rfc3339();
+        let mut planned = Vec::<AgentCategoryRecord>::new();
+        let mut mapped_parent_id: Option<i64> = None;
+        for source in &chain {
+            let record = AgentCategoryRecord {
+                id: self.id_generator.next_id()? as i64,
+                uuid: build_category_uuid(tenant_id, organization_id, &source.category_code),
+                tenant_id: tenant_id as i64,
+                organization_id: organization_id as i64,
+                category_code: source.category_code.clone(),
+                name: source.name.clone(),
+                description: source.description.clone(),
+                parent_id: mapped_parent_id,
+                sort_order: source.sort_order,
+                icon_ref: source.icon_ref.clone(),
+                tags: source.tags.clone(),
+                attributes: source.attributes.clone(),
+                lifecycle_status: source.lifecycle_status,
+                version: 0,
+                created_at: now.clone(),
+                updated_at: now.clone(),
+            };
+            mapped_parent_id = Some(record.id);
+            planned.push(record);
+        }
+        let mut insert_plans = Vec::new();
+        for record in &planned {
+            let tags_json = serde_json::to_string(&record.tags).map_err(|error| {
+                KernelError::provider_error("agent_category_store", format!("encode tags: {error}"))
+            })?;
+            let attributes_json = serde_json::to_string(&record.attributes).map_err(|error| {
+                KernelError::provider_error(
+                    "agent_category_store",
+                    format!("encode attributes: {error}"),
+                )
+            })?;
+            insert_plans.push((record.clone(), tags_json, attributes_json));
+        }
+        let mut translation_plans = Vec::new();
+        for row in &translation_rows {
+            let source_code: String = row.try_get("category_code").map_err(|error| {
+                KernelError::provider_error("agent_category_row", error.to_string())
+            })?;
+            let locale: String = row.try_get("locale").map_err(|error| {
+                KernelError::provider_error("agent_category_row", error.to_string())
+            })?;
+            let field_name: String = row.try_get("field_name").map_err(|error| {
+                KernelError::provider_error("agent_category_row", error.to_string())
+            })?;
+            let value: String = row.try_get("value").map_err(|error| {
+                KernelError::provider_error("agent_category_row", error.to_string())
+            })?;
+            let version: i64 = row.try_get("version").map_err(|error| {
+                KernelError::provider_error("agent_category_row", error.to_string())
+            })?;
+            let base_uuid = planned
+                .iter()
+                .find(|record| record.category_code == source_code)
+                .map(|record| record.uuid.clone())
+                .unwrap_or_default();
+            let id = self.id_generator.next_id()? as i64;
+            translation_plans.push((
+                id,
+                format!("{base_uuid}.t{id}"),
+                source_code,
+                locale,
+                field_name,
+                value,
+                version,
+            ));
+        }
+        let created = planned
+            .last()
+            .cloned()
+            .ok_or_else(|| KernelError::not_found("public expert category not found"))?;
+        let pool = self.pool.clone();
+        let pg = pool.pool().clone();
+        let tenant_db = tenant_id as i64;
+        let organization_db = organization_id as i64;
+        let operator_db = operator_id as i64;
+        pool.run_kernel(async move {
+            let mut transaction = pg.begin().await?;
+            for (record, tags_json, attributes_json) in &insert_plans {
+                sqlx::query(
+                    "INSERT INTO ai_agent_category (\
+                        id, uuid, tenant_id, organization_id, category_code, name, description, \
+                        parent_id, sort_order, icon_ref, tags_json, attributes_json, status, \
+                        created_by, updated_by, version, created_at, updated_at\
+                     ) VALUES (\
+                        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb, $13, \
+                        $14, $15, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                     )",
+                )
+                .bind(record.id)
+                .bind(record.uuid.as_str())
+                .bind(tenant_db)
+                .bind(organization_db)
+                .bind(record.category_code.as_str())
+                .bind(record.name.as_str())
+                .bind(record.description.as_deref())
+                .bind(record.parent_id)
+                .bind(record.sort_order)
+                .bind(record.icon_ref.as_deref())
+                .bind(tags_json.as_str())
+                .bind(attributes_json.as_str())
+                .bind(record.lifecycle_status.as_db_code())
+                .bind(operator_db)
+                .bind(operator_db)
+                .execute(&mut *transaction)
+                .await?;
+            }
+            for (id, uuid, code, locale, field_name, value, version) in &translation_plans {
+                sqlx::query(
+                    "INSERT INTO ai_agent_category_translation (\
+                        id, uuid, tenant_id, organization_id, category_code, locale, \
+                        field_name, value, version, created_at, updated_at\
+                     ) VALUES (\
+                        $1, $2, $3, $4, $5, $6, $7, $8, $9, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                     )",
+                )
+                .bind(id)
+                .bind(uuid.as_str())
+                .bind(tenant_db)
+                .bind(organization_db)
+                .bind(code.as_str())
+                .bind(locale.as_str())
+                .bind(field_name.as_str())
+                .bind(value.as_str())
+                .bind(version)
+                .execute(&mut *transaction)
+                .await?;
+            }
+            transaction.commit().await?;
+            Ok(())
+        })?;
+        Ok(created)
     }
 }
 
@@ -1348,5 +1649,71 @@ mod tests {
             .map(|category| category.category_code)
             .collect::<Vec<_>>();
         assert_eq!(codes, vec!["newer", "older", "curated"]);
+    }
+
+    #[test]
+    fn in_memory_import_clones_public_expert_category_chain_and_conflicts_on_repeat() {
+        let store = InMemoryAgentCategoryStore::new();
+        let parent = store
+            .upsert(
+                7,
+                0,
+                42,
+                &validate_upsert_command(&command("expert-education", "Education"))
+                    .expect("public parent"),
+            )
+            .expect("public parent");
+        let mut child = command("expert-education_k12", "K-12");
+        child.parent_id = Some(parent.id);
+        store
+            .upsert(
+                7,
+                0,
+                42,
+                &validate_upsert_command(&child).expect("public child"),
+            )
+            .expect("public child");
+        // Inactive public rows are not importable.
+        let mut draft = command("expert-education_draft", "Draft");
+        draft.status = Some(AgentCategoryStatus::Draft);
+        store
+            .upsert(
+                7,
+                0,
+                42,
+                &validate_upsert_command(&draft).expect("public draft"),
+            )
+            .expect("public draft");
+        assert!(store
+            .import_public_category(7, 9, 42, "expert-education_draft")
+            .is_err());
+
+        let imported = store
+            .import_public_category(7, 9, 42, "expert-education_k12")
+            .expect("import chain");
+        assert_eq!(imported.category_code, "expert-education_k12");
+        assert_eq!(imported.organization_id, 9);
+        let target = store.list(7, 9).expect("organization categories");
+        assert_eq!(target.len(), 2);
+        let cloned_parent = target
+            .iter()
+            .find(|category| category.category_code == "expert-education")
+            .expect("cloned parent");
+        let cloned_child = target
+            .iter()
+            .find(|category| category.category_code == "expert-education_k12")
+            .expect("cloned child");
+        assert_ne!(cloned_parent.id, parent.id);
+        assert_eq!(cloned_child.parent_id, Some(cloned_parent.id));
+        assert_ne!(cloned_child.parent_id, child.parent_id);
+        // Public rows stay untouched and a repeated import conflicts.
+        assert_eq!(store.list(7, 0).expect("public categories").len(), 3);
+        let repeat = store
+            .import_public_category(7, 9, 42, "expert-education_k12")
+            .expect_err("repeat import conflicts");
+        assert_eq!(
+            repeat.kind(),
+            sdkwork_agent_kernel::KernelErrorKind::Conflict
+        );
     }
 }

@@ -1,0 +1,2778 @@
+{
+  "catalogVersion": "2026.12.1",
+  "updatedAt": "2026-12-25T00:00:00Z",
+  "industries": [
+    {
+      "industryCode": "general",
+      "name": "通用企业",
+      "nameEn": "General Enterprise",
+      "sortOrder": 10
+    },
+    {
+      "industryCode": "internet-tech",
+      "name": "互联网科技",
+      "nameEn": "Internet & Technology",
+      "sortOrder": 20
+    },
+    {
+      "industryCode": "manufacturing",
+      "name": "制造业",
+      "nameEn": "Manufacturing",
+      "sortOrder": 30
+    },
+    {
+      "industryCode": "retail-ecommerce",
+      "name": "零售电商",
+      "nameEn": "Retail & E-commerce",
+      "sortOrder": 40
+    },
+    {
+      "industryCode": "healthcare",
+      "name": "医疗健康",
+      "nameEn": "Healthcare",
+      "sortOrder": 50
+    },
+    {
+      "industryCode": "professional-services",
+      "name": "专业服务",
+      "nameEn": "Professional Services",
+      "sortOrder": 60
+    },
+    {
+      "industryCode": "finance",
+      "name": "金融",
+      "nameEn": "Finance",
+      "sortOrder": 70
+    },
+    {
+      "industryCode": "education",
+      "name": "教育",
+      "nameEn": "Education",
+      "sortOrder": 80
+    },
+    {
+      "industryCode": "construction-real-estate",
+      "name": "建筑地产",
+      "nameEn": "Construction & Real Estate",
+      "sortOrder": 90
+    },
+    {
+      "industryCode": "logistics",
+      "name": "物流运输",
+      "nameEn": "Logistics & Transportation",
+      "sortOrder": 100
+    },
+    {
+      "industryCode": "hospitality-tourism",
+      "name": "住宿餐饮与文旅",
+      "nameEn": "Hospitality & Tourism",
+      "sortOrder": 110
+    },
+    {
+      "industryCode": "media-culture",
+      "name": "文化传媒",
+      "nameEn": "Media & Culture",
+      "sortOrder": 120
+    },
+    {
+      "industryCode": "energy-environment",
+      "name": "能源环保",
+      "nameEn": "Energy & Environment",
+      "sortOrder": 130
+    },
+    {
+      "industryCode": "agriculture-forestry-fishery",
+      "name": "农林牧渔",
+      "nameEn": "Agriculture, Forestry & Fishery",
+      "sortOrder": 140
+    },
+    {
+      "industryCode": "scientific-research",
+      "name": "科学研究",
+      "nameEn": "Scientific Research",
+      "sortOrder": 150
+    }
+  ],
+  "templates": [
+    {
+      "templateCode": "experts-general",
+      "industryCode": "general",
+      "industryName": "通用企业",
+      "industryNameEn": "General Enterprise",
+      "name": "通用企业专家行业数据模板",
+      "nameEn": "General Enterprise Expert Data Template",
+      "description": "按行业和已配置分类一键初始化通用企业的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize General Enterprise expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 0,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-general-management",
+        "expert-general-management-consultant",
+        "expert-general-management-strategy",
+        "expert-general-product-tech",
+        "expert-general-product-tech-product-expert",
+        "expert-general-product-tech-tech-expert",
+        "expert-general-market-sales",
+        "expert-general-market-sales-brand-marketing",
+        "expert-general-market-sales-sales-growth",
+        "expert-general-corporate",
+        "expert-general-corporate-hr-expert",
+        "expert-general-corporate-finance-legal"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-general-management-advisor",
+          "categoryCode": "expert-general-management",
+          "name": "管理与战略顾问专家",
+          "nameEn": "Management & Strategy Consultant",
+          "description": "面向通用企业的管理与战略领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Management & Strategy in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-general-management-consultant-advisor",
+          "categoryCode": "expert-general-management-consultant",
+          "name": "企业顾问顾问专家",
+          "nameEn": "Business Consultant Consultant",
+          "description": "面向通用企业的企业顾问领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Business Consultant in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-general-management-strategy-advisor",
+          "categoryCode": "expert-general-management-strategy",
+          "name": "战略规划顾问专家",
+          "nameEn": "Strategy Planner Consultant",
+          "description": "面向通用企业的战略规划领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Strategy Planner in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-general-product-tech-advisor",
+          "categoryCode": "expert-general-product-tech",
+          "name": "产品与技术顾问专家",
+          "nameEn": "Product & Technology Consultant",
+          "description": "面向通用企业的产品与技术领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Product & Technology in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-general-product-tech-product-expert-advisor",
+          "categoryCode": "expert-general-product-tech-product-expert",
+          "name": "产品专家顾问专家",
+          "nameEn": "Product Expert Consultant",
+          "description": "面向通用企业的产品专家领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Product Expert in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-general-product-tech-tech-expert-advisor",
+          "categoryCode": "expert-general-product-tech-tech-expert",
+          "name": "技术专家顾问专家",
+          "nameEn": "Technology Expert Consultant",
+          "description": "面向通用企业的技术专家领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Technology Expert in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-general-market-sales-advisor",
+          "categoryCode": "expert-general-market-sales",
+          "name": "市场与销售顾问专家",
+          "nameEn": "Marketing & Sales Consultant",
+          "description": "面向通用企业的市场与销售领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Marketing & Sales in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-general-market-sales-brand-marketing-advisor",
+          "categoryCode": "expert-general-market-sales-brand-marketing",
+          "name": "品牌营销顾问专家",
+          "nameEn": "Brand Marketing Consultant",
+          "description": "面向通用企业的品牌营销领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Brand Marketing in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-general-market-sales-sales-growth-advisor",
+          "categoryCode": "expert-general-market-sales-sales-growth",
+          "name": "销售增长顾问专家",
+          "nameEn": "Sales Growth Consultant",
+          "description": "面向通用企业的销售增长领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Sales Growth in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-general-corporate-advisor",
+          "categoryCode": "expert-general-corporate",
+          "name": "职能支持顾问专家",
+          "nameEn": "Corporate Functions Consultant",
+          "description": "面向通用企业的职能支持领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Corporate Functions in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-general-corporate-hr-expert-advisor",
+          "categoryCode": "expert-general-corporate-hr-expert",
+          "name": "人力专家顾问专家",
+          "nameEn": "HR Expert Consultant",
+          "description": "面向通用企业的人力专家领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for HR Expert in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-general-corporate-finance-legal-advisor",
+          "categoryCode": "expert-general-corporate-finance-legal",
+          "name": "财务法务顾问专家",
+          "nameEn": "Finance & Legal Consultant",
+          "description": "面向通用企业的财务法务领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Finance & Legal in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-general-quickstart",
+      "industryCode": "general",
+      "industryName": "通用企业",
+      "industryNameEn": "General Enterprise",
+      "name": "通用企业专家行业数据模板",
+      "nameEn": "General Enterprise Expert Data Template",
+      "description": "按行业和已配置分类一键初始化通用企业的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize General Enterprise expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 1,
+      "quickStart": true,
+      "requiredCategoryCodes": [
+        "expert-general-quick-consultant",
+        "expert-general-quick-tech",
+        "expert-general-quick-marketing",
+        "expert-general-quick-ops"
+      ],
+      "itemCount": 4,
+      "items": [
+        {
+          "itemCode": "expert-general-quick-consultant-advisor",
+          "categoryCode": "expert-general-quick-consultant",
+          "name": "综合顾问顾问专家",
+          "nameEn": "General Consultant Consultant",
+          "description": "面向通用企业的综合顾问领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for General Consultant in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-general-quick-tech-advisor",
+          "categoryCode": "expert-general-quick-tech",
+          "name": "技术专家顾问专家",
+          "nameEn": "Technology Expert Consultant",
+          "description": "面向通用企业的技术专家领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Technology Expert in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-general-quick-marketing-advisor",
+          "categoryCode": "expert-general-quick-marketing",
+          "name": "营销专家顾问专家",
+          "nameEn": "Marketing Expert Consultant",
+          "description": "面向通用企业的营销专家领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Marketing Expert in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-general-quick-ops-advisor",
+          "categoryCode": "expert-general-quick-ops",
+          "name": "运营专家顾问专家",
+          "nameEn": "Operations Expert Consultant",
+          "description": "面向通用企业的运营专家领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Operations Expert in General Enterprise, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "general"
+          ],
+          "sortOrder": 40
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-internet-tech",
+      "industryCode": "internet-tech",
+      "industryName": "互联网科技",
+      "industryNameEn": "Internet & Technology",
+      "name": "互联网科技专家行业数据模板",
+      "nameEn": "Internet & Technology Expert Data Template",
+      "description": "按行业和已配置分类一键初始化互联网科技的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Internet & Technology expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 10,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-internet-tech-engineering",
+        "expert-internet-tech-engineering-frontend",
+        "expert-internet-tech-engineering-backend",
+        "expert-internet-tech-product-design",
+        "expert-internet-tech-product-design-product-manager",
+        "expert-internet-tech-product-design-ux-designer",
+        "expert-internet-tech-data-ai",
+        "expert-internet-tech-data-ai-data-engineering",
+        "expert-internet-tech-data-ai-algorithm",
+        "expert-internet-tech-growth-ops",
+        "expert-internet-tech-growth-ops-user-growth",
+        "expert-internet-tech-growth-ops-content-community"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-internet-tech-engineering-advisor",
+          "categoryCode": "expert-internet-tech-engineering",
+          "name": "研发工程顾问专家",
+          "nameEn": "Engineering Consultant",
+          "description": "面向互联网科技的研发工程领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Engineering in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-internet-tech-engineering-frontend-advisor",
+          "categoryCode": "expert-internet-tech-engineering-frontend",
+          "name": "前端开发顾问专家",
+          "nameEn": "Frontend Engineering Consultant",
+          "description": "面向互联网科技的前端开发领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Frontend Engineering in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-internet-tech-engineering-backend-advisor",
+          "categoryCode": "expert-internet-tech-engineering-backend",
+          "name": "后端与架构顾问专家",
+          "nameEn": "Backend & Architecture Consultant",
+          "description": "面向互联网科技的后端与架构领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Backend & Architecture in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-internet-tech-product-design-advisor",
+          "categoryCode": "expert-internet-tech-product-design",
+          "name": "产品设计顾问专家",
+          "nameEn": "Product & Design Consultant",
+          "description": "面向互联网科技的产品设计领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Product & Design in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-internet-tech-product-design-product-manager-advisor",
+          "categoryCode": "expert-internet-tech-product-design-product-manager",
+          "name": "产品经理顾问专家",
+          "nameEn": "Product Manager Consultant",
+          "description": "面向互联网科技的产品经理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Product Manager in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-internet-tech-product-design-ux-designer-advisor",
+          "categoryCode": "expert-internet-tech-product-design-ux-designer",
+          "name": "体验设计顾问专家",
+          "nameEn": "UX Design Consultant",
+          "description": "面向互联网科技的体验设计领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for UX Design in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-internet-tech-data-ai-advisor",
+          "categoryCode": "expert-internet-tech-data-ai",
+          "name": "数据智能顾问专家",
+          "nameEn": "Data & AI Consultant",
+          "description": "面向互联网科技的数据智能领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Data & AI in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-internet-tech-data-ai-data-engineering-advisor",
+          "categoryCode": "expert-internet-tech-data-ai-data-engineering",
+          "name": "数据工程顾问专家",
+          "nameEn": "Data Engineering Consultant",
+          "description": "面向互联网科技的数据工程领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Data Engineering in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-internet-tech-data-ai-algorithm-advisor",
+          "categoryCode": "expert-internet-tech-data-ai-algorithm",
+          "name": "算法应用顾问专家",
+          "nameEn": "Applied Algorithms Consultant",
+          "description": "面向互联网科技的算法应用领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Applied Algorithms in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-internet-tech-growth-ops-advisor",
+          "categoryCode": "expert-internet-tech-growth-ops",
+          "name": "增长运营顾问专家",
+          "nameEn": "Growth & Operations Consultant",
+          "description": "面向互联网科技的增长运营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Growth & Operations in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-internet-tech-growth-ops-user-growth-advisor",
+          "categoryCode": "expert-internet-tech-growth-ops-user-growth",
+          "name": "用户增长顾问专家",
+          "nameEn": "User Growth Consultant",
+          "description": "面向互联网科技的用户增长领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for User Growth in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-internet-tech-growth-ops-content-community-advisor",
+          "categoryCode": "expert-internet-tech-growth-ops-content-community",
+          "name": "内容社区顾问专家",
+          "nameEn": "Content & Community Consultant",
+          "description": "面向互联网科技的内容社区领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Content & Community in Internet & Technology, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "internet-tech"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-manufacturing",
+      "industryCode": "manufacturing",
+      "industryName": "制造业",
+      "industryNameEn": "Manufacturing",
+      "name": "制造业专家行业数据模板",
+      "nameEn": "Manufacturing Expert Data Template",
+      "description": "按行业和已配置分类一键初始化制造业的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Manufacturing expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 20,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-manufacturing-production",
+        "expert-manufacturing-production-process-engineering",
+        "expert-manufacturing-production-production-planning",
+        "expert-manufacturing-quality-lean",
+        "expert-manufacturing-quality-lean-quality-management",
+        "expert-manufacturing-quality-lean-lean-improvement",
+        "expert-manufacturing-equipment-safety",
+        "expert-manufacturing-equipment-safety-maintenance",
+        "expert-manufacturing-equipment-safety-safety",
+        "expert-manufacturing-supply-chain",
+        "expert-manufacturing-supply-chain-procurement",
+        "expert-manufacturing-supply-chain-warehouse-logistics"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-manufacturing-production-advisor",
+          "categoryCode": "expert-manufacturing-production",
+          "name": "生产制造顾问专家",
+          "nameEn": "Production Consultant",
+          "description": "面向制造业的生产制造领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Production in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-manufacturing-production-process-engineering-advisor",
+          "categoryCode": "expert-manufacturing-production-process-engineering",
+          "name": "工艺工程顾问专家",
+          "nameEn": "Process Engineering Consultant",
+          "description": "面向制造业的工艺工程领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Process Engineering in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-manufacturing-production-production-planning-advisor",
+          "categoryCode": "expert-manufacturing-production-production-planning",
+          "name": "生产计划顾问专家",
+          "nameEn": "Production Planning Consultant",
+          "description": "面向制造业的生产计划领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Production Planning in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-manufacturing-quality-lean-advisor",
+          "categoryCode": "expert-manufacturing-quality-lean",
+          "name": "质量精益顾问专家",
+          "nameEn": "Quality & Lean Consultant",
+          "description": "面向制造业的质量精益领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Quality & Lean in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-manufacturing-quality-lean-quality-management-advisor",
+          "categoryCode": "expert-manufacturing-quality-lean-quality-management",
+          "name": "质量管理顾问专家",
+          "nameEn": "Quality Management Consultant",
+          "description": "面向制造业的质量管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Quality Management in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-manufacturing-quality-lean-lean-improvement-advisor",
+          "categoryCode": "expert-manufacturing-quality-lean-lean-improvement",
+          "name": "精益改善顾问专家",
+          "nameEn": "Lean Improvement Consultant",
+          "description": "面向制造业的精益改善领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Lean Improvement in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-manufacturing-equipment-safety-advisor",
+          "categoryCode": "expert-manufacturing-equipment-safety",
+          "name": "设备安全顾问专家",
+          "nameEn": "Equipment & Safety Consultant",
+          "description": "面向制造业的设备安全领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Equipment & Safety in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-manufacturing-equipment-safety-maintenance-advisor",
+          "categoryCode": "expert-manufacturing-equipment-safety-maintenance",
+          "name": "设备维护顾问专家",
+          "nameEn": "Equipment Maintenance Consultant",
+          "description": "面向制造业的设备维护领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Equipment Maintenance in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-manufacturing-equipment-safety-safety-advisor",
+          "categoryCode": "expert-manufacturing-equipment-safety-safety",
+          "name": "安全生产顾问专家",
+          "nameEn": "Workplace Safety Consultant",
+          "description": "面向制造业的安全生产领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Workplace Safety in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-manufacturing-supply-chain-advisor",
+          "categoryCode": "expert-manufacturing-supply-chain",
+          "name": "供应链顾问专家",
+          "nameEn": "Supply Chain Consultant",
+          "description": "面向制造业的供应链领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Supply Chain in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-manufacturing-supply-chain-procurement-advisor",
+          "categoryCode": "expert-manufacturing-supply-chain-procurement",
+          "name": "采购管理顾问专家",
+          "nameEn": "Procurement Consultant",
+          "description": "面向制造业的采购管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Procurement in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-manufacturing-supply-chain-warehouse-logistics-advisor",
+          "categoryCode": "expert-manufacturing-supply-chain-warehouse-logistics",
+          "name": "仓储物流顾问专家",
+          "nameEn": "Warehouse & Logistics Consultant",
+          "description": "面向制造业的仓储物流领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Warehouse & Logistics in Manufacturing, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "manufacturing"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-retail-ecommerce",
+      "industryCode": "retail-ecommerce",
+      "industryName": "零售电商",
+      "industryNameEn": "Retail & E-commerce",
+      "name": "零售电商专家行业数据模板",
+      "nameEn": "Retail & E-commerce Expert Data Template",
+      "description": "按行业和已配置分类一键初始化零售电商的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Retail & E-commerce expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 30,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-retail-ecommerce-merchandise",
+        "expert-retail-ecommerce-merchandise-buyer",
+        "expert-retail-ecommerce-merchandise-merchandise-planning",
+        "expert-retail-ecommerce-marketing-growth",
+        "expert-retail-ecommerce-marketing-growth-ads-optimizer",
+        "expert-retail-ecommerce-marketing-growth-content-seeding",
+        "expert-retail-ecommerce-customer-exp",
+        "expert-retail-ecommerce-customer-exp-customer-ops",
+        "expert-retail-ecommerce-customer-exp-member-ops",
+        "expert-retail-ecommerce-fulfillment-data",
+        "expert-retail-ecommerce-fulfillment-data-inventory-planning",
+        "expert-retail-ecommerce-fulfillment-data-business-analyst"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-retail-ecommerce-merchandise-advisor",
+          "categoryCode": "expert-retail-ecommerce-merchandise",
+          "name": "商品运营顾问专家",
+          "nameEn": "Merchandising Consultant",
+          "description": "面向零售电商的商品运营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Merchandising in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-retail-ecommerce-merchandise-buyer-advisor",
+          "categoryCode": "expert-retail-ecommerce-merchandise-buyer",
+          "name": "选品买手顾问专家",
+          "nameEn": "Merchandise Buyer Consultant",
+          "description": "面向零售电商的选品买手领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Merchandise Buyer in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-retail-ecommerce-merchandise-merchandise-planning-advisor",
+          "categoryCode": "expert-retail-ecommerce-merchandise-merchandise-planning",
+          "name": "商品企划顾问专家",
+          "nameEn": "Merchandise Planning Consultant",
+          "description": "面向零售电商的商品企划领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Merchandise Planning in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-retail-ecommerce-marketing-growth-advisor",
+          "categoryCode": "expert-retail-ecommerce-marketing-growth",
+          "name": "营销增长顾问专家",
+          "nameEn": "Marketing & Growth Consultant",
+          "description": "面向零售电商的营销增长领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Marketing & Growth in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-retail-ecommerce-marketing-growth-ads-optimizer-advisor",
+          "categoryCode": "expert-retail-ecommerce-marketing-growth-ads-optimizer",
+          "name": "投放优化顾问专家",
+          "nameEn": "Ads Optimizer Consultant",
+          "description": "面向零售电商的投放优化领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Ads Optimizer in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-retail-ecommerce-marketing-growth-content-seeding-advisor",
+          "categoryCode": "expert-retail-ecommerce-marketing-growth-content-seeding",
+          "name": "内容种草顾问专家",
+          "nameEn": "Content Seeding Consultant",
+          "description": "面向零售电商的内容种草领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Content Seeding in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-retail-ecommerce-customer-exp-advisor",
+          "categoryCode": "expert-retail-ecommerce-customer-exp",
+          "name": "客户体验顾问专家",
+          "nameEn": "Customer Experience Consultant",
+          "description": "面向零售电商的客户体验领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Customer Experience in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-retail-ecommerce-customer-exp-customer-ops-advisor",
+          "categoryCode": "expert-retail-ecommerce-customer-exp-customer-ops",
+          "name": "客服运营顾问专家",
+          "nameEn": "Customer Service Ops Consultant",
+          "description": "面向零售电商的客服运营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Customer Service Ops in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-retail-ecommerce-customer-exp-member-ops-advisor",
+          "categoryCode": "expert-retail-ecommerce-customer-exp-member-ops",
+          "name": "会员运营顾问专家",
+          "nameEn": "Member Operations Consultant",
+          "description": "面向零售电商的会员运营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Member Operations in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-retail-ecommerce-fulfillment-data-advisor",
+          "categoryCode": "expert-retail-ecommerce-fulfillment-data",
+          "name": "履约数据顾问专家",
+          "nameEn": "Fulfillment & Data Consultant",
+          "description": "面向零售电商的履约数据领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Fulfillment & Data in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-retail-ecommerce-fulfillment-data-inventory-planning-advisor",
+          "categoryCode": "expert-retail-ecommerce-fulfillment-data-inventory-planning",
+          "name": "库存计划顾问专家",
+          "nameEn": "Inventory Planning Consultant",
+          "description": "面向零售电商的库存计划领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Inventory Planning in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-retail-ecommerce-fulfillment-data-business-analyst-advisor",
+          "categoryCode": "expert-retail-ecommerce-fulfillment-data-business-analyst",
+          "name": "经营分析顾问专家",
+          "nameEn": "Business Analyst Consultant",
+          "description": "面向零售电商的经营分析领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Business Analyst in Retail & E-commerce, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "retail-ecommerce"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-healthcare",
+      "industryCode": "healthcare",
+      "industryName": "医疗健康",
+      "industryNameEn": "Healthcare",
+      "name": "医疗健康专家行业数据模板",
+      "nameEn": "Healthcare Expert Data Template",
+      "description": "按行业和已配置分类一键初始化医疗健康的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Healthcare expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 40,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-healthcare-clinical",
+        "expert-healthcare-clinical-internal-medicine",
+        "expert-healthcare-clinical-surgery",
+        "expert-healthcare-nursing-rehab",
+        "expert-healthcare-nursing-rehab-nursing",
+        "expert-healthcare-nursing-rehab-rehab-therapy",
+        "expert-healthcare-medtech-pharmacy",
+        "expert-healthcare-medtech-pharmacy-imaging-lab",
+        "expert-healthcare-medtech-pharmacy-clinical-pharmacy",
+        "expert-healthcare-hospital-mgmt",
+        "expert-healthcare-hospital-mgmt-hospital-admin",
+        "expert-healthcare-hospital-mgmt-quality-infection"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-healthcare-clinical-advisor",
+          "categoryCode": "expert-healthcare-clinical",
+          "name": "临床医疗顾问专家",
+          "nameEn": "Clinical Medicine Consultant",
+          "description": "面向医疗健康的临床医疗领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Clinical Medicine in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-healthcare-clinical-internal-medicine-advisor",
+          "categoryCode": "expert-healthcare-clinical-internal-medicine",
+          "name": "内科顾问专家",
+          "nameEn": "Internal Medicine Consultant",
+          "description": "面向医疗健康的内科领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Internal Medicine in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-healthcare-clinical-surgery-advisor",
+          "categoryCode": "expert-healthcare-clinical-surgery",
+          "name": "外科顾问专家",
+          "nameEn": "Surgery Consultant",
+          "description": "面向医疗健康的外科领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Surgery in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-healthcare-nursing-rehab-advisor",
+          "categoryCode": "expert-healthcare-nursing-rehab",
+          "name": "护理康复顾问专家",
+          "nameEn": "Nursing & Rehabilitation Consultant",
+          "description": "面向医疗健康的护理康复领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Nursing & Rehabilitation in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-healthcare-nursing-rehab-nursing-advisor",
+          "categoryCode": "expert-healthcare-nursing-rehab-nursing",
+          "name": "护理顾问专家",
+          "nameEn": "Nursing Consultant",
+          "description": "面向医疗健康的护理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Nursing in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-healthcare-nursing-rehab-rehab-therapy-advisor",
+          "categoryCode": "expert-healthcare-nursing-rehab-rehab-therapy",
+          "name": "康复治疗顾问专家",
+          "nameEn": "Rehabilitation Therapy Consultant",
+          "description": "面向医疗健康的康复治疗领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Rehabilitation Therapy in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-healthcare-medtech-pharmacy-advisor",
+          "categoryCode": "expert-healthcare-medtech-pharmacy",
+          "name": "医技药事顾问专家",
+          "nameEn": "Medtech & Pharmacy Consultant",
+          "description": "面向医疗健康的医技药事领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Medtech & Pharmacy in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-healthcare-medtech-pharmacy-imaging-lab-advisor",
+          "categoryCode": "expert-healthcare-medtech-pharmacy-imaging-lab",
+          "name": "影像检验顾问专家",
+          "nameEn": "Imaging & Laboratory Consultant",
+          "description": "面向医疗健康的影像检验领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Imaging & Laboratory in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-healthcare-medtech-pharmacy-clinical-pharmacy-advisor",
+          "categoryCode": "expert-healthcare-medtech-pharmacy-clinical-pharmacy",
+          "name": "临床药学顾问专家",
+          "nameEn": "Clinical Pharmacy Consultant",
+          "description": "面向医疗健康的临床药学领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Clinical Pharmacy in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-healthcare-hospital-mgmt-advisor",
+          "categoryCode": "expert-healthcare-hospital-mgmt",
+          "name": "医疗管理顾问专家",
+          "nameEn": "Hospital Management Consultant",
+          "description": "面向医疗健康的医疗管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Hospital Management in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-healthcare-hospital-mgmt-hospital-admin-advisor",
+          "categoryCode": "expert-healthcare-hospital-mgmt-hospital-admin",
+          "name": "医院管理顾问专家",
+          "nameEn": "Hospital Administration Consultant",
+          "description": "面向医疗健康的医院管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Hospital Administration in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-healthcare-hospital-mgmt-quality-infection-advisor",
+          "categoryCode": "expert-healthcare-hospital-mgmt-quality-infection",
+          "name": "质控感控顾问专家",
+          "nameEn": "Quality & Infection Control Consultant",
+          "description": "面向医疗健康的质控感控领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Quality & Infection Control in Healthcare, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "healthcare"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-professional-services",
+      "industryCode": "professional-services",
+      "industryName": "专业服务",
+      "industryNameEn": "Professional Services",
+      "name": "专业服务专家行业数据模板",
+      "nameEn": "Professional Services Expert Data Template",
+      "description": "按行业和已配置分类一键初始化专业服务的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Professional Services expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 50,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-professional-services-strategy-consulting",
+        "expert-professional-services-strategy-consulting-management-consulting",
+        "expert-professional-services-strategy-consulting-industry-research",
+        "expert-professional-services-legal-compliance",
+        "expert-professional-services-legal-compliance-corporate-law",
+        "expert-professional-services-legal-compliance-compliance-risk",
+        "expert-professional-services-finance-audit",
+        "expert-professional-services-finance-audit-financial-advisory",
+        "expert-professional-services-finance-audit-audit-tax",
+        "expert-professional-services-people-org",
+        "expert-professional-services-people-org-organization-dev",
+        "expert-professional-services-people-org-recruiting-training"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-professional-services-strategy-consulting-advisor",
+          "categoryCode": "expert-professional-services-strategy-consulting",
+          "name": "战略咨询顾问专家",
+          "nameEn": "Strategy Consulting Consultant",
+          "description": "面向专业服务的战略咨询领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Strategy Consulting in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-professional-services-strategy-consulting-management-consulting-advisor",
+          "categoryCode": "expert-professional-services-strategy-consulting-management-consulting",
+          "name": "管理咨询顾问专家",
+          "nameEn": "Management Consulting Consultant",
+          "description": "面向专业服务的管理咨询领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Management Consulting in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-professional-services-strategy-consulting-industry-research-advisor",
+          "categoryCode": "expert-professional-services-strategy-consulting-industry-research",
+          "name": "行业研究顾问专家",
+          "nameEn": "Industry Research Consultant",
+          "description": "面向专业服务的行业研究领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Industry Research in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-professional-services-legal-compliance-advisor",
+          "categoryCode": "expert-professional-services-legal-compliance",
+          "name": "法务合规顾问专家",
+          "nameEn": "Legal & Compliance Consultant",
+          "description": "面向专业服务的法务合规领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Legal & Compliance in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-professional-services-legal-compliance-corporate-law-advisor",
+          "categoryCode": "expert-professional-services-legal-compliance-corporate-law",
+          "name": "公司法律顾问专家",
+          "nameEn": "Corporate Law Consultant",
+          "description": "面向专业服务的公司法律领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Corporate Law in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-professional-services-legal-compliance-compliance-risk-advisor",
+          "categoryCode": "expert-professional-services-legal-compliance-compliance-risk",
+          "name": "合规风控顾问专家",
+          "nameEn": "Compliance & Risk Consultant",
+          "description": "面向专业服务的合规风控领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Compliance & Risk in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-professional-services-finance-audit-advisor",
+          "categoryCode": "expert-professional-services-finance-audit",
+          "name": "财税审计顾问专家",
+          "nameEn": "Finance, Tax & Audit Consultant",
+          "description": "面向专业服务的财税审计领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Finance, Tax & Audit in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-professional-services-finance-audit-financial-advisory-advisor",
+          "categoryCode": "expert-professional-services-finance-audit-financial-advisory",
+          "name": "财务顾问顾问专家",
+          "nameEn": "Financial Advisory Consultant",
+          "description": "面向专业服务的财务顾问领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Financial Advisory in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-professional-services-finance-audit-audit-tax-advisor",
+          "categoryCode": "expert-professional-services-finance-audit-audit-tax",
+          "name": "审计税务顾问专家",
+          "nameEn": "Audit & Tax Consultant",
+          "description": "面向专业服务的审计税务领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Audit & Tax in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-professional-services-people-org-advisor",
+          "categoryCode": "expert-professional-services-people-org",
+          "name": "组织人力顾问专家",
+          "nameEn": "People & Organization Consultant",
+          "description": "面向专业服务的组织人力领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for People & Organization in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-professional-services-people-org-organization-dev-advisor",
+          "categoryCode": "expert-professional-services-people-org-organization-dev",
+          "name": "组织发展顾问专家",
+          "nameEn": "Organization Development Consultant",
+          "description": "面向专业服务的组织发展领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Organization Development in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-professional-services-people-org-recruiting-training-advisor",
+          "categoryCode": "expert-professional-services-people-org-recruiting-training",
+          "name": "招聘培训顾问专家",
+          "nameEn": "Recruiting & Training Consultant",
+          "description": "面向专业服务的招聘培训领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Recruiting & Training in Professional Services, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "professional-services"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-finance",
+      "industryCode": "finance",
+      "industryName": "金融",
+      "industryNameEn": "Finance",
+      "name": "金融专家行业数据模板",
+      "nameEn": "Finance Expert Data Template",
+      "description": "按行业和已配置分类一键初始化金融的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Finance expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 60,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-finance-banking",
+        "expert-finance-banking-corporate-finance",
+        "expert-finance-banking-retail-credit",
+        "expert-finance-investment-research",
+        "expert-finance-investment-research-securities-research",
+        "expert-finance-investment-research-asset-allocation",
+        "expert-finance-risk-compliance",
+        "expert-finance-risk-compliance-risk-control",
+        "expert-finance-risk-compliance-aml",
+        "expert-finance-finance-ops",
+        "expert-finance-finance-ops-accounting",
+        "expert-finance-finance-ops-treasury"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-finance-banking-advisor",
+          "categoryCode": "expert-finance-banking",
+          "name": "银行金融顾问专家",
+          "nameEn": "Banking Consultant",
+          "description": "面向金融的银行金融领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Banking in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-finance-banking-corporate-finance-advisor",
+          "categoryCode": "expert-finance-banking-corporate-finance",
+          "name": "公司金融顾问专家",
+          "nameEn": "Corporate Finance Consultant",
+          "description": "面向金融的公司金融领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Corporate Finance in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-finance-banking-retail-credit-advisor",
+          "categoryCode": "expert-finance-banking-retail-credit",
+          "name": "零售信贷顾问专家",
+          "nameEn": "Retail Credit Consultant",
+          "description": "面向金融的零售信贷领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Retail Credit in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-finance-investment-research-advisor",
+          "categoryCode": "expert-finance-investment-research",
+          "name": "投资研究顾问专家",
+          "nameEn": "Investment Research Consultant",
+          "description": "面向金融的投资研究领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Investment Research in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-finance-investment-research-securities-research-advisor",
+          "categoryCode": "expert-finance-investment-research-securities-research",
+          "name": "证券研究顾问专家",
+          "nameEn": "Securities Research Consultant",
+          "description": "面向金融的证券研究领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Securities Research in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-finance-investment-research-asset-allocation-advisor",
+          "categoryCode": "expert-finance-investment-research-asset-allocation",
+          "name": "资产配置顾问专家",
+          "nameEn": "Asset Allocation Consultant",
+          "description": "面向金融的资产配置领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Asset Allocation in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-finance-risk-compliance-advisor",
+          "categoryCode": "expert-finance-risk-compliance",
+          "name": "风控合规顾问专家",
+          "nameEn": "Risk & Compliance Consultant",
+          "description": "面向金融的风控合规领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Risk & Compliance in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-finance-risk-compliance-risk-control-advisor",
+          "categoryCode": "expert-finance-risk-compliance-risk-control",
+          "name": "风险控制顾问专家",
+          "nameEn": "Risk Control Consultant",
+          "description": "面向金融的风险控制领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Risk Control in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-finance-risk-compliance-aml-advisor",
+          "categoryCode": "expert-finance-risk-compliance-aml",
+          "name": "反洗钱顾问专家",
+          "nameEn": "Anti-money Laundering Consultant",
+          "description": "面向金融的反洗钱领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Anti-money Laundering in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-finance-finance-ops-advisor",
+          "categoryCode": "expert-finance-finance-ops",
+          "name": "财务运营顾问专家",
+          "nameEn": "Finance Operations Consultant",
+          "description": "面向金融的财务运营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Finance Operations in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-finance-finance-ops-accounting-advisor",
+          "categoryCode": "expert-finance-finance-ops-accounting",
+          "name": "财务会计顾问专家",
+          "nameEn": "Financial Accounting Consultant",
+          "description": "面向金融的财务会计领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Financial Accounting in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-finance-finance-ops-treasury-advisor",
+          "categoryCode": "expert-finance-finance-ops-treasury",
+          "name": "资金管理顾问专家",
+          "nameEn": "Treasury Consultant",
+          "description": "面向金融的资金管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Treasury in Finance, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "finance"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-education",
+      "industryCode": "education",
+      "industryName": "教育",
+      "industryNameEn": "Education",
+      "name": "教育专家行业数据模板",
+      "nameEn": "Education Expert Data Template",
+      "description": "按行业和已配置分类一键初始化教育的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Education expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 70,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-education-teaching-research",
+        "expert-education-teaching-research-subject-teacher",
+        "expert-education-teaching-research-curriculum-research",
+        "expert-education-student-dev",
+        "expert-education-student-dev-class-advisor",
+        "expert-education-student-dev-counselor",
+        "expert-education-edtech",
+        "expert-education-edtech-instructional-design",
+        "expert-education-edtech-edtech-specialist",
+        "expert-education-edu-admin",
+        "expert-education-edu-admin-academic-admin",
+        "expert-education-edu-admin-school-ops"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-education-teaching-research-advisor",
+          "categoryCode": "expert-education-teaching-research",
+          "name": "教学教研顾问专家",
+          "nameEn": "Teaching & Research Consultant",
+          "description": "面向教育的教学教研领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Teaching & Research in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-education-teaching-research-subject-teacher-advisor",
+          "categoryCode": "expert-education-teaching-research-subject-teacher",
+          "name": "学科教师顾问专家",
+          "nameEn": "Subject Teacher Consultant",
+          "description": "面向教育的学科教师领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Subject Teacher in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-education-teaching-research-curriculum-research-advisor",
+          "categoryCode": "expert-education-teaching-research-curriculum-research",
+          "name": "课程教研顾问专家",
+          "nameEn": "Curriculum Research Consultant",
+          "description": "面向教育的课程教研领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Curriculum Research in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-education-student-dev-advisor",
+          "categoryCode": "expert-education-student-dev",
+          "name": "学生发展顾问专家",
+          "nameEn": "Student Development Consultant",
+          "description": "面向教育的学生发展领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Student Development in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-education-student-dev-class-advisor-advisor",
+          "categoryCode": "expert-education-student-dev-class-advisor",
+          "name": "班主任顾问专家",
+          "nameEn": "Class Advisor Consultant",
+          "description": "面向教育的班主任领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Class Advisor in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-education-student-dev-counselor-advisor",
+          "categoryCode": "expert-education-student-dev-counselor",
+          "name": "心理辅导顾问专家",
+          "nameEn": "Psychological Counselor Consultant",
+          "description": "面向教育的心理辅导领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Psychological Counselor in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-education-edtech-advisor",
+          "categoryCode": "expert-education-edtech",
+          "name": "教育技术顾问专家",
+          "nameEn": "Educational Technology Consultant",
+          "description": "面向教育的教育技术领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Educational Technology in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-education-edtech-instructional-design-advisor",
+          "categoryCode": "expert-education-edtech-instructional-design",
+          "name": "教学设计顾问专家",
+          "nameEn": "Instructional Design Consultant",
+          "description": "面向教育的教学设计领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Instructional Design in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-education-edtech-edtech-specialist-advisor",
+          "categoryCode": "expert-education-edtech-edtech-specialist",
+          "name": "教育信息化顾问专家",
+          "nameEn": "EdTech Specialist Consultant",
+          "description": "面向教育的教育信息化领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for EdTech Specialist in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-education-edu-admin-advisor",
+          "categoryCode": "expert-education-edu-admin",
+          "name": "教育管理顾问专家",
+          "nameEn": "Education Administration Consultant",
+          "description": "面向教育的教育管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Education Administration in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-education-edu-admin-academic-admin-advisor",
+          "categoryCode": "expert-education-edu-admin-academic-admin",
+          "name": "教务管理顾问专家",
+          "nameEn": "Academic Administration Consultant",
+          "description": "面向教育的教务管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Academic Administration in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-education-edu-admin-school-ops-advisor",
+          "categoryCode": "expert-education-edu-admin-school-ops",
+          "name": "学校运营顾问专家",
+          "nameEn": "School Operations Consultant",
+          "description": "面向教育的学校运营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for School Operations in Education, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "education"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-construction-real-estate",
+      "industryCode": "construction-real-estate",
+      "industryName": "建筑地产",
+      "industryNameEn": "Construction & Real Estate",
+      "name": "建筑地产专家行业数据模板",
+      "nameEn": "Construction & Real Estate Expert Data Template",
+      "description": "按行业和已配置分类一键初始化建筑地产的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Construction & Real Estate expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 80,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-construction-real-estate-architecture",
+        "expert-construction-real-estate-architecture-architect",
+        "expert-construction-real-estate-architecture-structural",
+        "expert-construction-real-estate-engineering-mgmt",
+        "expert-construction-real-estate-engineering-mgmt-project-mgmt",
+        "expert-construction-real-estate-engineering-mgmt-site-safety",
+        "expert-construction-real-estate-cost-procurement",
+        "expert-construction-real-estate-cost-procurement-cost-engineer",
+        "expert-construction-real-estate-cost-procurement-procurement",
+        "expert-construction-real-estate-sales-property",
+        "expert-construction-real-estate-sales-property-site-marketing",
+        "expert-construction-real-estate-sales-property-property-mgmt"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-construction-real-estate-architecture-advisor",
+          "categoryCode": "expert-construction-real-estate-architecture",
+          "name": "建筑设计顾问专家",
+          "nameEn": "Architecture & Design Consultant",
+          "description": "面向建筑地产的建筑设计领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Architecture & Design in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-construction-real-estate-architecture-architect-advisor",
+          "categoryCode": "expert-construction-real-estate-architecture-architect",
+          "name": "建筑方案顾问专家",
+          "nameEn": "Architectural Design Consultant",
+          "description": "面向建筑地产的建筑方案领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Architectural Design in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-construction-real-estate-architecture-structural-advisor",
+          "categoryCode": "expert-construction-real-estate-architecture-structural",
+          "name": "结构设计顾问专家",
+          "nameEn": "Structural Design Consultant",
+          "description": "面向建筑地产的结构设计领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Structural Design in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-construction-real-estate-engineering-mgmt-advisor",
+          "categoryCode": "expert-construction-real-estate-engineering-mgmt",
+          "name": "工程管理顾问专家",
+          "nameEn": "Engineering Management Consultant",
+          "description": "面向建筑地产的工程管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Engineering Management in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-construction-real-estate-engineering-mgmt-project-mgmt-advisor",
+          "categoryCode": "expert-construction-real-estate-engineering-mgmt-project-mgmt",
+          "name": "项目管理顾问专家",
+          "nameEn": "Project Management Consultant",
+          "description": "面向建筑地产的项目管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Project Management in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-construction-real-estate-engineering-mgmt-site-safety-advisor",
+          "categoryCode": "expert-construction-real-estate-engineering-mgmt-site-safety",
+          "name": "施工安全顾问专家",
+          "nameEn": "Site Safety Consultant",
+          "description": "面向建筑地产的施工安全领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Site Safety in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-construction-real-estate-cost-procurement-advisor",
+          "categoryCode": "expert-construction-real-estate-cost-procurement",
+          "name": "成本招采顾问专家",
+          "nameEn": "Cost & Procurement Consultant",
+          "description": "面向建筑地产的成本招采领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Cost & Procurement in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-construction-real-estate-cost-procurement-cost-engineer-advisor",
+          "categoryCode": "expert-construction-real-estate-cost-procurement-cost-engineer",
+          "name": "造价工程顾问专家",
+          "nameEn": "Cost Engineering Consultant",
+          "description": "面向建筑地产的造价工程领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Cost Engineering in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-construction-real-estate-cost-procurement-procurement-advisor",
+          "categoryCode": "expert-construction-real-estate-cost-procurement-procurement",
+          "name": "招标采购顾问专家",
+          "nameEn": "Tendering & Procurement Consultant",
+          "description": "面向建筑地产的招标采购领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Tendering & Procurement in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-construction-real-estate-sales-property-advisor",
+          "categoryCode": "expert-construction-real-estate-sales-property",
+          "name": "营销物业顾问专家",
+          "nameEn": "Sales & Property Consultant",
+          "description": "面向建筑地产的营销物业领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Sales & Property in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-construction-real-estate-sales-property-site-marketing-advisor",
+          "categoryCode": "expert-construction-real-estate-sales-property-site-marketing",
+          "name": "案场营销顾问专家",
+          "nameEn": "Site Marketing Consultant",
+          "description": "面向建筑地产的案场营销领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Site Marketing in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-construction-real-estate-sales-property-property-mgmt-advisor",
+          "categoryCode": "expert-construction-real-estate-sales-property-property-mgmt",
+          "name": "物业管理顾问专家",
+          "nameEn": "Property Management Consultant",
+          "description": "面向建筑地产的物业管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Property Management in Construction & Real Estate, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "construction-real-estate"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-logistics",
+      "industryCode": "logistics",
+      "industryName": "物流运输",
+      "industryNameEn": "Logistics & Transportation",
+      "name": "物流运输专家行业数据模板",
+      "nameEn": "Logistics & Transportation Expert Data Template",
+      "description": "按行业和已配置分类一键初始化物流运输的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Logistics & Transportation expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 90,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-logistics-transport",
+        "expert-logistics-transport-transport-planning",
+        "expert-logistics-transport-fleet-mgmt",
+        "expert-logistics-warehouse",
+        "expert-logistics-warehouse-warehouse-planning",
+        "expert-logistics-warehouse-inventory-mgmt",
+        "expert-logistics-cross-border",
+        "expert-logistics-cross-border-intl-logistics",
+        "expert-logistics-cross-border-customs-compliance",
+        "expert-logistics-logistics-customer",
+        "expert-logistics-logistics-customer-customer-service",
+        "expert-logistics-logistics-customer-exception-handling"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-logistics-transport-advisor",
+          "categoryCode": "expert-logistics-transport",
+          "name": "运输调度顾问专家",
+          "nameEn": "Transportation Consultant",
+          "description": "面向物流运输的运输调度领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Transportation in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-logistics-transport-transport-planning-advisor",
+          "categoryCode": "expert-logistics-transport-transport-planning",
+          "name": "运输规划顾问专家",
+          "nameEn": "Transport Planning Consultant",
+          "description": "面向物流运输的运输规划领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Transport Planning in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-logistics-transport-fleet-mgmt-advisor",
+          "categoryCode": "expert-logistics-transport-fleet-mgmt",
+          "name": "车队管理顾问专家",
+          "nameEn": "Fleet Management Consultant",
+          "description": "面向物流运输的车队管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Fleet Management in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-logistics-warehouse-advisor",
+          "categoryCode": "expert-logistics-warehouse",
+          "name": "仓储运营顾问专家",
+          "nameEn": "Warehouse Operations Consultant",
+          "description": "面向物流运输的仓储运营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Warehouse Operations in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-logistics-warehouse-warehouse-planning-advisor",
+          "categoryCode": "expert-logistics-warehouse-warehouse-planning",
+          "name": "仓储规划顾问专家",
+          "nameEn": "Warehouse Planning Consultant",
+          "description": "面向物流运输的仓储规划领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Warehouse Planning in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-logistics-warehouse-inventory-mgmt-advisor",
+          "categoryCode": "expert-logistics-warehouse-inventory-mgmt",
+          "name": "库存管理顾问专家",
+          "nameEn": "Inventory Management Consultant",
+          "description": "面向物流运输的库存管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Inventory Management in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-logistics-cross-border-advisor",
+          "categoryCode": "expert-logistics-cross-border",
+          "name": "跨境关务顾问专家",
+          "nameEn": "Cross-border & Customs Consultant",
+          "description": "面向物流运输的跨境关务领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Cross-border & Customs in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-logistics-cross-border-intl-logistics-advisor",
+          "categoryCode": "expert-logistics-cross-border-intl-logistics",
+          "name": "国际物流顾问专家",
+          "nameEn": "International Logistics Consultant",
+          "description": "面向物流运输的国际物流领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for International Logistics in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-logistics-cross-border-customs-compliance-advisor",
+          "categoryCode": "expert-logistics-cross-border-customs-compliance",
+          "name": "关务合规顾问专家",
+          "nameEn": "Customs Compliance Consultant",
+          "description": "面向物流运输的关务合规领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Customs Compliance in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-logistics-logistics-customer-advisor",
+          "categoryCode": "expert-logistics-logistics-customer",
+          "name": "物流客户顾问专家",
+          "nameEn": "Logistics Customer Consultant",
+          "description": "面向物流运输的物流客户领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Logistics Customer in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-logistics-logistics-customer-customer-service-advisor",
+          "categoryCode": "expert-logistics-logistics-customer-customer-service",
+          "name": "客户服务顾问专家",
+          "nameEn": "Customer Service Consultant",
+          "description": "面向物流运输的客户服务领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Customer Service in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-logistics-logistics-customer-exception-handling-advisor",
+          "categoryCode": "expert-logistics-logistics-customer-exception-handling",
+          "name": "异常处理顾问专家",
+          "nameEn": "Exception Handling Consultant",
+          "description": "面向物流运输的异常处理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Exception Handling in Logistics & Transportation, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "logistics"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-hospitality-tourism",
+      "industryCode": "hospitality-tourism",
+      "industryName": "住宿餐饮与文旅",
+      "industryNameEn": "Hospitality & Tourism",
+      "name": "住宿餐饮与文旅专家行业数据模板",
+      "nameEn": "Hospitality & Tourism Expert Data Template",
+      "description": "按行业和已配置分类一键初始化住宿餐饮与文旅的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Hospitality & Tourism expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 100,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-hospitality-tourism-hotel-ops",
+        "expert-hospitality-tourism-hotel-ops-hotel-mgmt",
+        "expert-hospitality-tourism-hotel-ops-front-office",
+        "expert-hospitality-tourism-dining",
+        "expert-hospitality-tourism-dining-dining-mgmt",
+        "expert-hospitality-tourism-dining-kitchen",
+        "expert-hospitality-tourism-tourism-planning",
+        "expert-hospitality-tourism-tourism-planning-tourism-planning",
+        "expert-hospitality-tourism-tourism-planning-custom-itinerary",
+        "expert-hospitality-tourism-marketing-member",
+        "expert-hospitality-tourism-marketing-member-brand-marketing",
+        "expert-hospitality-tourism-marketing-member-member-ops"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-hospitality-tourism-hotel-ops-advisor",
+          "categoryCode": "expert-hospitality-tourism-hotel-ops",
+          "name": "酒店运营顾问专家",
+          "nameEn": "Hotel Operations Consultant",
+          "description": "面向住宿餐饮与文旅的酒店运营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Hotel Operations in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-hospitality-tourism-hotel-ops-hotel-mgmt-advisor",
+          "categoryCode": "expert-hospitality-tourism-hotel-ops-hotel-mgmt",
+          "name": "酒店管理顾问专家",
+          "nameEn": "Hotel Management Consultant",
+          "description": "面向住宿餐饮与文旅的酒店管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Hotel Management in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-hospitality-tourism-hotel-ops-front-office-advisor",
+          "categoryCode": "expert-hospitality-tourism-hotel-ops-front-office",
+          "name": "前厅服务顾问专家",
+          "nameEn": "Front Office Consultant",
+          "description": "面向住宿餐饮与文旅的前厅服务领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Front Office in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-hospitality-tourism-dining-advisor",
+          "categoryCode": "expert-hospitality-tourism-dining",
+          "name": "餐饮服务顾问专家",
+          "nameEn": "Dining Services Consultant",
+          "description": "面向住宿餐饮与文旅的餐饮服务领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Dining Services in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-hospitality-tourism-dining-dining-mgmt-advisor",
+          "categoryCode": "expert-hospitality-tourism-dining-dining-mgmt",
+          "name": "餐饮管理顾问专家",
+          "nameEn": "Dining Management Consultant",
+          "description": "面向住宿餐饮与文旅的餐饮管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Dining Management in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-hospitality-tourism-dining-kitchen-advisor",
+          "categoryCode": "expert-hospitality-tourism-dining-kitchen",
+          "name": "厨政出品顾问专家",
+          "nameEn": "Kitchen & Cuisine Consultant",
+          "description": "面向住宿餐饮与文旅的厨政出品领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Kitchen & Cuisine in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-hospitality-tourism-tourism-planning-advisor",
+          "categoryCode": "expert-hospitality-tourism-tourism-planning",
+          "name": "旅游策划顾问专家",
+          "nameEn": "Tourism Planning Consultant",
+          "description": "面向住宿餐饮与文旅的旅游策划领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Tourism Planning in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-hospitality-tourism-tourism-planning-tourism-planning-advisor",
+          "categoryCode": "expert-hospitality-tourism-tourism-planning-tourism-planning",
+          "name": "旅游规划顾问专家",
+          "nameEn": "Tourism Planning Consultant",
+          "description": "面向住宿餐饮与文旅的旅游规划领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Tourism Planning in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-hospitality-tourism-tourism-planning-custom-itinerary-advisor",
+          "categoryCode": "expert-hospitality-tourism-tourism-planning-custom-itinerary",
+          "name": "行程定制顾问专家",
+          "nameEn": "Custom Itinerary Consultant",
+          "description": "面向住宿餐饮与文旅的行程定制领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Custom Itinerary in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-hospitality-tourism-marketing-member-advisor",
+          "categoryCode": "expert-hospitality-tourism-marketing-member",
+          "name": "营销会员顾问专家",
+          "nameEn": "Marketing & Membership Consultant",
+          "description": "面向住宿餐饮与文旅的营销会员领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Marketing & Membership in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-hospitality-tourism-marketing-member-brand-marketing-advisor",
+          "categoryCode": "expert-hospitality-tourism-marketing-member-brand-marketing",
+          "name": "品牌营销顾问专家",
+          "nameEn": "Brand Marketing Consultant",
+          "description": "面向住宿餐饮与文旅的品牌营销领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Brand Marketing in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-hospitality-tourism-marketing-member-member-ops-advisor",
+          "categoryCode": "expert-hospitality-tourism-marketing-member-member-ops",
+          "name": "会员运营顾问专家",
+          "nameEn": "Member Operations Consultant",
+          "description": "面向住宿餐饮与文旅的会员运营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Member Operations in Hospitality & Tourism, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "hospitality-tourism"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-media-culture",
+      "industryCode": "media-culture",
+      "industryName": "文化传媒",
+      "industryNameEn": "Media & Culture",
+      "name": "文化传媒专家行业数据模板",
+      "nameEn": "Media & Culture Expert Data Template",
+      "description": "按行业和已配置分类一键初始化文化传媒的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Media & Culture expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 110,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-media-culture-content-creation",
+        "expert-media-culture-content-creation-content-planning",
+        "expert-media-culture-content-creation-editorial-writing",
+        "expert-media-culture-visual-arts",
+        "expert-media-culture-visual-arts-graphic-design",
+        "expert-media-culture-visual-arts-illustration-photo",
+        "expert-media-culture-film-post",
+        "expert-media-culture-film-post-video-editing",
+        "expert-media-culture-film-post-vfx-animation",
+        "expert-media-culture-media-ops",
+        "expert-media-culture-media-ops-new-media",
+        "expert-media-culture-media-ops-rights-distribution"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-media-culture-content-creation-advisor",
+          "categoryCode": "expert-media-culture-content-creation",
+          "name": "内容创作顾问专家",
+          "nameEn": "Content Creation Consultant",
+          "description": "面向文化传媒的内容创作领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Content Creation in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-media-culture-content-creation-content-planning-advisor",
+          "categoryCode": "expert-media-culture-content-creation-content-planning",
+          "name": "内容策划顾问专家",
+          "nameEn": "Content Planning Consultant",
+          "description": "面向文化传媒的内容策划领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Content Planning in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-media-culture-content-creation-editorial-writing-advisor",
+          "categoryCode": "expert-media-culture-content-creation-editorial-writing",
+          "name": "采编写作顾问专家",
+          "nameEn": "Editorial & Writing Consultant",
+          "description": "面向文化传媒的采编写作领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Editorial & Writing in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-media-culture-visual-arts-advisor",
+          "categoryCode": "expert-media-culture-visual-arts",
+          "name": "视觉艺术顾问专家",
+          "nameEn": "Visual Arts Consultant",
+          "description": "面向文化传媒的视觉艺术领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Visual Arts in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-media-culture-visual-arts-graphic-design-advisor",
+          "categoryCode": "expert-media-culture-visual-arts-graphic-design",
+          "name": "平面设计顾问专家",
+          "nameEn": "Graphic Design Consultant",
+          "description": "面向文化传媒的平面设计领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Graphic Design in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-media-culture-visual-arts-illustration-photo-advisor",
+          "categoryCode": "expert-media-culture-visual-arts-illustration-photo",
+          "name": "插画摄影顾问专家",
+          "nameEn": "Illustration & Photography Consultant",
+          "description": "面向文化传媒的插画摄影领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Illustration & Photography in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-media-culture-film-post-advisor",
+          "categoryCode": "expert-media-culture-film-post",
+          "name": "影视后期顾问专家",
+          "nameEn": "Film & Post-production Consultant",
+          "description": "面向文化传媒的影视后期领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Film & Post-production in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-media-culture-film-post-video-editing-advisor",
+          "categoryCode": "expert-media-culture-film-post-video-editing",
+          "name": "视频剪辑顾问专家",
+          "nameEn": "Video Editing Consultant",
+          "description": "面向文化传媒的视频剪辑领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Video Editing in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-media-culture-film-post-vfx-animation-advisor",
+          "categoryCode": "expert-media-culture-film-post-vfx-animation",
+          "name": "特效动画顾问专家",
+          "nameEn": "VFX & Animation Consultant",
+          "description": "面向文化传媒的特效动画领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for VFX & Animation in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-media-culture-media-ops-advisor",
+          "categoryCode": "expert-media-culture-media-ops",
+          "name": "媒体运营顾问专家",
+          "nameEn": "Media Operations Consultant",
+          "description": "面向文化传媒的媒体运营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Media Operations in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-media-culture-media-ops-new-media-advisor",
+          "categoryCode": "expert-media-culture-media-ops-new-media",
+          "name": "新媒体运营顾问专家",
+          "nameEn": "New Media Operations Consultant",
+          "description": "面向文化传媒的新媒体运营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for New Media Operations in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-media-culture-media-ops-rights-distribution-advisor",
+          "categoryCode": "expert-media-culture-media-ops-rights-distribution",
+          "name": "版权发行顾问专家",
+          "nameEn": "Rights & Distribution Consultant",
+          "description": "面向文化传媒的版权发行领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Rights & Distribution in Media & Culture, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "media-culture"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-energy-environment",
+      "industryCode": "energy-environment",
+      "industryName": "能源环保",
+      "industryNameEn": "Energy & Environment",
+      "name": "能源环保专家行业数据模板",
+      "nameEn": "Energy & Environment Expert Data Template",
+      "description": "按行业和已配置分类一键初始化能源环保的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Energy & Environment expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 120,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-energy-environment-energy-engineering",
+        "expert-energy-environment-energy-engineering-new-energy",
+        "expert-energy-environment-energy-engineering-power-engineering",
+        "expert-energy-environment-environmental-tech",
+        "expert-energy-environment-environmental-tech-environmental-eng",
+        "expert-energy-environment-environmental-tech-pollution-treatment",
+        "expert-energy-environment-carbon-mgmt",
+        "expert-energy-environment-carbon-mgmt-carbon-accounting",
+        "expert-energy-environment-carbon-mgmt-carbon-assets",
+        "expert-energy-environment-safety-emergency",
+        "expert-energy-environment-safety-emergency-safety-mgmt",
+        "expert-energy-environment-safety-emergency-emergency-mgmt"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-energy-environment-energy-engineering-advisor",
+          "categoryCode": "expert-energy-environment-energy-engineering",
+          "name": "能源工程顾问专家",
+          "nameEn": "Energy Engineering Consultant",
+          "description": "面向能源环保的能源工程领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Energy Engineering in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-energy-environment-energy-engineering-new-energy-advisor",
+          "categoryCode": "expert-energy-environment-energy-engineering-new-energy",
+          "name": "新能源顾问专家",
+          "nameEn": "New Energy Consultant",
+          "description": "面向能源环保的新能源领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for New Energy in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-energy-environment-energy-engineering-power-engineering-advisor",
+          "categoryCode": "expert-energy-environment-energy-engineering-power-engineering",
+          "name": "电力工程顾问专家",
+          "nameEn": "Power Engineering Consultant",
+          "description": "面向能源环保的电力工程领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Power Engineering in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-energy-environment-environmental-tech-advisor",
+          "categoryCode": "expert-energy-environment-environmental-tech",
+          "name": "环保技术顾问专家",
+          "nameEn": "Environmental Technology Consultant",
+          "description": "面向能源环保的环保技术领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Environmental Technology in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-energy-environment-environmental-tech-environmental-eng-advisor",
+          "categoryCode": "expert-energy-environment-environmental-tech-environmental-eng",
+          "name": "环境工程顾问专家",
+          "nameEn": "Environmental Engineering Consultant",
+          "description": "面向能源环保的环境工程领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Environmental Engineering in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-energy-environment-environmental-tech-pollution-treatment-advisor",
+          "categoryCode": "expert-energy-environment-environmental-tech-pollution-treatment",
+          "name": "污染治理顾问专家",
+          "nameEn": "Pollution Treatment Consultant",
+          "description": "面向能源环保的污染治理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Pollution Treatment in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-energy-environment-carbon-mgmt-advisor",
+          "categoryCode": "expert-energy-environment-carbon-mgmt",
+          "name": "碳管理顾问专家",
+          "nameEn": "Carbon Management Consultant",
+          "description": "面向能源环保的碳管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Carbon Management in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-energy-environment-carbon-mgmt-carbon-accounting-advisor",
+          "categoryCode": "expert-energy-environment-carbon-mgmt-carbon-accounting",
+          "name": "碳核算顾问专家",
+          "nameEn": "Carbon Accounting Consultant",
+          "description": "面向能源环保的碳核算领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Carbon Accounting in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-energy-environment-carbon-mgmt-carbon-assets-advisor",
+          "categoryCode": "expert-energy-environment-carbon-mgmt-carbon-assets",
+          "name": "碳资产顾问专家",
+          "nameEn": "Carbon Assets Consultant",
+          "description": "面向能源环保的碳资产领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Carbon Assets in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-energy-environment-safety-emergency-advisor",
+          "categoryCode": "expert-energy-environment-safety-emergency",
+          "name": "安全应急顾问专家",
+          "nameEn": "Safety & Emergency Consultant",
+          "description": "面向能源环保的安全应急领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Safety & Emergency in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-energy-environment-safety-emergency-safety-mgmt-advisor",
+          "categoryCode": "expert-energy-environment-safety-emergency-safety-mgmt",
+          "name": "安全管理顾问专家",
+          "nameEn": "Safety Management Consultant",
+          "description": "面向能源环保的安全管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Safety Management in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-energy-environment-safety-emergency-emergency-mgmt-advisor",
+          "categoryCode": "expert-energy-environment-safety-emergency-emergency-mgmt",
+          "name": "应急管理顾问专家",
+          "nameEn": "Emergency Management Consultant",
+          "description": "面向能源环保的应急管理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Emergency Management in Energy & Environment, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "energy-environment"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-agriculture-forestry-fishery",
+      "industryCode": "agriculture-forestry-fishery",
+      "industryName": "农林牧渔",
+      "industryNameEn": "Agriculture, Forestry & Fishery",
+      "name": "农林牧渔专家行业数据模板",
+      "nameEn": "Agriculture, Forestry & Fishery Expert Data Template",
+      "description": "按行业和已配置分类一键初始化农林牧渔的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Agriculture, Forestry & Fishery expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 130,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-agriculture-forestry-fishery-planting",
+        "expert-agriculture-forestry-fishery-planting-agronomist",
+        "expert-agriculture-forestry-fishery-planting-plant-protection",
+        "expert-agriculture-forestry-fishery-breeding",
+        "expert-agriculture-forestry-fishery-breeding-livestock",
+        "expert-agriculture-forestry-fishery-breeding-aquaculture",
+        "expert-agriculture-forestry-fishery-agri-business",
+        "expert-agriculture-forestry-fishery-agri-business-agri-ecommerce",
+        "expert-agriculture-forestry-fishery-agri-business-agri-branding",
+        "expert-agriculture-forestry-fishery-forestry",
+        "expert-agriculture-forestry-fishery-forestry-forestry-eng",
+        "expert-agriculture-forestry-fishery-forestry-eco-restoration"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-planting-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-planting",
+          "name": "种植技术顾问专家",
+          "nameEn": "Crop Technology Consultant",
+          "description": "面向农林牧渔的种植技术领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Crop Technology in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-planting-agronomist-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-planting-agronomist",
+          "name": "农艺师顾问专家",
+          "nameEn": "Agronomist Consultant",
+          "description": "面向农林牧渔的农艺师领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Agronomist in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-planting-plant-protection-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-planting-plant-protection",
+          "name": "植保顾问专家",
+          "nameEn": "Plant Protection Consultant",
+          "description": "面向农林牧渔的植保领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Plant Protection in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-breeding-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-breeding",
+          "name": "养殖水产顾问专家",
+          "nameEn": "Breeding & Aquaculture Consultant",
+          "description": "面向农林牧渔的养殖水产领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Breeding & Aquaculture in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-breeding-livestock-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-breeding-livestock",
+          "name": "畜牧顾问专家",
+          "nameEn": "Livestock Consultant",
+          "description": "面向农林牧渔的畜牧领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Livestock in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-breeding-aquaculture-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-breeding-aquaculture",
+          "name": "水产养殖顾问专家",
+          "nameEn": "Aquaculture Consultant",
+          "description": "面向农林牧渔的水产养殖领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Aquaculture in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-agri-business-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-agri-business",
+          "name": "农品经营顾问专家",
+          "nameEn": "Agri-business Consultant",
+          "description": "面向农林牧渔的农品经营领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Agri-business in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-agri-business-agri-ecommerce-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-agri-business-agri-ecommerce",
+          "name": "农品电商顾问专家",
+          "nameEn": "Agri E-commerce Consultant",
+          "description": "面向农林牧渔的农品电商领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Agri E-commerce in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-agri-business-agri-branding-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-agri-business-agri-branding",
+          "name": "品牌营销顾问专家",
+          "nameEn": "Agri Brand Marketing Consultant",
+          "description": "面向农林牧渔的品牌营销领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Agri Brand Marketing in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-forestry-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-forestry",
+          "name": "林业生态顾问专家",
+          "nameEn": "Forestry & Ecology Consultant",
+          "description": "面向农林牧渔的林业生态领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Forestry & Ecology in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-forestry-forestry-eng-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-forestry-forestry-eng",
+          "name": "林业工程顾问专家",
+          "nameEn": "Forestry Engineering Consultant",
+          "description": "面向农林牧渔的林业工程领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Forestry Engineering in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-agriculture-forestry-fishery-forestry-eco-restoration-advisor",
+          "categoryCode": "expert-agriculture-forestry-fishery-forestry-eco-restoration",
+          "name": "生态修复顾问专家",
+          "nameEn": "Ecological Restoration Consultant",
+          "description": "面向农林牧渔的生态修复领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Ecological Restoration in Agriculture, Forestry & Fishery, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "agriculture-forestry-fishery"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    },
+    {
+      "templateCode": "experts-scientific-research",
+      "industryCode": "scientific-research",
+      "industryName": "科学研究",
+      "industryNameEn": "Scientific Research",
+      "name": "科学研究专家行业数据模板",
+      "nameEn": "Scientific Research Expert Data Template",
+      "description": "按行业和已配置分类一键初始化科学研究的专家模板数据；初始化前需先完成对应行业分类初始化。",
+      "descriptionEn": "Initialize Scientific Research expert data template data for the configured categories in one step; initialize the matching industry categories first.",
+      "version": "1.0.0",
+      "sortOrder": 140,
+      "quickStart": false,
+      "requiredCategoryCodes": [
+        "expert-scientific-research-natural-science",
+        "expert-scientific-research-natural-science-physics",
+        "expert-scientific-research-natural-science-chemistry",
+        "expert-scientific-research-life-science",
+        "expert-scientific-research-life-science-biology",
+        "expert-scientific-research-life-science-medical-research",
+        "expert-scientific-research-engineering-science",
+        "expert-scientific-research-engineering-science-materials",
+        "expert-scientific-research-engineering-science-information-tech",
+        "expert-scientific-research-social-science",
+        "expert-scientific-research-social-science-economics",
+        "expert-scientific-research-social-science-management"
+      ],
+      "itemCount": 12,
+      "items": [
+        {
+          "itemCode": "expert-scientific-research-natural-science-advisor",
+          "categoryCode": "expert-scientific-research-natural-science",
+          "name": "自然科学顾问专家",
+          "nameEn": "Natural Sciences Consultant",
+          "description": "面向科学研究的自然科学领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Natural Sciences in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 10
+        },
+        {
+          "itemCode": "expert-scientific-research-natural-science-physics-advisor",
+          "categoryCode": "expert-scientific-research-natural-science-physics",
+          "name": "物理顾问专家",
+          "nameEn": "Physics Consultant",
+          "description": "面向科学研究的物理领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Physics in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 20
+        },
+        {
+          "itemCode": "expert-scientific-research-natural-science-chemistry-advisor",
+          "categoryCode": "expert-scientific-research-natural-science-chemistry",
+          "name": "化学顾问专家",
+          "nameEn": "Chemistry Consultant",
+          "description": "面向科学研究的化学领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Chemistry in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 30
+        },
+        {
+          "itemCode": "expert-scientific-research-life-science-advisor",
+          "categoryCode": "expert-scientific-research-life-science",
+          "name": "生命科学顾问专家",
+          "nameEn": "Life Sciences Consultant",
+          "description": "面向科学研究的生命科学领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Life Sciences in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 40
+        },
+        {
+          "itemCode": "expert-scientific-research-life-science-biology-advisor",
+          "categoryCode": "expert-scientific-research-life-science-biology",
+          "name": "生物学顾问专家",
+          "nameEn": "Biology Consultant",
+          "description": "面向科学研究的生物学领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Biology in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 50
+        },
+        {
+          "itemCode": "expert-scientific-research-life-science-medical-research-advisor",
+          "categoryCode": "expert-scientific-research-life-science-medical-research",
+          "name": "医学研究顾问专家",
+          "nameEn": "Medical Research Consultant",
+          "description": "面向科学研究的医学研究领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Medical Research in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 60
+        },
+        {
+          "itemCode": "expert-scientific-research-engineering-science-advisor",
+          "categoryCode": "expert-scientific-research-engineering-science",
+          "name": "工程科学顾问专家",
+          "nameEn": "Engineering Sciences Consultant",
+          "description": "面向科学研究的工程科学领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Engineering Sciences in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 70
+        },
+        {
+          "itemCode": "expert-scientific-research-engineering-science-materials-advisor",
+          "categoryCode": "expert-scientific-research-engineering-science-materials",
+          "name": "材料顾问专家",
+          "nameEn": "Materials Consultant",
+          "description": "面向科学研究的材料领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Materials in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 80
+        },
+        {
+          "itemCode": "expert-scientific-research-engineering-science-information-tech-advisor",
+          "categoryCode": "expert-scientific-research-engineering-science-information-tech",
+          "name": "信息技术顾问专家",
+          "nameEn": "Information Technology Consultant",
+          "description": "面向科学研究的信息技术领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Information Technology in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 90
+        },
+        {
+          "itemCode": "expert-scientific-research-social-science-advisor",
+          "categoryCode": "expert-scientific-research-social-science",
+          "name": "社会科学顾问专家",
+          "nameEn": "Social Sciences Consultant",
+          "description": "面向科学研究的社会科学领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Social Sciences in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 100
+        },
+        {
+          "itemCode": "expert-scientific-research-social-science-economics-advisor",
+          "categoryCode": "expert-scientific-research-social-science-economics",
+          "name": "经济学顾问专家",
+          "nameEn": "Economics Consultant",
+          "description": "面向科学研究的经济学领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Economics in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 110
+        },
+        {
+          "itemCode": "expert-scientific-research-social-science-management-advisor",
+          "categoryCode": "expert-scientific-research-social-science-management",
+          "name": "管理学顾问专家",
+          "nameEn": "Management Consultant",
+          "description": "面向科学研究的管理学领域专家，提供专业咨询、方案设计与落地建议。",
+          "descriptionEn": "Domain expert for Management in Scientific Research, providing consulting, solution design and execution guidance.",
+          "tags": [
+            "scientific-research"
+          ],
+          "sortOrder": 120
+        }
+      ]
+    }
+  ]
+}

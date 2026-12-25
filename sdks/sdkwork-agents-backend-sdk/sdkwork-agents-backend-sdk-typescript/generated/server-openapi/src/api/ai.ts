@@ -1,8 +1,57 @@
 import { backendApiPath } from './paths';
 import type { ApiRequestOptions, HttpClient } from '../http/client';
 
-import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryBulkStatusRequest, AgentCategoryBulkStatusResult, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentStatus, AgentSummary, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AgentVisibilityPolicy, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, BackendAgentUsageExport, BackendAgentUsageExportRequest, BackendAgentUsageRecord, BackendAgentUsageSummary, BulkAgentStatusRequest, BulkAgentStatusResult, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, ExpertCollectionRecord, ExpertDetailRecord, ExpertDivisionRecord, ExpertFeaturedShelfRecord, ExpertPersonaRecord, ExpertRecord, ExpertSummary, ExpertTeamRecord, ExpertTeamRolesUpdateRequest, ExpertTeamUpsertRequest, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest, UpdateAgentVisibilityPolicyRequest, UpsertFeaturedShelfCommand } from '../types';
+import type { ActivateAgentProviderBindingRequest, AgentAuditEvent, AgentCategoryBulkStatusRequest, AgentCategoryBulkStatusResult, AgentCategoryMoveRequest, AgentCategoryRecord, AgentCategoryTemplateApplyCommand, AgentCategoryTemplateApplyResult, AgentCategoryTemplateCatalog, AgentCategoryUpsertRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentStatus, AgentSummary, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AgentVisibilityPolicy, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, ArchiveAgentSessionRequest, AuditAction, BackendAgentUsageExport, BackendAgentUsageExportRequest, BackendAgentUsageRecord, BackendAgentUsageSummary, BulkAgentStatusRequest, BulkAgentStatusResult, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, ExecutionHostKind, ExecutionHostRecord, ExecutionHostStatus, ExecutionHostUpsertRequest, ExpertCollectionRecord, ExpertDetailRecord, ExpertDivisionRecord, ExpertFeaturedShelfRecord, ExpertPersonaRecord, ExpertPublicMarketPublicationRecord, ExpertRecord, ExpertSummary, ExpertTeamRecord, ExpertTeamRolesUpdateRequest, ExpertTeamUpsertRequest, Int64String, InvalidateAgentSessionCheckpointRequest, MediaToolConfigurationBody, MediaToolDirectoryEntry, ReconcileAgentTaskRunRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest, UpdateAgentStatusRequest, UpdateAgentVisibilityPolicyRequest, UpsertFeaturedShelfCommand } from '../types';
 
+
+export class AiAgentCategoriesTemplatesApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** Retrieve expert category templates (admin) */
+  async retrieve(requestOptions?: ApiRequestOptions): Promise<AgentCategoryTemplateCatalog> {
+    return this.client.request<AgentCategoryTemplateCatalog>(backendApiPath(`/ai/agent_categories/templates`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'item' });
+  }
+
+/** Apply an expert category template (admin) */
+  async apply(templateCode: string, body: AgentCategoryTemplateApplyCommand, requestOptions?: ApiRequestOptions): Promise<AgentCategoryTemplateApplyResult> {
+    return this.client.request<AgentCategoryTemplateApplyResult>(backendApiPath(`/ai/agent_categories/templates/${serializePathParameter(templateCode, { name: 'templateCode', style: 'simple', explode: false })}/apply`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
+  }
+}
+
+export interface AiAgentCategoriesPublicListParams {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+}
+
+export class AiAgentCategoriesPublicApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** List public-market expert categories (admin) */
+  async list(params?: AiAgentCategoriesPublicListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: AgentCategoryRecord[]; }> {
+    const query = buildQueryString([
+      { name: 'page', value: params?.page, style: 'form', explode: true, allowReserved: false },
+      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
+      { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<SdkWorkPageData & { items: AgentCategoryRecord[]; }>(appendQueryString(backendApiPath(`/ai/agent_categories/public`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
+  }
+
+/** Import one public-market expert category (admin) */
+  async import(categoryCode: string, requestOptions?: ApiRequestOptions): Promise<AgentCategoryRecord> {
+    return this.client.request<AgentCategoryRecord>(backendApiPath(`/ai/agent_categories/public/${serializePathParameter(categoryCode, { name: 'categoryCode', style: 'simple', explode: false })}/import`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, sdkworkUnwrapKind: 'item' });
+  }
+}
 
 export interface AiAgentCategoriesListParams {
   page?: number;
@@ -13,9 +62,13 @@ export interface AiAgentCategoriesListParams {
 
 export class AiAgentCategoriesApi {
   private client: HttpClient;
+  public readonly public: AiAgentCategoriesPublicApi;
+  public readonly templates: AiAgentCategoriesTemplatesApi;
 
   constructor(client: HttpClient) {
     this.client = client;
+    this.public = new AiAgentCategoriesPublicApi(client);
+    this.templates = new AiAgentCategoriesTemplatesApi(client);
   }
 
 
@@ -88,6 +141,38 @@ export class AiExecutionHostsApi {
   }
 }
 
+export interface AiAgentsFeaturedShelvesPublicListParams {
+  scope?: 'expert';
+  page?: number;
+  pageSize?: number;
+  q?: string;
+}
+
+export class AiAgentsFeaturedShelvesPublicApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** List public-market curated expert shelves (admin) */
+  async list(params?: AiAgentsFeaturedShelvesPublicListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: ExpertFeaturedShelfRecord[]; }> {
+    const query = buildQueryString([
+      { name: 'scope', value: params?.scope, style: 'form', explode: true, allowReserved: false },
+      { name: 'page', value: params?.page, style: 'form', explode: true, allowReserved: false },
+      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
+      { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<SdkWorkPageData & { items: ExpertFeaturedShelfRecord[]; }>(appendQueryString(backendApiPath(`/experts/featured_shelves/public`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
+  }
+
+/** Import one public-market curated expert shelf (admin) */
+  async import(shelfCode: string, requestOptions?: ApiRequestOptions): Promise<ExpertFeaturedShelfRecord> {
+    return this.client.request<ExpertFeaturedShelfRecord>(backendApiPath(`/experts/featured_shelves/public/${serializePathParameter(shelfCode, { name: 'shelfCode', style: 'simple', explode: false })}/import`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, sdkworkUnwrapKind: 'item' });
+  }
+}
+
 export interface AiAgentsFeaturedShelvesListParams {
   scope: 'expert';
   page?: number;
@@ -96,9 +181,11 @@ export interface AiAgentsFeaturedShelvesListParams {
 
 export class AiAgentsFeaturedShelvesApi {
   private client: HttpClient;
+  public readonly public: AiAgentsFeaturedShelvesPublicApi;
 
   constructor(client: HttpClient) {
     this.client = client;
+    this.public = new AiAgentsFeaturedShelvesPublicApi(client);
   }
 
 
@@ -266,6 +353,73 @@ export class AiAgentsExpertTeamsApi {
   }
 }
 
+export interface AiAgentsExpertsPublicPublicationsListParams {
+  page?: number;
+  pageSize?: number;
+}
+
+export class AiAgentsExpertsPublicPublicationsApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** List organization public-market expert publications (admin) */
+  async list(params?: AiAgentsExpertsPublicPublicationsListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: ExpertPublicMarketPublicationRecord[]; }> {
+    const query = buildQueryString([
+      { name: 'page', value: params?.page, style: 'form', explode: true, allowReserved: false },
+      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<SdkWorkPageData & { items: ExpertPublicMarketPublicationRecord[]; }>(appendQueryString(backendApiPath(`/ai/experts/public/publications`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
+  }
+}
+
+export interface AiAgentsExpertsPublicListParams {
+  page?: number;
+  pageSize?: number;
+  q?: string;
+  division?: string;
+}
+
+export class AiAgentsExpertsPublicApi {
+  private client: HttpClient;
+  public readonly publications: AiAgentsExpertsPublicPublicationsApi;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+    this.publications = new AiAgentsExpertsPublicPublicationsApi(client);
+  }
+
+
+/** List public-market experts (admin) */
+  async list(params?: AiAgentsExpertsPublicListParams, requestOptions?: ApiRequestOptions): Promise<SdkWorkPageData & { items: ExpertRecord[]; }> {
+    const query = buildQueryString([
+      { name: 'page', value: params?.page, style: 'form', explode: true, allowReserved: false },
+      { name: 'page_size', value: params?.pageSize, style: 'form', explode: true, allowReserved: false },
+      { name: 'q', value: params?.q, style: 'form', explode: true, allowReserved: false },
+      { name: 'division', value: params?.division, style: 'form', explode: true, allowReserved: false },
+    ]);
+    return this.client.request<SdkWorkPageData & { items: ExpertRecord[]; }>(appendQueryString(backendApiPath(`/ai/experts/public`), query), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'page' });
+  }
+
+/** Import one public-market expert (admin) */
+  async import(slug: string, requestOptions?: ApiRequestOptions): Promise<ExpertRecord> {
+    return this.client.request<ExpertRecord>(backendApiPath(`/ai/experts/public/${serializePathParameter(slug, { name: 'slug', style: 'simple', explode: false })}/import`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, sdkworkUnwrapKind: 'item' });
+  }
+
+/** Publish one organization expert to the public market (admin) */
+  async publish(slug: string, requestOptions?: ApiRequestOptions): Promise<ExpertPublicMarketPublicationRecord> {
+    return this.client.request<ExpertPublicMarketPublicationRecord>(backendApiPath(`/ai/experts/public/${serializePathParameter(slug, { name: 'slug', style: 'simple', explode: false })}/publish`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, sdkworkUnwrapKind: 'item' });
+  }
+
+/** Unpublish one organization expert from the public market (admin) */
+  async unpublish(slug: string, requestOptions?: ApiRequestOptions): Promise<{ accepted: boolean; }> {
+    return this.client.request<{ accepted: boolean; }>(backendApiPath(`/ai/experts/public/${serializePathParameter(slug, { name: 'slug', style: 'simple', explode: false })}/unpublish`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, sdkworkUnwrapKind: 'command' });
+  }
+}
+
 export interface AiAgentsExpertsSummaryRetrieveParams {
   q?: string;
   division?: string;
@@ -329,11 +483,13 @@ export class AiAgentsExpertsApi {
   private client: HttpClient;
   public readonly divisions: AiAgentsExpertsDivisionsApi;
   public readonly summary: AiAgentsExpertsSummaryApi;
+  public readonly public: AiAgentsExpertsPublicApi;
 
   constructor(client: HttpClient) {
     this.client = client;
     this.divisions = new AiAgentsExpertsDivisionsApi(client);
     this.summary = new AiAgentsExpertsSummaryApi(client);
+    this.public = new AiAgentsExpertsPublicApi(client);
   }
 
 

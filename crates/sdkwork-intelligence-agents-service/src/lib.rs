@@ -4,6 +4,7 @@ mod agent_turn;
 mod agent_turn_input_queue;
 mod api;
 mod application;
+mod category_templates;
 mod chat_agent_prompt;
 mod cloud_router_executor;
 mod context_grounding;

@@ -19,6 +19,10 @@ use crate::agent_category::{
     validate_category_placement, validate_upsert_command, AgentCategoryRecord, AgentCategoryStatus,
     UpsertAgentCategoryCommand,
 };
+use crate::category_templates::{
+    apply_category_template, category_template_catalog, ApplyCategoryTemplateCommand,
+    CategoryTemplateApplyResult, CategoryTemplateCatalog,
+};
 use crate::http::AgentHttpState;
 use crate::response::{
     finish_api_json, finish_api_response, no_content, ApiProblem, ApiResult, PageData, PageInfo,
@@ -130,6 +134,22 @@ pub(crate) fn routes() -> Router<AgentHttpState> {
             get(backend_list_agent_categories),
         )
         .route(
+            "/backend/v3/api/ai/agent_categories/public",
+            get(list_public_agent_categories),
+        )
+        .route(
+            "/backend/v3/api/ai/agent_categories/public/{categoryCode}/import",
+            post(import_public_agent_category),
+        )
+        .route(
+            "/backend/v3/api/ai/agent_categories/templates",
+            get(backend_retrieve_agent_category_templates),
+        )
+        .route(
+            "/backend/v3/api/ai/agent_categories/templates/{templateCode}/apply",
+            post(backend_apply_agent_category_template),
+        )
+        .route(
             "/backend/v3/api/ai/agent_categories/{categoryCode}",
             put(backend_upsert_agent_category).delete(backend_delete_agent_category),
         )
@@ -166,6 +186,113 @@ async fn backend_list_agent_categories(
             items.retain(|record| record.lifecycle_status == status);
         }
         Ok(paginate(items, &query))
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Public-market expert category page: the verified tenant's tenant-global
+/// (`organization_id = 0`) active `expert-*` categories.
+async fn list_public_agent_categories(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    query: Result<Query<AgentCategoryListQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let result: ApiResult<PageData<AgentCategoryRecord>> = async {
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let tenant_id = scope.tenant_id_u64()?;
+        let mut items = state
+            .agent_category_store
+            .list(tenant_id, 0)
+            .map_err(ApiProblem::from_kernel_error)?;
+        items.retain(|record| {
+            record.category_code.starts_with("expert-") && record.lifecycle_status.is_active()
+        });
+        if let Some(keyword) = normalize_keyword(query.q.as_deref()) {
+            items.retain(|record| category_matches(record, &keyword));
+        }
+        if let Some(raw_status) = query.status.as_deref() {
+            let status = parse_category_status(raw_status)?;
+            items.retain(|record| record.lifecycle_status == status);
+        }
+        Ok(paginate(items, &query))
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Clone one public-market expert category (with its public ancestor chain)
+/// into the caller's organization.
+async fn import_public_agent_category(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    path: Result<Path<AgentCategoryPathParams>, PathRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<AgentCategoryRecord>> = async {
+        let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
+        let scope = RequestScope::from_context(context.clone());
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
+        if organization_id == 0 {
+            return Err(ApiProblem::organization_access_denied(
+                "importing a public agent category requires an ORGANIZATION login",
+            ));
+        }
+        let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
+        let saved = state
+            .agent_category_store
+            .import_public_category(tenant_id, organization_id, operator_id, &path.category_code)
+            .map_err(ApiProblem::from_kernel_error)?;
+        Ok(ResourceData { item: saved })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Backend-maintained expert division category template catalog.
+async fn backend_retrieve_agent_category_templates(
+    Extension(web_ctx): Extension<WebRequestContext>,
+) -> Response {
+    let result: ApiResult<ResourceData<CategoryTemplateCatalog>> =
+        Ok(ResourceData { item: category_template_catalog() });
+    finish_api_json(&web_ctx, result)
+}
+
+#[derive(Debug, Deserialize)]
+pub struct AgentCategoryTemplatePathParams {
+    #[serde(rename = "templateCode")]
+    pub template_code: String,
+}
+
+/// Initializes one expert division category template into the caller's exact
+/// login scope.
+async fn backend_apply_agent_category_template(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    path: Result<Path<AgentCategoryTemplatePathParams>, PathRejection>,
+    body: Result<Json<ApplyCategoryTemplateCommand>, axum::extract::rejection::JsonRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<CategoryTemplateApplyResult>> = async {
+        let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
+        let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
+        let scope = RequestScope::from_context(context.clone());
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
+        let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
+        let saved = apply_category_template(
+            state.agent_category_store.as_ref(),
+            tenant_id,
+            organization_id,
+            operator_id,
+            &path.template_code,
+            body.locale.as_deref(),
+        )
+        .map_err(ApiProblem::from_kernel_error)?;
+        Ok(ResourceData { item: saved })
     }
     .await;
     finish_api_json(&web_ctx, result)

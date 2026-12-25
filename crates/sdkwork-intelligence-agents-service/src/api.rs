@@ -1566,6 +1566,18 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         operation_id: "agentCategories.list",
     },
     ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/agent_categories/templates",
+        tag: "ai",
+        operation_id: "agentCategories.templates.retrieve",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/backend/v3/api/ai/agent_categories/templates/{templateCode}/apply",
+        tag: "ai",
+        operation_id: "agentCategories.templates.apply",
+    },
+    ApiOperation {
         method: "PUT",
         path: "/backend/v3/api/ai/agent_categories/{categoryCode}",
         tag: "ai",
@@ -1624,6 +1636,60 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         path: "/backend/v3/api/ai/experts/summary",
         tag: "ai",
         operation_id: "agents.experts.summary.retrieve",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/experts/public",
+        tag: "ai",
+        operation_id: "agents.experts.public.list",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/backend/v3/api/ai/experts/public/{slug}/import",
+        tag: "ai",
+        operation_id: "agents.experts.public.import",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/experts/public/publications",
+        tag: "ai",
+        operation_id: "agents.experts.public.publications.list",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/backend/v3/api/ai/experts/public/{slug}/publish",
+        tag: "ai",
+        operation_id: "agents.experts.public.publish",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/backend/v3/api/ai/experts/public/{slug}/unpublish",
+        tag: "ai",
+        operation_id: "agents.experts.public.unpublish",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/backend/v3/api/ai/agent_categories/public/{categoryCode}/import",
+        tag: "ai",
+        operation_id: "agentCategories.public.import",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/agent_categories/public",
+        tag: "ai",
+        operation_id: "agentCategories.public.list",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/experts/featured_shelves/public",
+        tag: "ai",
+        operation_id: "agents.featuredShelves.public.list",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/backend/v3/api/experts/featured_shelves/public/{shelfCode}/import",
+        tag: "ai",
+        operation_id: "agents.featuredShelves.public.import",
     },
     ApiOperation {
         method: "GET",
@@ -2221,7 +2287,7 @@ mod tests {
 
         assert_eq!(AGENT_OPEN_API_OPERATIONS.len(), 56);
         assert_eq!(AGENT_APP_API_OPERATIONS.len(), 134);
-        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 90);
+        assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 101);
 
         assert_eq!(
             AGENT_OPEN_API_OPERATIONS.len(),

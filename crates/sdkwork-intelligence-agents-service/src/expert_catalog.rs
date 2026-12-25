@@ -90,6 +90,16 @@ pub struct ExpertRecord {
     pub allowed_role_codes: Vec<String>,
 }
 
+/// One source expert linked to its tenant-global public-market clone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExpertPublicMarketPublicationRecord {
+    pub source_slug: String,
+    pub source_agent_id: String,
+    pub public_slug: String,
+    pub public_agent_id: String,
+}
+
 /// The filters of one catalog page read, resolved before the page is selected.
 ///
 /// Pushing both into the page statement is what keeps `totalItems` exact: the
@@ -1080,6 +1090,106 @@ fn valid_expert_agent_id(value: &str) -> bool {
         })
 }
 
+/// Maximum catalog slug length that still fits the managed-agent identity
+/// (`agent.expert.<slug>` <= 128 characters).
+const PUBLIC_IMPORT_EXPERT_SLUG_MAX: usize = 112;
+
+/// Deterministic slug of one imported public expert inside an organization.
+///
+/// `ai_agent` identities are unique per tenant (`uk_ai_agent_tenant_agent_id`),
+/// so an organization clone cannot reuse the tenant-global slug. Deriving the
+/// clone slug from the source slug and the target organization id keeps a
+/// repeated import a conflict and lets shelf import reuse an already cloned
+/// expert deterministically.
+pub(crate) fn public_import_expert_slug(organization_id: u64, source_slug: &str) -> String {
+    let suffix = format!("-org-{organization_id}");
+    let max_base = PUBLIC_IMPORT_EXPERT_SLUG_MAX.saturating_sub(suffix.len());
+    let sanitized = source_slug
+        .chars()
+        .map(|character| {
+            if character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-' {
+                character
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>();
+    let mut base = sanitized
+        .trim_matches('-')
+        .chars()
+        .take(max_base)
+        .collect::<String>();
+    base = base.trim_end_matches('-').to_owned();
+    if base.is_empty() {
+        base = "expert".to_owned();
+    }
+    format!("{base}{suffix}")
+}
+
+/// Deterministic slug of one published public-market expert clone.
+///
+/// Organization experts are published into the verified tenant's tenant-global
+/// tier (`organization_id = 0`) without colliding with the source row's
+/// tenant-wide unique `agent_id`/`code`. Deriving the clone slug from the source
+/// slug and the publishing organization keeps repeated publishes and the
+/// derived clone identity deterministic.
+pub(crate) fn public_publish_expert_slug(organization_id: u64, source_slug: &str) -> String {
+    let suffix = format!("-public-{organization_id}");
+    let max_base = PUBLIC_IMPORT_EXPERT_SLUG_MAX.saturating_sub(suffix.len());
+    let sanitized = source_slug
+        .chars()
+        .map(|character| {
+            if character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-' {
+                character
+            } else {
+                '-'
+            }
+        })
+        .collect::<String>();
+    let mut base = sanitized
+        .trim_matches('-')
+        .chars()
+        .take(max_base)
+        .collect::<String>();
+    base = base.trim_end_matches('-').to_owned();
+    if base.is_empty() {
+        base = "expert".to_owned();
+    }
+    format!("{base}{suffix}")
+}
+
+/// Manifest rewrite of one public expert clone: its identity fields point at
+/// the new organization-owned managed agent while every other authored field
+/// is copied verbatim from the public source row.
+pub(crate) fn rewrite_imported_expert_manifest(
+    manifest: &mut serde_json::Value,
+    target_agent_id: &str,
+    target_code: &str,
+    target_slug: &str,
+) -> KernelResult<()> {
+    let object = manifest.as_object_mut().ok_or_else(|| {
+        KernelError::provider_error("expert_catalog_store", "expert manifest is not an object")
+    })?;
+    object.insert(
+        "agent_id".to_owned(),
+        serde_json::Value::String(target_agent_id.to_owned()),
+    );
+    object.insert(
+        "name".to_owned(),
+        serde_json::Value::String(target_code.to_owned()),
+    );
+    if let Some(expert) = object
+        .get_mut("expert")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        expert.insert(
+            "slug".to_owned(),
+            serde_json::Value::String(target_slug.to_owned()),
+        );
+    }
+    Ok(())
+}
+
 fn valid_role_code(value: &str) -> bool {
     let mut chars = value.chars();
     chars
@@ -1326,6 +1436,46 @@ pub trait ExpertCatalogStore: Send + Sync {
         organization_id: u64,
         shelf_code: &str,
     ) -> KernelResult<()>;
+
+    /// Clones one active tenant-global public expert (`organization_id = 0`)
+    /// into the caller's organization, including its translations, persona
+    /// bodies and editorial profile. The clone gets a fresh deterministic
+    /// organization-scoped slug/agent id; an existing clone conflicts, a
+    /// missing public source is not found.
+    fn import_public_expert(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        source_slug: &str,
+    ) -> KernelResult<ExpertRecord>;
+
+    /// Clones one organization-owned active expert into the verified tenant's
+    /// tenant-global public-market bucket (`organization_id = 0`), copying its
+    /// translations, personas, editorial profile and latest version.
+    fn publish_public_expert(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        source_slug: &str,
+    ) -> KernelResult<ExpertPublicMarketPublicationRecord>;
+
+    /// Removes the tenant-global public clone published from this
+    /// organization's expert; the source expert is untouched.
+    fn unpublish_public_expert(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        source_slug: &str,
+    ) -> KernelResult<()>;
+
+    /// Organization-owned experts currently linked to an active public clone.
+    fn public_expert_publications(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+    ) -> KernelResult<Vec<ExpertPublicMarketPublicationRecord>>;
 }
 
 /// Local-development catalog backing: empty by default, seeded explicitly by
@@ -1338,6 +1488,14 @@ pub struct InMemoryExpertCatalogStore {
     teams: Mutex<Vec<ExpertTeamRow>>,
     collections: Mutex<Vec<ExpertCollectionRow>>,
     role_restriction: std::sync::atomic::AtomicBool,
+    publications: Mutex<Vec<InMemoryExpertPublication>>,
+}
+
+#[derive(Clone)]
+struct InMemoryExpertPublication {
+    tenant_id: u64,
+    organization_id: u64,
+    record: ExpertPublicMarketPublicationRecord,
 }
 
 impl InMemoryExpertCatalogStore {
@@ -1786,6 +1944,212 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
                 && collection.collection_code == shelf_code)
         });
         Ok(())
+    }
+
+    fn import_public_expert(
+        &self,
+        _tenant_id: u64,
+        organization_id: u64,
+        _operator_id: u64,
+        source_slug: &str,
+    ) -> KernelResult<ExpertRecord> {
+        if organization_id == 0 {
+            return Err(KernelError::validation(
+                "importing a public expert requires an ORGANIZATION login",
+            ));
+        }
+        let target_slug = public_import_expert_slug(organization_id, source_slug);
+        let target_agent_id = format!("agent.expert.{target_slug}");
+        let source = {
+            let mut experts = self
+                .experts
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let source = experts
+                .iter()
+                .find(|expert| expert.slug == source_slug)
+                .cloned()
+                .ok_or_else(|| KernelError::not_found("public expert not found"))?;
+            if experts
+                .iter()
+                .any(|expert| expert.slug == target_slug || expert.agent_id == target_agent_id)
+            {
+                return Err(KernelError::conflict(format!(
+                    "expert already exists in this organization: {source_slug}"
+                )));
+            }
+            let mut clone = source.clone();
+            clone.slug = target_slug.clone();
+            clone.agent_id = target_agent_id.clone();
+            experts.push(clone.clone());
+            (source, clone)
+        };
+        let (source, clone) = source;
+        let mut personas = self
+            .personas
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let next_id = personas.iter().map(|persona| persona.id).max().unwrap_or(0) + 1;
+        let clones = personas
+            .iter()
+            .filter(|persona| persona.expert_agent_id == source.agent_id)
+            .cloned()
+            .enumerate()
+            .map(|(index, mut persona)| {
+                persona.id = next_id + index as i64;
+                persona.expert_agent_id = target_agent_id.clone();
+                persona.expert_slug = target_slug.clone();
+                persona
+            })
+            .collect::<Vec<_>>();
+        personas.extend(clones);
+        Ok(clone)
+    }
+
+    fn publish_public_expert(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        _operator_id: u64,
+        source_slug: &str,
+    ) -> KernelResult<ExpertPublicMarketPublicationRecord> {
+        if organization_id == 0 {
+            return Err(KernelError::validation(
+                "publishing an expert to the public market requires an ORGANIZATION login",
+            ));
+        }
+        let target_slug = public_publish_expert_slug(organization_id, source_slug);
+        let target_agent_id = format!("agent.expert.{target_slug}");
+        {
+            let publications = self
+                .publications
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if publications.iter().any(|entry| {
+                entry.tenant_id == tenant_id
+                    && entry.organization_id == organization_id
+                    && entry.record.source_slug == source_slug
+            }) {
+                return Err(KernelError::conflict(format!(
+                    "expert is already published to the public market: {source_slug}"
+                )));
+            }
+        }
+        let source = {
+            let mut experts = self
+                .experts
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let source = experts
+                .iter()
+                .find(|expert| expert.slug == source_slug)
+                .cloned()
+                .ok_or_else(|| KernelError::not_found("expert not found"))?;
+            if experts.iter().any(|expert| {
+                expert.slug == target_slug || expert.agent_id == target_agent_id
+            }) {
+                return Err(KernelError::conflict(format!(
+                    "expert already exists in the public market: {source_slug}"
+                )));
+            }
+            let mut clone = source.clone();
+            clone.slug = target_slug.clone();
+            clone.agent_id = target_agent_id.clone();
+            experts.push(clone.clone());
+            (source, clone)
+        };
+        let (source, clone) = source;
+        let mut personas = self
+            .personas
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let next_id = personas.iter().map(|persona| persona.id).max().unwrap_or(0) + 1;
+        let clones = personas
+            .iter()
+            .filter(|persona| persona.expert_agent_id == source.agent_id)
+            .cloned()
+            .enumerate()
+            .map(|(index, mut persona)| {
+                persona.id = next_id + index as i64;
+                persona.expert_agent_id = target_agent_id.clone();
+                persona.expert_slug = target_slug.clone();
+                persona
+            })
+            .collect::<Vec<_>>();
+        personas.extend(clones);
+        drop(personas);
+        let record = ExpertPublicMarketPublicationRecord {
+            source_slug: source.slug,
+            source_agent_id: source.agent_id,
+            public_slug: clone.slug,
+            public_agent_id: clone.agent_id,
+        };
+        self.publications
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push(InMemoryExpertPublication {
+                tenant_id,
+                organization_id,
+                record: record.clone(),
+            });
+        Ok(record)
+    }
+
+    fn unpublish_public_expert(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        source_slug: &str,
+    ) -> KernelResult<()> {
+        if organization_id == 0 {
+            return Err(KernelError::validation(
+                "unpublishing an expert from the public market requires an ORGANIZATION login",
+            ));
+        }
+        let record = {
+            let mut publications = self
+                .publications
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let Some(index) = publications.iter().position(|entry| {
+                entry.tenant_id == tenant_id
+                    && entry.organization_id == organization_id
+                    && entry.record.source_slug == source_slug
+            }) else {
+                return Err(KernelError::not_found(format!(
+                    "expert is not published to the public market: {source_slug}"
+                )));
+            };
+            publications.remove(index).record
+        };
+        self.experts
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .retain(|expert| {
+                expert.slug != record.public_slug && expert.agent_id != record.public_agent_id
+            });
+        self.personas
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .retain(|persona| persona.expert_agent_id != record.public_agent_id);
+        Ok(())
+    }
+
+    fn public_expert_publications(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+    ) -> KernelResult<Vec<ExpertPublicMarketPublicationRecord>> {
+        Ok(self
+            .publications
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .iter()
+            .filter(|entry| {
+                entry.tenant_id == tenant_id && entry.organization_id == organization_id
+            })
+            .map(|entry| entry.record.clone())
+            .collect())
     }
 }
 
@@ -3481,6 +3845,980 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         )?;
         self.mark_catalog_dirty();
         Ok(())
+    }
+
+    fn import_public_expert(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        source_slug: &str,
+    ) -> KernelResult<ExpertRecord> {
+        if organization_id == 0 {
+            return Err(KernelError::validation(
+                "importing a public expert requires an ORGANIZATION login",
+            ));
+        }
+        let target_slug = public_import_expert_slug(organization_id, source_slug);
+        let target_agent_id = format!("agent.expert.{target_slug}");
+        let target_code = format!("expert-{target_slug}");
+        let source = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT agent_id, code, display_name, description, \
+                        manifest_json::text AS manifest_json, manifest_schema_version, \
+                        default_code_task_intent_json::text AS default_code_task_intent_json, \
+                        implementation_provider_id, implementation_kind, implementation_type, \
+                        tags_json::text AS tags_json, allowed_role_codes::text AS allowed_role_codes \
+                 FROM ai_agent \
+                 WHERE tenant_id = $1 AND organization_id = 0 \
+                   AND deleted_at IS NULL AND status = 1 \
+                   AND manifest_json->>'domain' = 'experts' \
+                   AND manifest_json->>'manifest_type' = 'agent' \
+                   AND expert_slug = $2 \
+                 LIMIT 1"
+            ),
+            tenant_id as i64,
+            source_slug
+        )?
+        .ok_or_else(|| KernelError::not_found("public expert not found"))?;
+        let source_agent_id: String = source.try_get("agent_id").map_err(row_error)?;
+        let source_manifest_text: String = source.try_get("manifest_json").map_err(row_error)?;
+        let mut source_manifest: serde_json::Value = serde_json::from_str(&source_manifest_text)
+            .map_err(|error| {
+                KernelError::provider_error(
+                    "expert_catalog_store",
+                    format!("decode expert manifest: {error}"),
+                )
+            })?;
+        rewrite_imported_expert_manifest(
+            &mut source_manifest,
+            &target_agent_id,
+            &target_code,
+            &target_slug,
+        )?;
+        let target_manifest_text = serde_json::to_string(&source_manifest).map_err(|error| {
+            KernelError::provider_error(
+                "expert_catalog_store",
+                format!("encode expert manifest: {error}"),
+            )
+        })?;
+        let conflict = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT 1 FROM ai_agent \
+                 WHERE tenant_id = $1 AND (agent_id = $2 OR code = $3) \
+                 LIMIT 1"
+            ),
+            tenant_id as i64,
+            target_agent_id.as_str(),
+            target_code.as_str()
+        )?;
+        if conflict.is_some() {
+            return Err(KernelError::conflict(format!(
+                "expert already exists in this organization: {source_slug}"
+            )));
+        }
+        let translations = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT locale, field_name, value, version \
+                 FROM ai_expert_translation \
+                 WHERE tenant_id = $1 AND organization_id = 0 AND expert_agent_id = $2 \
+                 ORDER BY locale ASC, field_name ASC"
+            ),
+            tenant_id as i64,
+            source_agent_id.as_str()
+        )?;
+        let personas = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT locale, persona_text, content_sha256 \
+                 FROM ai_expert_persona \
+                 WHERE tenant_id = $1 AND organization_id = 0 AND expert_agent_id = $2 \
+                 ORDER BY locale ASC"
+            ),
+            tenant_id as i64,
+            source_agent_id.as_str()
+        )?;
+        let profile = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT usage_count, badge_code, sort_order, \
+                        to_char(published_at AT TIME ZONE 'UTC', \
+                            'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS published_at \
+                 FROM ai_expert_profile \
+                 WHERE tenant_id = $1 AND organization_id = 0 \
+                   AND expert_agent_id = $2 AND deleted_at IS NULL \
+                 LIMIT 1"
+            ),
+            tenant_id as i64,
+            source_agent_id.as_str()
+        )?;
+        let version_row = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT version_id, version_number, manifest_json::text AS manifest_json, \
+                        default_code_task_intent_json::text AS default_code_task_intent_json, \
+                        implementation_provider_id, implementation_kind, implementation_type, \
+                        description \
+                 FROM ai_agent_version \
+                 WHERE tenant_id = $1 AND organization_id = 0 AND agent_id = $2 \
+                 ORDER BY version_number DESC, id DESC \
+                 LIMIT 1"
+            ),
+            tenant_id as i64,
+            source_agent_id.as_str()
+        )?;
+        let uuid_material = format!(
+            "sdkwork.agents.storage.v1\nexpert-import\n{tenant_id}\n{organization_id}\n{target_slug}"
+        );
+        let agent_uuid = format!(
+            "expert.import.{}",
+            sdkwork_utils_rust::sha256_hash(uuid_material.as_bytes())
+        );
+        let agent_id = self.id_generator.next_id()? as i64;
+        let translation_ids = translations
+            .iter()
+            .map(|_| self.id_generator.next_id().map(|id| id as i64))
+            .collect::<KernelResult<Vec<_>>>()?;
+        let persona_ids = personas
+            .iter()
+            .map(|_| self.id_generator.next_id().map(|id| id as i64))
+            .collect::<KernelResult<Vec<_>>>()?;
+        let profile_id = if profile.is_some() {
+            Some(self.id_generator.next_id()? as i64)
+        } else {
+            None
+        };
+        let version_id_numeric = if version_row.is_some() {
+            Some(self.id_generator.next_id()? as i64)
+        } else {
+            None
+        };
+        let display_name: String = source.try_get("display_name").map_err(row_error)?;
+        let description: Option<String> = source.try_get("description").map_err(row_error)?;
+        let manifest_schema_version: Option<String> = source
+            .try_get("manifest_schema_version")
+            .map_err(row_error)?;
+        let default_code_task_intent_json: Option<String> = source
+            .try_get("default_code_task_intent_json")
+            .map_err(row_error)?;
+        let implementation_provider_id: Option<String> = source
+            .try_get("implementation_provider_id")
+            .map_err(row_error)?;
+        let implementation_kind: Option<String> =
+            source.try_get("implementation_kind").map_err(row_error)?;
+        let implementation_type: String =
+            source.try_get("implementation_type").map_err(row_error)?;
+        let tags_json: String = source.try_get("tags_json").map_err(row_error)?;
+        let allowed_role_codes: String = source.try_get("allowed_role_codes").map_err(row_error)?;
+        let mut translation_plans = Vec::new();
+        for (index, (row, new_id)) in translations.iter().zip(translation_ids).enumerate() {
+            translation_plans.push((
+                new_id,
+                format!("{agent_uuid}.tr.{index}"),
+                row.try_get::<String, _>("locale").map_err(row_error)?,
+                row.try_get::<String, _>("field_name").map_err(row_error)?,
+                row.try_get::<String, _>("value").map_err(row_error)?,
+                row.try_get::<i64, _>("version").map_err(row_error)?,
+            ));
+        }
+        let mut persona_plans = Vec::new();
+        for (index, (row, new_id)) in personas.iter().zip(persona_ids).enumerate() {
+            persona_plans.push((
+                new_id,
+                format!("{agent_uuid}.pa.{index}"),
+                row.try_get::<String, _>("locale").map_err(row_error)?,
+                row.try_get::<String, _>("persona_text")
+                    .map_err(row_error)?,
+                row.try_get::<String, _>("content_sha256")
+                    .map_err(row_error)?,
+            ));
+        }
+        let profile_plan = match (profile.as_ref(), profile_id) {
+            (Some(row), Some(id)) => Some((
+                id,
+                format!("{agent_uuid}.pf"),
+                row.try_get::<i32, _>("usage_count").map_err(row_error)?,
+                row.try_get::<Option<String>, _>("badge_code")
+                    .map_err(row_error)?,
+                row.try_get::<i32, _>("sort_order").map_err(row_error)?,
+                row.try_get::<Option<String>, _>("published_at")
+                    .map_err(row_error)?,
+            )),
+            _ => None,
+        };
+        let version_plan = match (version_row.as_ref(), version_id_numeric) {
+            (Some(row), Some(id)) => {
+                let version_manifest_text: String =
+                    row.try_get("manifest_json").map_err(row_error)?;
+                let mut version_manifest: serde_json::Value =
+                    serde_json::from_str(&version_manifest_text).map_err(|error| {
+                        KernelError::provider_error(
+                            "expert_catalog_store",
+                            format!("decode expert version manifest: {error}"),
+                        )
+                    })?;
+                rewrite_imported_expert_manifest(
+                    &mut version_manifest,
+                    &target_agent_id,
+                    &target_code,
+                    &target_slug,
+                )?;
+                let version_manifest_text =
+                    serde_json::to_string(&version_manifest).map_err(|error| {
+                        KernelError::provider_error(
+                            "expert_catalog_store",
+                            format!("encode expert version manifest: {error}"),
+                        )
+                    })?;
+                Some((
+                    id,
+                    row.try_get::<String, _>("version_id").map_err(row_error)?,
+                    row.try_get::<i64, _>("version_number").map_err(row_error)?,
+                    version_manifest_text,
+                    row.try_get::<Option<String>, _>("default_code_task_intent_json")
+                        .map_err(row_error)?,
+                    row.try_get::<Option<String>, _>("implementation_provider_id")
+                        .map_err(row_error)?,
+                    row.try_get::<Option<String>, _>("implementation_kind")
+                        .map_err(row_error)?,
+                    row.try_get::<Option<String>, _>("implementation_type")
+                        .map_err(row_error)?,
+                    row.try_get::<Option<String>, _>("description")
+                        .map_err(row_error)?,
+                ))
+            }
+            _ => None,
+        };
+        let pool = self.pool.clone();
+        let pg = pool.pool().clone();
+        let tenant_db = tenant_id as i64;
+        let organization_db = organization_id as i64;
+        let operator_db = operator_id as i64;
+        let target_agent_id_for_insert = target_agent_id.clone();
+        let target_code_for_insert = target_code.clone();
+        let target_manifest_for_insert = target_manifest_text.clone();
+        pool.run_kernel(async move {
+            let mut transaction = pg.begin().await?;
+            sqlx::query(
+                "INSERT INTO ai_agent (\
+                    id, uuid, tenant_id, organization_id, owner_user_id, agent_id, code, \
+                    display_name, description, manifest_json, manifest_schema_version, \
+                    default_code_task_intent_json, implementation_provider_id, \
+                    implementation_kind, implementation_type, status, visibility, \
+                    tags_json, allowed_role_codes, created_at, updated_at, deleted_at, version\
+                 ) VALUES (\
+                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11, $12::jsonb, \
+                    $13, $14, $15, 1, 1, $16::jsonb, $17::jsonb, \
+                    CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, 1\
+                 )",
+            )
+            .bind(agent_id)
+            .bind(agent_uuid.as_str())
+            .bind(tenant_db)
+            .bind(organization_db)
+            .bind(operator_db)
+            .bind(target_agent_id_for_insert.as_str())
+            .bind(target_code_for_insert.as_str())
+            .bind(display_name.as_str())
+            .bind(description.as_deref())
+            .bind(target_manifest_for_insert.as_str())
+            .bind(manifest_schema_version.as_deref())
+            .bind(default_code_task_intent_json.as_deref())
+            .bind(implementation_provider_id.as_deref())
+            .bind(implementation_kind.as_deref())
+            .bind(implementation_type.as_str())
+            .bind(tags_json.as_str())
+            .bind(allowed_role_codes.as_str())
+            .execute(&mut *transaction)
+            .await?;
+            for (id, uuid, locale, field_name, value, version) in &translation_plans {
+                sqlx::query(
+                    "INSERT INTO ai_expert_translation (\
+                        id, uuid, tenant_id, organization_id, expert_agent_id, locale, \
+                        field_name, value, version, created_at, updated_at\
+                     ) VALUES (\
+                        $1, $2, $3, $4, $5, $6, $7, $8, $9, \
+                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                     )",
+                )
+                .bind(id)
+                .bind(uuid.as_str())
+                .bind(tenant_db)
+                .bind(organization_db)
+                .bind(target_agent_id_for_insert.as_str())
+                .bind(locale.as_str())
+                .bind(field_name.as_str())
+                .bind(value.as_str())
+                .bind(version)
+                .execute(&mut *transaction)
+                .await?;
+            }
+            for (id, uuid, locale, persona_text, content_sha256) in &persona_plans {
+                sqlx::query(
+                    "INSERT INTO ai_expert_persona (\
+                        id, uuid, tenant_id, organization_id, expert_agent_id, locale, \
+                        persona_text, content_sha256, created_at, updated_at\
+                     ) VALUES (\
+                        $1, $2, $3, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                     )",
+                )
+                .bind(id)
+                .bind(uuid.as_str())
+                .bind(tenant_db)
+                .bind(organization_db)
+                .bind(target_agent_id_for_insert.as_str())
+                .bind(locale.as_str())
+                .bind(persona_text.as_str())
+                .bind(content_sha256.as_str())
+                .execute(&mut *transaction)
+                .await?;
+            }
+            if let Some((id, uuid, usage_count, badge_code, sort_order, published_at)) =
+                profile_plan
+            {
+                sqlx::query(
+                    "INSERT INTO ai_expert_profile (\
+                        id, uuid, tenant_id, organization_id, expert_agent_id, \
+                        usage_count, badge_code, sort_order, published_at, \
+                        created_by, updated_by, created_at, updated_at\
+                     ) VALUES (\
+                        $1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, \
+                        $10, $10, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                     )",
+                )
+                .bind(id)
+                .bind(uuid.as_str())
+                .bind(tenant_db)
+                .bind(organization_db)
+                .bind(target_agent_id_for_insert.as_str())
+                .bind(usage_count)
+                .bind(badge_code.as_deref())
+                .bind(sort_order)
+                .bind(published_at.as_deref())
+                .bind(operator_db)
+                .execute(&mut *transaction)
+                .await?;
+            }
+            if let Some((
+                id,
+                version_id,
+                version_number,
+                version_manifest,
+                version_default_intent,
+                version_provider_id,
+                version_implementation_kind,
+                version_implementation_type,
+                version_description,
+            )) = version_plan
+            {
+                sqlx::query(
+                    "INSERT INTO ai_agent_version (\
+                        id, tenant_id, organization_id, agent_id, version_id, version_number, \
+                        manifest_json, default_code_task_intent_json, implementation_provider_id, \
+                        implementation_kind, implementation_type, description, created_by, \
+                        created_at, activated_at\
+                     ) VALUES (\
+                        $1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13, \
+                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                     )",
+                )
+                .bind(id)
+                .bind(tenant_db)
+                .bind(organization_db)
+                .bind(target_agent_id_for_insert.as_str())
+                .bind(version_id.as_str())
+                .bind(version_number)
+                .bind(version_manifest.as_str())
+                .bind(version_default_intent.as_deref())
+                .bind(version_provider_id.as_deref())
+                .bind(version_implementation_kind.as_deref())
+                .bind(version_implementation_type.as_deref())
+                .bind(version_description.as_deref())
+                .bind(operator_db)
+                .execute(&mut *transaction)
+                .await?;
+            }
+            transaction.commit().await?;
+            Ok(())
+        })?;
+        self.mark_catalog_dirty();
+        self.expert_in(tenant_id, organization_id, &target_slug)?
+            .ok_or_else(|| KernelError::not_found("imported expert not found after write"))
+    }
+
+    fn publish_public_expert(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        operator_id: u64,
+        source_slug: &str,
+    ) -> KernelResult<ExpertPublicMarketPublicationRecord> {
+        if organization_id == 0 {
+            return Err(KernelError::validation(
+                "publishing an expert to the public market requires an ORGANIZATION login",
+            ));
+        }
+        let source = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT id, agent_id, code, display_name, description, \
+                        manifest_json::text AS manifest_json, manifest_schema_version, \
+                        default_code_task_intent_json::text AS default_code_task_intent_json, \
+                        implementation_provider_id, implementation_kind, implementation_type, \
+                        tags_json::text AS tags_json, allowed_role_codes::text AS allowed_role_codes, \
+                        public_market_public_id \
+                 FROM ai_agent \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND deleted_at IS NULL \
+                   AND status = 1 AND manifest_json->>'domain' = 'experts' \
+                   AND manifest_json->>'manifest_type' = 'agent' AND expert_slug = $3 \
+                 LIMIT 1"
+            ),
+            tenant_id as i64,
+            organization_id as i64,
+            source_slug
+        )?
+        .ok_or_else(|| KernelError::not_found("expert not found"))?;
+        let source_id: i64 = source.try_get("id").map_err(row_error)?;
+        let source_agent_id: String = source.try_get("agent_id").map_err(row_error)?;
+        let source_code: String = source.try_get("code").map_err(row_error)?;
+        let source_manifest_text: String = source.try_get("manifest_json").map_err(row_error)?;
+        let existing_public_id: i64 = source.try_get("public_market_public_id").map_err(row_error)?;
+        if existing_public_id != 0 {
+            return Err(KernelError::conflict(format!(
+                "expert is already published to the public market: {source_slug}"
+            )));
+        }
+        let target_slug = public_publish_expert_slug(organization_id, source_slug);
+        let target_agent_id = format!("agent.expert.{target_slug}");
+        let target_code = format!("expert-{target_slug}");
+        let mut target_manifest: serde_json::Value =
+            serde_json::from_str(&source_manifest_text).map_err(|error| {
+                KernelError::provider_error(
+                    "expert_catalog_store",
+                    format!("decode expert manifest: {error}"),
+                )
+            })?;
+        rewrite_imported_expert_manifest(
+            &mut target_manifest,
+            &target_agent_id,
+            &target_code,
+            &target_slug,
+        )?;
+        let target_manifest_text = serde_json::to_string(&target_manifest).map_err(|error| {
+            KernelError::provider_error(
+                "expert_catalog_store",
+                format!("encode expert manifest: {error}"),
+            )
+        })?;
+        let conflict = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT 1 FROM ai_agent \
+                 WHERE tenant_id = $1 AND (agent_id = $2 OR code = $3) \
+                 LIMIT 1"
+            ),
+            tenant_id as i64,
+            target_agent_id.as_str(),
+            target_code.as_str()
+        )?;
+        if conflict.is_some() {
+            return Err(KernelError::conflict(format!(
+                "expert already exists in the public market: {source_slug}"
+            )));
+        }
+        let translations = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT locale, field_name, value, version \
+                 FROM ai_expert_translation \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND expert_agent_id = $3 \
+                 ORDER BY locale ASC, field_name ASC"
+            ),
+            tenant_id as i64,
+            organization_id as i64,
+            source_agent_id.as_str()
+        )?;
+        let personas = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT locale, persona_text, content_sha256 \
+                 FROM ai_expert_persona \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND expert_agent_id = $3 \
+                 ORDER BY locale ASC"
+            ),
+            tenant_id as i64,
+            organization_id as i64,
+            source_agent_id.as_str()
+        )?;
+        let profile = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT usage_count, badge_code, sort_order, \
+                        to_char(published_at AT TIME ZONE 'UTC', \
+                            'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS published_at \
+                 FROM ai_expert_profile \
+                 WHERE tenant_id = $1 AND organization_id = $2 \
+                   AND expert_agent_id = $3 AND deleted_at IS NULL \
+                 LIMIT 1"
+            ),
+            tenant_id as i64,
+            organization_id as i64,
+            source_agent_id.as_str()
+        )?;
+        let version_row = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT version_id, version_number, manifest_json::text AS manifest_json, \
+                        default_code_task_intent_json::text AS default_code_task_intent_json, \
+                        implementation_provider_id, implementation_kind, implementation_type, description \
+                 FROM ai_agent_version \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND agent_id = $3 \
+                 ORDER BY version_number DESC, id DESC \
+                 LIMIT 1"
+            ),
+            tenant_id as i64,
+            organization_id as i64,
+            source_agent_id.as_str()
+        )?;
+        let uuid_material = format!(
+            "sdkwork.agents.storage.v1\nexpert-publish\n{tenant_id}\n{organization_id}\n{target_slug}"
+        );
+        let agent_uuid = format!(
+            "expert.publish.{}",
+            sdkwork_utils_rust::sha256_hash(uuid_material.as_bytes())
+        );
+        let agent_id = self.id_generator.next_id()? as i64;
+        let translation_ids = translations
+            .iter()
+            .map(|_| self.id_generator.next_id().map(|id| id as i64))
+            .collect::<KernelResult<Vec<_>>>()?;
+        let persona_ids = personas
+            .iter()
+            .map(|_| self.id_generator.next_id().map(|id| id as i64))
+            .collect::<KernelResult<Vec<_>>>()?;
+        let profile_id = if profile.is_some() {
+            Some(self.id_generator.next_id()? as i64)
+        } else {
+            None
+        };
+        let version_id_numeric = if version_row.is_some() {
+            Some(self.id_generator.next_id()? as i64)
+        } else {
+            None
+        };
+        let display_name: String = source.try_get("display_name").map_err(row_error)?;
+        let description: Option<String> = source.try_get("description").map_err(row_error)?;
+        let manifest_schema_version: Option<String> =
+            source.try_get("manifest_schema_version").map_err(row_error)?;
+        let default_code_task_intent_json: Option<String> = source
+            .try_get("default_code_task_intent_json")
+            .map_err(row_error)?;
+        let implementation_provider_id: Option<String> =
+            source.try_get("implementation_provider_id").map_err(row_error)?;
+        let implementation_kind: Option<String> =
+            source.try_get("implementation_kind").map_err(row_error)?;
+        let implementation_type: String = source.try_get("implementation_type").map_err(row_error)?;
+        let tags_json: String = source.try_get("tags_json").map_err(row_error)?;
+        let allowed_role_codes: String =
+            source.try_get("allowed_role_codes").map_err(row_error)?;
+        let mut translation_plans = Vec::new();
+        for (index, (row, new_id)) in translations.iter().zip(translation_ids).enumerate() {
+            translation_plans.push((
+                new_id,
+                format!("{agent_uuid}.tr.{index}"),
+                row.try_get::<String, _>("locale").map_err(row_error)?,
+                row.try_get::<String, _>("field_name").map_err(row_error)?,
+                row.try_get::<String, _>("value").map_err(row_error)?,
+                row.try_get::<i64, _>("version").map_err(row_error)?,
+            ));
+        }
+        let mut persona_plans = Vec::new();
+        for (index, (row, new_id)) in personas.iter().zip(persona_ids).enumerate() {
+            persona_plans.push((
+                new_id,
+                format!("{agent_uuid}.pa.{index}"),
+                row.try_get::<String, _>("locale").map_err(row_error)?,
+                row.try_get::<String, _>("persona_text").map_err(row_error)?,
+                row.try_get::<String, _>("content_sha256").map_err(row_error)?,
+            ));
+        }
+        let profile_plan = match (profile.as_ref(), profile_id) {
+            (Some(row), Some(id)) => Some((
+                id,
+                format!("{agent_uuid}.pf"),
+                row.try_get::<i32, _>("usage_count").map_err(row_error)?,
+                row.try_get::<Option<String>, _>("badge_code").map_err(row_error)?,
+                row.try_get::<i32, _>("sort_order").map_err(row_error)?,
+                row.try_get::<Option<String>, _>("published_at").map_err(row_error)?,
+            )),
+            _ => None,
+        };
+        let version_plan = match (version_row.as_ref(), version_id_numeric) {
+            (Some(row), Some(id)) => {
+                let version_manifest_text: String =
+                    row.try_get("manifest_json").map_err(row_error)?;
+                let mut version_manifest: serde_json::Value =
+                    serde_json::from_str(&version_manifest_text).map_err(|error| {
+                        KernelError::provider_error(
+                            "expert_catalog_store",
+                            format!("decode expert version manifest: {error}"),
+                        )
+                    })?;
+                rewrite_imported_expert_manifest(
+                    &mut version_manifest,
+                    &target_agent_id,
+                    &target_code,
+                    &target_slug,
+                )?;
+                let version_manifest_text =
+                    serde_json::to_string(&version_manifest).map_err(|error| {
+                        KernelError::provider_error(
+                            "expert_catalog_store",
+                            format!("encode expert version manifest: {error}"),
+                        )
+                    })?;
+                Some((
+                    id,
+                    row.try_get::<String, _>("version_id").map_err(row_error)?,
+                    row.try_get::<i64, _>("version_number").map_err(row_error)?,
+                    version_manifest_text,
+                    row.try_get::<Option<String>, _>("default_code_task_intent_json")
+                        .map_err(row_error)?,
+                    row.try_get::<Option<String>, _>("implementation_provider_id")
+                        .map_err(row_error)?,
+                    row.try_get::<Option<String>, _>("implementation_kind")
+                        .map_err(row_error)?,
+                    row.try_get::<Option<String>, _>("implementation_type")
+                        .map_err(row_error)?,
+                    row.try_get::<Option<String>, _>("description")
+                        .map_err(row_error)?,
+                ))
+            }
+            _ => None,
+        };
+        let source_agent_id_for_record = source_agent_id.clone();
+        let source_code_for_log = source_code.clone();
+        let target_agent_id_for_insert = target_agent_id.clone();
+        let target_code_for_insert = target_code.clone();
+        let target_manifest_for_insert = target_manifest_text.clone();
+        let pool = self.pool.clone();
+        let pg = pool.pool().clone();
+        let tenant_db = tenant_id as i64;
+        let organization_db = organization_id as i64;
+        let operator_db = operator_id as i64;
+        let linked_rows = pool.run_kernel(async move {
+            let mut transaction = pg.begin().await?;
+            sqlx::query(
+                "INSERT INTO ai_agent (\
+                    id, uuid, tenant_id, organization_id, owner_user_id, agent_id, code, \
+                    display_name, description, manifest_json, manifest_schema_version, \
+                    default_code_task_intent_json, implementation_provider_id, \
+                    implementation_kind, implementation_type, status, visibility, \
+                    tags_json, allowed_role_codes, created_at, updated_at, deleted_at, version, \
+                    public_market_source_organization_id, public_market_source_agent_id\
+                 ) VALUES (\
+                    $1, $2, $3, 0, $4, $5, $6, $7, $8, $9::jsonb, $10, $11::jsonb, \
+                    $12, $13, $14, 1, 3, $15::jsonb, $16::jsonb, \
+                    CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL, 1, $17, $18\
+                 )",
+            )
+            .bind(agent_id)
+            .bind(agent_uuid.as_str())
+            .bind(tenant_db)
+            .bind(operator_db)
+            .bind(target_agent_id_for_insert.as_str())
+            .bind(target_code_for_insert.as_str())
+            .bind(display_name.as_str())
+            .bind(description.as_deref())
+            .bind(target_manifest_for_insert.as_str())
+            .bind(manifest_schema_version.as_deref())
+            .bind(default_code_task_intent_json.as_deref())
+            .bind(implementation_provider_id.as_deref())
+            .bind(implementation_kind.as_deref())
+            .bind(implementation_type.as_str())
+            .bind(tags_json.as_str())
+            .bind(allowed_role_codes.as_str())
+            .bind(organization_db)
+            .bind(source_id)
+            .execute(&mut *transaction)
+            .await?;
+            for (id, uuid, locale, field_name, value, version) in &translation_plans {
+                sqlx::query(
+                    "INSERT INTO ai_expert_translation (\
+                        id, uuid, tenant_id, organization_id, expert_agent_id, locale, \
+                        field_name, value, version, created_at, updated_at\
+                     ) VALUES (\
+                        $1, $2, $3, 0, $4, $5, $6, $7, $8, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                     )",
+                )
+                .bind(id)
+                .bind(uuid.as_str())
+                .bind(tenant_db)
+                .bind(target_agent_id_for_insert.as_str())
+                .bind(locale.as_str())
+                .bind(field_name.as_str())
+                .bind(value.as_str())
+                .bind(version)
+                .execute(&mut *transaction)
+                .await?;
+            }
+            for (id, uuid, locale, persona_text, content_sha256) in &persona_plans {
+                sqlx::query(
+                    "INSERT INTO ai_expert_persona (\
+                        id, uuid, tenant_id, organization_id, expert_agent_id, locale, \
+                        persona_text, content_sha256, created_at, updated_at\
+                     ) VALUES (\
+                        $1, $2, $3, 0, $4, $5, $6, $7, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                     )",
+                )
+                .bind(id)
+                .bind(uuid.as_str())
+                .bind(tenant_db)
+                .bind(target_agent_id_for_insert.as_str())
+                .bind(locale.as_str())
+                .bind(persona_text.as_str())
+                .bind(content_sha256.as_str())
+                .execute(&mut *transaction)
+                .await?;
+            }
+            if let Some((id, uuid, usage_count, badge_code, sort_order, published_at)) =
+                profile_plan
+            {
+                sqlx::query(
+                    "INSERT INTO ai_expert_profile (\
+                        id, uuid, tenant_id, organization_id, expert_agent_id, \
+                        usage_count, badge_code, sort_order, published_at, \
+                        created_by, updated_by, created_at, updated_at\
+                     ) VALUES (\
+                        $1, $2, $3, 0, $4, $5, $6, $7, $8::timestamptz, \
+                        $9, $9, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                     )",
+                )
+                .bind(id)
+                .bind(uuid.as_str())
+                .bind(tenant_db)
+                .bind(target_agent_id_for_insert.as_str())
+                .bind(usage_count)
+                .bind(badge_code.as_deref())
+                .bind(sort_order)
+                .bind(published_at.as_deref())
+                .bind(operator_db)
+                .execute(&mut *transaction)
+                .await?;
+            }
+            if let Some((
+                id,
+                version_id,
+                version_number,
+                version_manifest,
+                version_default_intent,
+                version_provider_id,
+                version_implementation_kind,
+                version_implementation_type,
+                version_description,
+            )) = version_plan
+            {
+                sqlx::query(
+                    "INSERT INTO ai_agent_version (\
+                        id, tenant_id, organization_id, agent_id, version_id, version_number, \
+                        manifest_json, default_code_task_intent_json, implementation_provider_id, \
+                        implementation_kind, implementation_type, description, created_by, \
+                        created_at, activated_at\
+                     ) VALUES (\
+                        $1, $2, 0, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11, $12, \
+                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
+                     )",
+                )
+                .bind(id)
+                .bind(tenant_db)
+                .bind(target_agent_id_for_insert.as_str())
+                .bind(version_id.as_str())
+                .bind(version_number)
+                .bind(version_manifest.as_str())
+                .bind(version_default_intent.as_deref())
+                .bind(version_provider_id.as_deref())
+                .bind(version_implementation_kind.as_deref())
+                .bind(version_implementation_type.as_deref())
+                .bind(version_description.as_deref())
+                .bind(operator_db)
+                .execute(&mut *transaction)
+                .await?;
+            }
+            let linked = sqlx::query(
+                "UPDATE ai_agent SET public_market_public_id = $4, version = version + 1, \
+                        updated_at = CURRENT_TIMESTAMP \
+                 WHERE id = $1 AND tenant_id = $2 AND organization_id = $3 \
+                   AND deleted_at IS NULL AND public_market_public_id = 0",
+            )
+            .bind(source_id)
+            .bind(tenant_db)
+            .bind(organization_db)
+            .bind(agent_id)
+            .execute(&mut *transaction)
+            .await?;
+            let affected = linked.rows_affected();
+            transaction.commit().await?;
+            Ok(affected)
+        })?;
+        if linked_rows != 1 {
+            return Err(KernelError::conflict(format!(
+                "expert changed while publishing: {source_code_for_log}"
+            )));
+        }
+        self.mark_catalog_dirty();
+        Ok(ExpertPublicMarketPublicationRecord {
+            source_slug: source_slug.to_owned(),
+            source_agent_id: source_agent_id_for_record,
+            public_slug: target_slug,
+            public_agent_id: target_agent_id,
+        })
+    }
+
+    fn unpublish_public_expert(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+        source_slug: &str,
+    ) -> KernelResult<()> {
+        if organization_id == 0 {
+            return Err(KernelError::validation(
+                "unpublishing an expert from the public market requires an ORGANIZATION login",
+            ));
+        }
+        let source = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT id, public_market_public_id FROM ai_agent \
+                 WHERE tenant_id = $1 AND organization_id = $2 AND deleted_at IS NULL \
+                   AND manifest_json->>'domain' = 'experts' \
+                   AND manifest_json->>'manifest_type' = 'agent' AND expert_slug = $3 \
+                 LIMIT 1"
+            ),
+            tenant_id as i64,
+            organization_id as i64,
+            source_slug
+        )?
+        .ok_or_else(|| KernelError::not_found("expert not found"))?;
+        let source_id: i64 = source.try_get("id").map_err(row_error)?;
+        let public_id: i64 = source.try_get("public_market_public_id").map_err(row_error)?;
+        if public_id == 0 {
+            return Err(KernelError::not_found(format!(
+                "expert is not published to the public market: {source_slug}"
+            )));
+        }
+        let public_row = crate::pg_query_optional!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT agent_id FROM ai_agent \
+                 WHERE id = $1 AND tenant_id = $2 AND organization_id = 0 \
+                   AND public_market_source_organization_id = $3 \
+                   AND public_market_source_agent_id = $4 AND deleted_at IS NULL \
+                 LIMIT 1"
+            ),
+            public_id,
+            tenant_id as i64,
+            organization_id as i64,
+            source_id
+        )?
+        .ok_or_else(|| KernelError::not_found(format!(
+            "expert is not published to the public market: {source_slug}"
+        )))?;
+        let public_agent_id: String = public_row.try_get("agent_id").map_err(row_error)?;
+        let pool = self.pool.clone();
+        let pg = pool.pool().clone();
+        let tenant_db = tenant_id as i64;
+        let organization_db = organization_id as i64;
+        let deleted_rows = pool.run_kernel(async move {
+            let mut transaction = pg.begin().await?;
+            for sql in [
+                "DELETE FROM ai_expert_translation \
+                 WHERE tenant_id = $1 AND organization_id = 0 AND expert_agent_id = $2",
+                "DELETE FROM ai_expert_persona \
+                 WHERE tenant_id = $1 AND organization_id = 0 AND expert_agent_id = $2",
+                "DELETE FROM ai_expert_profile \
+                 WHERE tenant_id = $1 AND organization_id = 0 AND expert_agent_id = $2",
+                "DELETE FROM ai_agent_version \
+                 WHERE tenant_id = $1 AND organization_id = 0 AND agent_id = $2",
+            ] {
+                sqlx::query(sql)
+                    .bind(tenant_db)
+                    .bind(public_agent_id.as_str())
+                    .execute(&mut *transaction)
+                    .await?;
+            }
+            let deleted = sqlx::query(
+                "DELETE FROM ai_agent \
+                 WHERE id = $1 AND tenant_id = $2 AND organization_id = 0 \
+                   AND public_market_source_organization_id = $3 \
+                   AND public_market_source_agent_id = $4",
+            )
+            .bind(public_id)
+            .bind(tenant_db)
+            .bind(organization_db)
+            .bind(source_id)
+            .execute(&mut *transaction)
+            .await?;
+            let affected = deleted.rows_affected();
+            if affected == 1 {
+                sqlx::query(
+                    "UPDATE ai_agent SET public_market_public_id = 0, version = version + 1, \
+                            updated_at = CURRENT_TIMESTAMP \
+                     WHERE id = $1 AND tenant_id = $2 AND organization_id = $3 \
+                       AND deleted_at IS NULL",
+                )
+                .bind(source_id)
+                .bind(tenant_db)
+                .bind(organization_db)
+                .execute(&mut *transaction)
+                .await?;
+                transaction.commit().await?;
+            } else {
+                transaction.rollback().await?;
+            }
+            Ok(affected)
+        })?;
+        if deleted_rows != 1 {
+            return Err(KernelError::not_found("public expert clone not found"));
+        }
+        self.mark_catalog_dirty();
+        Ok(())
+    }
+
+    fn public_expert_publications(
+        &self,
+        tenant_id: u64,
+        organization_id: u64,
+    ) -> KernelResult<Vec<ExpertPublicMarketPublicationRecord>> {
+        let rows = crate::pg_query!(
+            self.pool,
+            sqlx::AssertSqlSafe(
+                "SELECT p.agent_id AS source_agent_id, p.expert_slug AS source_slug, \
+                        a.agent_id AS public_agent_id, a.expert_slug AS public_slug \
+                 FROM ai_agent p \
+                 JOIN ai_agent a ON a.id = p.public_market_public_id \
+                   AND a.tenant_id = p.tenant_id AND a.organization_id = 0 \
+                   AND a.deleted_at IS NULL \
+                 WHERE p.tenant_id = $1 AND p.organization_id = $2 \
+                   AND p.deleted_at IS NULL AND p.public_market_public_id <> 0 \
+                   AND p.manifest_json->>'domain' = 'experts' \
+                 ORDER BY p.id ASC"
+            ),
+            tenant_id as i64,
+            organization_id as i64
+        )?;
+        rows.iter()
+            .map(|row| {
+                Ok(ExpertPublicMarketPublicationRecord {
+                    source_slug: row.try_get("source_slug").map_err(row_error)?,
+                    source_agent_id: row.try_get("source_agent_id").map_err(row_error)?,
+                    public_slug: row.try_get("public_slug").map_err(row_error)?,
+                    public_agent_id: row.try_get("public_agent_id").map_err(row_error)?,
+                })
+            })
+            .collect()
     }
 }
 
@@ -5191,5 +6529,163 @@ mod tests {
         assert_eq!(60, EXPERT_CATALOG_REFRESH_DEFAULT_SECONDS);
         assert!(!CatalogRefreshConfig::new(0).enabled());
         assert!(CatalogRefreshConfig::new(EXPERT_CATALOG_REFRESH_DEFAULT_SECONDS).enabled());
+    }
+
+    #[test]
+    fn public_import_slug_is_deterministic_scoped_and_bounded() {
+        let slug = public_import_expert_slug(77, "product-manager");
+        assert_eq!(slug, "product-manager-org-77");
+        assert_eq!(slug, public_import_expert_slug(77, "product-manager"));
+        assert_ne!(slug, public_import_expert_slug(78, "product-manager"));
+        let long_source = "a".repeat(200);
+        let bounded = public_import_expert_slug(77, &long_source);
+        assert!(bounded.len() <= PUBLIC_IMPORT_EXPERT_SLUG_MAX);
+        assert!(bounded.ends_with("-org-77"));
+        assert_eq!(public_import_expert_slug(77, "!!!"), "expert-org-77");
+    }
+
+    #[test]
+    fn rewrite_imported_expert_manifest_updates_only_identity_fields() {
+        let mut manifest = serde_json::json!({
+            "domain": "experts",
+            "agent_id": "agent.expert.source",
+            "name": "expert-source",
+            "display_name": "Source Expert",
+            "expert": {
+                "slug": "source",
+                "division_code": "design",
+                "emoji": "🎨"
+            }
+        });
+        rewrite_imported_expert_manifest(
+            &mut manifest,
+            "agent.expert.target-org-9",
+            "expert-target-org-9",
+            "target-org-9",
+        )
+        .expect("manifest rewrite");
+        assert_eq!(manifest["agent_id"], "agent.expert.target-org-9");
+        assert_eq!(manifest["name"], "expert-target-org-9");
+        assert_eq!(manifest["display_name"], "Source Expert");
+        assert_eq!(manifest["expert"]["slug"], "target-org-9");
+        assert_eq!(manifest["expert"]["division_code"], "design");
+    }
+
+    #[test]
+    fn in_memory_import_clones_public_expert_and_conflicts_on_repeat() {
+        let store = InMemoryExpertCatalogStore::new()
+            .with_experts(vec![expert("product-manager", "product")])
+            .with_personas(vec![ExpertPersonaRecord {
+                id: 1,
+                created_at: "2026-11-20T00:00:00.000Z".to_owned(),
+                expert_agent_id: "agent.expert.product-manager".to_owned(),
+                expert_slug: "product-manager".to_owned(),
+                locale: "zh-CN".to_owned(),
+                persona_text: "product manager persona".to_owned(),
+                content_sha256: "a".repeat(64),
+            }]);
+        let imported = store
+            .import_public_expert(100_001, 77, 9, "product-manager")
+            .expect("import expert");
+        assert_eq!(imported.slug, "product-manager-org-77");
+        assert_eq!(imported.agent_id, "agent.expert.product-manager-org-77");
+        assert_eq!(imported.name, "expert product-manager");
+        assert_eq!(imported.usage_count, 12_800);
+        let persona = store
+            .persona(100_001, 77, "agent.expert.product-manager-org-77", "zh-CN")
+            .expect("persona")
+            .expect("cloned persona");
+        assert_eq!(persona.persona_text, "product manager persona");
+        assert_eq!(persona.expert_slug, "product-manager-org-77");
+        let conflict = store
+            .import_public_expert(100_001, 77, 9, "product-manager")
+            .expect_err("repeat import conflicts");
+        assert_eq!(
+            conflict.kind(),
+            sdkwork_agent_kernel::KernelErrorKind::Conflict
+        );
+        assert_eq!(
+            store
+                .import_public_expert(100_001, 77, 9, "missing")
+                .unwrap_err()
+                .kind(),
+            sdkwork_agent_kernel::KernelErrorKind::ValidationError
+        );
+    }
+
+    #[test]
+    fn in_memory_publish_and_unpublish_public_expert_clone_with_publications() {
+        let store = InMemoryExpertCatalogStore::new()
+            .with_experts(vec![expert("org-expert", "product")])
+            .with_personas(vec![ExpertPersonaRecord {
+                id: 1,
+                created_at: "2026-11-20T00:00:00.000Z".to_owned(),
+                expert_agent_id: "agent.expert.org-expert".to_owned(),
+                expert_slug: "org-expert".to_owned(),
+                locale: "zh-CN".to_owned(),
+                persona_text: "org persona".to_owned(),
+                content_sha256: "a".repeat(64),
+            }]);
+        let publication = store
+            .publish_public_expert(100_001, 77, 9, "org-expert")
+            .expect("publish expert");
+        assert_eq!(publication.public_slug, "org-expert-public-77");
+        assert_eq!(
+            publication.public_agent_id,
+            "agent.expert.org-expert-public-77"
+        );
+        assert_eq!(store.publications.lock().unwrap().len(), 1);
+        let published = store
+            .publications.lock()
+            .unwrap()
+            .first()
+            .cloned()
+            .expect("publication link");
+        assert_eq!(published.organization_id, 77);
+        assert_eq!(
+            store
+                .persona(100_001, 0, "agent.expert.org-expert-public-77", "zh-CN")
+                .expect("persona lookup")
+                .expect("cloned persona")
+                .expert_slug,
+            "org-expert-public-77"
+        );
+        assert_eq!(
+            store
+                .publish_public_expert(100_001, 77, 9, "org-expert")
+                .expect_err("repeat publish conflicts")
+                .kind(),
+            sdkwork_agent_kernel::KernelErrorKind::Conflict
+        );
+        assert_eq!(
+            store
+                .publish_public_expert(100_001, 0, 9, "org-expert")
+                .expect_err("tenant login rejected")
+                .kind(),
+            sdkwork_agent_kernel::KernelErrorKind::ValidationError
+        );
+        let listed = store
+            .public_expert_publications(100_001, 77)
+            .expect("publications");
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].source_slug, "org-expert");
+        store
+            .unpublish_public_expert(100_001, 77, "org-expert")
+            .expect("unpublish expert");
+        assert!(store
+            .public_expert_publications(100_001, 77)
+            .expect("publications")
+            .is_empty());
+        assert!(store
+            .expert(100_001, 0, "org-expert-public-77")
+            .expect("expert lookup")
+            .is_none());
+        assert_eq!(
+            store
+                .unpublish_public_expert(100_001, 77, "org-expert")
+                .expect_err("repeat unpublish missing")
+                .kind(),
+            sdkwork_agent_kernel::KernelErrorKind::ValidationError
+        );
     }
 }

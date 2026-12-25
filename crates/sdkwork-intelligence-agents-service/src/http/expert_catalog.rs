@@ -15,17 +15,20 @@
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, Query, State};
 use axum::response::Response;
-use axum::routing::{get, put};
+use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
+use sdkwork_agent_kernel::KernelErrorKind;
 use sdkwork_utils_rust::data_visibility::VisibilityViewer;
 use sdkwork_web_core::{WebApiSurface, WebRequestContext};
 use serde::{Deserialize, Serialize};
 
 use crate::expert_catalog::{
-    normalize_catalog_locale, persona_locale_candidates, summarize_expert_rows, ExpertCatalogStore,
-    ExpertCollectionRow, ExpertDivisionRecord, ExpertFeaturedShelfCommand,
-    ExpertFeaturedShelfRecord, ExpertPageFilter, ExpertPersonaRecord, ExpertRecord,
-    ExpertTeamCommand, ExpertTeamMemberRow, ExpertTeamRow, EXPERT_CATALOG_LOCALES,
+    normalize_catalog_locale, persona_locale_candidates, public_import_expert_slug,
+    summarize_expert_rows, validate_shelf_code, ExpertCatalogStore, ExpertCollectionRow,
+    ExpertDivisionRecord, ExpertFeaturedShelfCommand, ExpertFeaturedShelfMemberCommand,
+    ExpertFeaturedShelfRecord, ExpertPageFilter, ExpertPersonaRecord,
+    ExpertPublicMarketPublicationRecord, ExpertRecord, ExpertTeamCommand, ExpertTeamMemberRow,
+    ExpertTeamRow, EXPERT_CATALOG_LOCALES,
 };
 use crate::expert_catalog::{team_row_from_command, validate_expert_team_command};
 use crate::http::AgentHttpState;
@@ -78,6 +81,26 @@ pub(crate) fn backend_routes() -> Router<AgentHttpState> {
         )
         .route("/backend/v3/api/ai/experts", get(list_experts))
         .route("/backend/v3/api/ai/experts/summary", get(summarize_experts))
+        .route(
+            "/backend/v3/api/ai/experts/public",
+            get(list_public_experts),
+        )
+        .route(
+            "/backend/v3/api/ai/experts/public/{slug}/import",
+            post(import_public_expert),
+        )
+        .route(
+            "/backend/v3/api/ai/experts/public/publications",
+            get(list_public_expert_publications),
+        )
+        .route(
+            "/backend/v3/api/ai/experts/public/{slug}/publish",
+            post(publish_public_expert),
+        )
+        .route(
+            "/backend/v3/api/ai/experts/public/{slug}/unpublish",
+            post(unpublish_public_expert),
+        )
         .route("/backend/v3/api/ai/experts/{slug}", get(retrieve_expert))
         .route(
             "/backend/v3/api/ai/expert_teams",
@@ -104,6 +127,14 @@ pub(crate) fn backend_routes() -> Router<AgentHttpState> {
         .route(
             "/backend/v3/api/experts/featured_shelves",
             get(list_featured_shelves),
+        )
+        .route(
+            "/backend/v3/api/experts/featured_shelves/public",
+            get(list_public_featured_shelves),
+        )
+        .route(
+            "/backend/v3/api/experts/featured_shelves/public/{shelfCode}/import",
+            post(import_public_featured_shelf),
         )
         .route(
             "/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}",
@@ -656,6 +687,188 @@ async fn list_experts(
     finish_api_json(&web_ctx, result)
 }
 
+/// Public-market expert page: active experts of the verified tenant's
+/// tenant-global tier (`organization_id = 0`). An organization login browses
+/// the same public tier through the declared base-data fallback.
+async fn list_public_experts(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    query: Result<Query<ExpertListQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let result: ApiResult<PageData<ExpertRecord>> = async {
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let tenant_id = RequestScope::from_context(context).tenant_id_u64()?;
+        let division = normalize_division_filter(query.division.as_deref());
+        let keyword = normalize_keyword(query.q.as_deref());
+        if keyword.is_some() {
+            let items = state
+                .expert_catalog_store
+                .experts(tenant_id, 0)
+                .map_err(ApiProblem::from_kernel_error)?
+                .into_iter()
+                .filter(|expert| expert_matches(expert, division.as_deref(), keyword.as_deref()))
+                .collect::<Vec<_>>();
+            return Ok(paginate(items, query.page, query.page_size));
+        }
+        let (page_number, page_size) = resolve_page(query.page, query.page_size);
+        let selected = state
+            .expert_catalog_store
+            .expert_page(
+                tenant_id,
+                0,
+                &ExpertPageFilter {
+                    division_code: division,
+                    viewer_role_codes: None,
+                },
+                page_number,
+                page_size,
+            )
+            .map_err(ApiProblem::from_kernel_error)?;
+        Ok(page_data(
+            selected.items,
+            page_number,
+            page_size,
+            selected.total_items,
+        ))
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Clones one active public-market expert (with translations, personas and
+/// editorial profile) into the caller's organization.
+async fn import_public_expert(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    slug: Result<Path<String>, PathRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<ExpertRecord>> = async {
+        let Path(slug) = slug.map_err(ApiProblem::from_path_rejection)?;
+        let slug = slug.trim();
+        if slug.is_empty() {
+            return Err(ApiProblem::invalid_parameter("expert slug is required"));
+        }
+        let scope = RequestScope::from_context(context.clone());
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
+        if organization_id == 0 {
+            return Err(ApiProblem::organization_access_denied(
+                "importing a public expert requires an ORGANIZATION login",
+            ));
+        }
+        let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
+        let imported = state
+            .expert_catalog_store
+            .import_public_expert(tenant_id, organization_id, operator_id, slug)
+            .map_err(ApiProblem::from_kernel_error)?;
+        Ok(ResourceData { item: imported })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Query of the organization's public-market expert publications.
+#[derive(Debug, Default, Deserialize)]
+struct PublicExpertPublicationListQuery {
+    #[serde(default)]
+    page: Option<i64>,
+    #[serde(default)]
+    page_size: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+struct ExpertCommandAccepted {
+    accepted: bool,
+}
+
+/// Organization-owned expert publications driving the row action label.
+async fn list_public_expert_publications(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    query: Result<Query<PublicExpertPublicationListQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let result: ApiResult<PageData<ExpertPublicMarketPublicationRecord>> = async {
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let scope = RequestScope::from_context(context);
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
+        let items = state
+            .expert_catalog_store
+            .public_expert_publications(tenant_id, organization_id)
+            .map_err(ApiProblem::from_kernel_error)?;
+        Ok(paginate(items, query.page, query.page_size))
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Publishes one organization-owned active expert into the verified tenant's
+/// tenant-global public market.
+async fn publish_public_expert(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    slug: Result<Path<String>, PathRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<ExpertPublicMarketPublicationRecord>> = async {
+        let Path(slug) = slug.map_err(ApiProblem::from_path_rejection)?;
+        let slug = slug.trim();
+        if slug.is_empty() {
+            return Err(ApiProblem::invalid_parameter("expert slug is required"));
+        }
+        let scope = RequestScope::from_context(context.clone());
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
+        if organization_id == 0 {
+            return Err(ApiProblem::organization_access_denied(
+                "publishing an expert to the public market requires an ORGANIZATION login",
+            ));
+        }
+        let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
+        let publication = state
+            .expert_catalog_store
+            .publish_public_expert(tenant_id, organization_id, operator_id, slug)
+            .map_err(ApiProblem::from_kernel_error)?;
+        Ok(ResourceData { item: publication })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Unpublishes the public-market clone of one organization-owned expert.
+async fn unpublish_public_expert(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    slug: Result<Path<String>, PathRejection>,
+) -> Response {
+    let result: ApiResult<ExpertCommandAccepted> = async {
+        let Path(slug) = slug.map_err(ApiProblem::from_path_rejection)?;
+        let slug = slug.trim();
+        if slug.is_empty() {
+            return Err(ApiProblem::invalid_parameter("expert slug is required"));
+        }
+        let scope = RequestScope::from_context(context.clone());
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
+        if organization_id == 0 {
+            return Err(ApiProblem::organization_access_denied(
+                "unpublishing an expert from the public market requires an ORGANIZATION login",
+            ));
+        }
+        state
+            .expert_catalog_store
+            .unpublish_public_expert(tenant_id, organization_id, slug)
+            .map_err(ApiProblem::from_kernel_error)?;
+        Ok(ExpertCommandAccepted { accepted: true })
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ExpertSummaryResponse {
@@ -997,6 +1210,19 @@ async fn retrieve_expert_team(
 #[derive(Debug, Deserialize)]
 pub struct FeaturedShelfListQuery {
     pub scope: String,
+    #[serde(default)]
+    pub page: Option<i64>,
+    #[serde(default)]
+    pub page_size: Option<i64>,
+}
+
+/// Query of the public-market featured-shelf list.
+#[derive(Debug, Deserialize)]
+pub struct PublicFeaturedShelfListQuery {
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub q: Option<String>,
     #[serde(default)]
     pub page: Option<i64>,
     #[serde(default)]
@@ -1349,6 +1575,163 @@ async fn list_featured_shelves(
             });
         }
         Ok(paginate(shelves, query.page, query.page_size))
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Public-market curated expert shelves: tenant-global shelves of the verified
+/// tenant (`organization_id = 0`), readable under either login scope.
+async fn list_public_featured_shelves(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    query: Result<Query<PublicFeaturedShelfListQuery>, axum::extract::rejection::QueryRejection>,
+) -> Response {
+    let result: ApiResult<PageData<ExpertFeaturedShelfRecord>> = async {
+        let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;
+        let scope = query.scope.as_deref().unwrap_or("expert").trim();
+        ensure_expert_scope(scope)?;
+        let tenant_id = RequestScope::from_context(context).tenant_id_u64()?;
+        let keyword = normalize_keyword(query.q.as_deref());
+        let mut shelves = state
+            .expert_catalog_store
+            .featured_shelves(tenant_id, 0)
+            .map_err(ApiProblem::from_kernel_error)?;
+        if let Some(keyword) = keyword.as_deref() {
+            shelves.retain(|record| {
+                record.shelf.shelf_code.to_lowercase().contains(keyword)
+                    || record.shelf.title.to_lowercase().contains(keyword)
+                    || record
+                        .shelf
+                        .description
+                        .as_deref()
+                        .is_some_and(|description| description.to_lowercase().contains(keyword))
+                    || record.shelf.items.iter().any(|item| {
+                        item.item_key.to_lowercase().contains(keyword)
+                            || item
+                                .display_name
+                                .as_deref()
+                                .is_some_and(|name| name.to_lowercase().contains(keyword))
+                    })
+            });
+        }
+        Ok(paginate(shelves, query.page, query.page_size))
+    }
+    .await;
+    finish_api_json(&web_ctx, result)
+}
+
+/// Clones one public-market curated expert shelf into the caller's
+/// organization. Existing organization experts are reused, missing public
+/// experts are auto-cloned, and unresolvable members are dropped.
+async fn import_public_featured_shelf(
+    State(state): State<AgentHttpState>,
+    Extension(context): Extension<AgentRequestContext>,
+    Extension(web_ctx): Extension<WebRequestContext>,
+    shelf_code: Result<Path<String>, PathRejection>,
+) -> Response {
+    let result: ApiResult<ResourceData<ExpertFeaturedShelfRecord>> = async {
+        let Path(shelf_code) = shelf_code.map_err(ApiProblem::from_path_rejection)?;
+        let shelf_code = shelf_code.trim();
+        validate_shelf_code(shelf_code).map_err(ApiProblem::from_kernel_error)?;
+        let scope = RequestScope::from_context(context.clone());
+        let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
+        if organization_id == 0 {
+            return Err(ApiProblem::organization_access_denied(
+                "importing a public featured shelf requires an ORGANIZATION login",
+            ));
+        }
+        let operator_id = context.owner_user_id.parse::<u64>().unwrap_or(0);
+        let source = state
+            .expert_catalog_store
+            .featured_shelves(tenant_id, 0)
+            .map_err(ApiProblem::from_kernel_error)?
+            .into_iter()
+            .find(|record| record.shelf.shelf_code == shelf_code)
+            .ok_or_else(|| ApiProblem::not_found("public featured shelf not found"))?;
+        let existing = state
+            .expert_catalog_store
+            .featured_shelves(tenant_id, organization_id)
+            .map_err(ApiProblem::from_kernel_error)?;
+        if existing
+            .iter()
+            .any(|record| record.shelf.shelf_code == shelf_code)
+        {
+            return Err(ApiProblem::conflict(format!(
+                "featured shelf already exists in this organization: {shelf_code}"
+            )));
+        }
+        let mut members = Vec::new();
+        for item in &source.shelf.items {
+            let Some(source_slug) = item.item_key.strip_prefix("agent.expert.") else {
+                continue;
+            };
+            let target_slug = public_import_expert_slug(organization_id, source_slug);
+            let mut target = state
+                .expert_catalog_store
+                .expert(tenant_id, organization_id, &target_slug)
+                .map_err(ApiProblem::from_kernel_error)?;
+            if target.is_none()
+                && state
+                    .expert_catalog_store
+                    .expert(tenant_id, 0, source_slug)
+                    .map_err(ApiProblem::from_kernel_error)?
+                    .is_some()
+            {
+                match state.expert_catalog_store.import_public_expert(
+                    tenant_id,
+                    organization_id,
+                    operator_id,
+                    source_slug,
+                ) {
+                    Ok(imported) => target = Some(imported),
+                    Err(error) if error.kind() == KernelErrorKind::Conflict => {
+                        target = state
+                            .expert_catalog_store
+                            .expert(tenant_id, organization_id, &target_slug)
+                            .map_err(ApiProblem::from_kernel_error)?;
+                    }
+                    Err(error) => return Err(ApiProblem::from_kernel_error(error)),
+                }
+            }
+            let Some(target) = target else {
+                continue;
+            };
+            members.push(ExpertFeaturedShelfMemberCommand {
+                item_key: target.agent_id,
+                sort_order: item.sort_order,
+                install_with_collection: item.install_with_collection,
+                display_name: item.display_name.clone(),
+                display_description: item.display_description.clone(),
+            });
+        }
+        if members.is_empty() || (source.shelf.kind == "item" && members.len() != 1) {
+            return Err(ApiProblem::invalid_parameter(
+                "public featured shelf has no importable members",
+            ));
+        }
+        let command = ExpertFeaturedShelfCommand {
+            scope: "expert".to_owned(),
+            shelf_code: shelf_code.to_owned(),
+            kind: source.shelf.kind.clone(),
+            title: source.shelf.title.clone(),
+            description: source.shelf.description.clone(),
+            title_locales: source.shelf.title_locales.clone(),
+            description_locales: source.shelf.description_locales.clone(),
+            artwork_url: source.shelf.artwork_url.clone(),
+            sort_order: source.shelf.sort_order,
+            visibility: Some(source.visibility.clone()),
+            allowed_role_codes: source.allowed_role_codes.clone(),
+            members,
+            expected_version: None,
+        };
+        let stored = state
+            .expert_catalog_store
+            .upsert_featured_shelf(tenant_id, organization_id, operator_id, &command)
+            .map_err(ApiProblem::from_kernel_error)?;
+        Ok(ResourceData { item: stored })
     }
     .await;
     finish_api_json(&web_ctx, result)

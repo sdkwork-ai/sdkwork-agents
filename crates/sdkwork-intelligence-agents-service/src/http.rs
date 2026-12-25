@@ -22147,8 +22147,8 @@ mod expert_catalog_http_tests {
     use crate::expert_catalog::{
         ExpertCatalogStore, ExpertCollectionItemRow, ExpertCollectionRow, ExpertDivisionRecord,
         ExpertFeaturedShelfCommand, ExpertFeaturedShelfRecord, ExpertPageFilter, ExpertPageRecord,
-        ExpertPersonaRecord, ExpertRecord, ExpertSummaryRecord, ExpertTeamMemberRow, ExpertTeamRow,
-        InMemoryExpertCatalogStore,
+        ExpertPersonaRecord, ExpertPublicMarketPublicationRecord, ExpertRecord, ExpertSummaryRecord,
+        ExpertTeamMemberRow, ExpertTeamRow, InMemoryExpertCatalogStore,
     };
     use crate::infrastructure::{
         IamGatedPolicyProvider, InMemoryAgentAuditSink, InMemoryAgentRepository,
@@ -23448,6 +23448,51 @@ mod expert_catalog_http_tests {
             self.inner
                 .delete_featured_shelf(tenant_id, organization_id, shelf_code)
         }
+
+        fn import_public_expert(
+            &self,
+            tenant_id: u64,
+            organization_id: u64,
+            operator_id: u64,
+            source_slug: &str,
+        ) -> KernelResult<ExpertRecord> {
+            self.record("import_public_expert", tenant_id, organization_id);
+            self.inner
+                .import_public_expert(tenant_id, organization_id, operator_id, source_slug)
+        }
+
+        fn publish_public_expert(
+            &self,
+            tenant_id: u64,
+            organization_id: u64,
+            operator_id: u64,
+            source_slug: &str,
+        ) -> KernelResult<ExpertPublicMarketPublicationRecord> {
+            self.record("publish_public_expert", tenant_id, organization_id);
+            self.inner
+                .publish_public_expert(tenant_id, organization_id, operator_id, source_slug)
+        }
+
+        fn unpublish_public_expert(
+            &self,
+            tenant_id: u64,
+            organization_id: u64,
+            source_slug: &str,
+        ) -> KernelResult<()> {
+            self.record("unpublish_public_expert", tenant_id, organization_id);
+            self.inner
+                .unpublish_public_expert(tenant_id, organization_id, source_slug)
+        }
+
+        fn public_expert_publications(
+            &self,
+            tenant_id: u64,
+            organization_id: u64,
+        ) -> KernelResult<Vec<ExpertPublicMarketPublicationRecord>> {
+            self.record("public_expert_publications", tenant_id, organization_id);
+            self.inner
+                .public_expert_publications(tenant_id, organization_id)
+        }
     }
 
     #[tokio::test]
@@ -24082,5 +24127,203 @@ mod expert_catalog_http_tests {
                 "{backend_uri} must reuse the app expert catalog query"
             );
         }
+    }
+
+    fn public_market_router(
+        expert_store: Arc<InMemoryExpertCatalogStore>,
+        category_store: Arc<crate::agent_category::InMemoryAgentCategoryStore>,
+        organization_id: &str,
+    ) -> axum::Router {
+        let state = AgentHttpState::new(
+            InMemoryAgentRepository::new(),
+            InMemoryAgentAuditSink::default(),
+            IamGatedPolicyProvider::new("policy.agents.test.iam-gated"),
+        )
+        .with_expert_catalog_store(expert_store)
+        .with_agent_category_store(category_store);
+        let context = AgentRequestContext::new("100001", "100")
+            .with_organization_id(organization_id)
+            .with_subject_id("100")
+            .with_roles(["ai.agents.read", "ai.agents.manage"])
+            .with_trace_id("trace-test-fixed")
+            .with_request_id("req-test-fixed");
+        let mut web = test_web_context();
+        web.api_surface = sdkwork_web_core::WebApiSurface::BackendApi;
+        build_combined_routes()
+            .with_state(state)
+            .layer(Extension(context))
+            .layer(Extension(web))
+    }
+
+    #[tokio::test]
+    async fn tenant_login_cannot_import_public_market_records() {
+        let backend = public_market_router(
+            Arc::new(store()),
+            Arc::new(crate::agent_category::InMemoryAgentCategoryStore::new()),
+            "0",
+        );
+        for uri in [
+            "/backend/v3/api/ai/experts/public/design-ui/import",
+            "/backend/v3/api/ai/agent_categories/public/expert-design/import",
+            "/backend/v3/api/experts/featured_shelves/public/collection-ecommerce/import",
+        ] {
+            let (status, body) = send_json(&backend, "POST", uri, None).await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{uri}: {body}");
+            assert_eq!(body["code"], 40304, "{uri}: {body}");
+        }
+    }
+
+    #[tokio::test]
+    async fn organization_imports_public_experts_categories_and_shelves() {
+        use crate::agent_category::{
+            AgentCategoryStatus, AgentCategoryStore, InMemoryAgentCategoryStore,
+            ValidatedAgentCategoryCommand,
+        };
+        let category_store = Arc::new(InMemoryAgentCategoryStore::new());
+        let public_category =
+            |code: &str, name: &str, parent_id: Option<i64>| ValidatedAgentCategoryCommand {
+                category_code: code.to_owned(),
+                name: name.to_owned(),
+                description: None,
+                parent_id,
+                sort_order: 0,
+                icon_ref: Some("Users".to_owned()),
+                tags: Vec::new(),
+                attributes: std::collections::BTreeMap::new(),
+                status: Some(AgentCategoryStatus::Active),
+                expected_version: None,
+            };
+        let parent = category_store
+            .upsert(
+                100001,
+                0,
+                100,
+                &public_category("expert-education", "Education", None),
+            )
+            .expect("public parent");
+        category_store
+            .upsert(
+                100001,
+                0,
+                100,
+                &public_category("expert-education_k12", "K-12", Some(parent.id)),
+            )
+            .expect("public child");
+        let expert_store = Arc::new(store());
+        let backend = public_market_router(expert_store, category_store, "77");
+
+        let (status, body) = get_json(
+            &backend,
+            "/backend/v3/api/ai/experts/public?page=1&page_size=10",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["data"]["items"]
+                .as_array()
+                .expect("public experts")
+                .len(),
+            2
+        );
+
+        let (status, body) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/experts/public/design-ui/import",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["data"]["item"]["slug"], "design-ui-org-77");
+        assert_eq!(
+            body["data"]["item"]["agentId"],
+            "agent.expert.design-ui-org-77"
+        );
+        let (status, _) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/experts/public/design-ui/import",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        let (status, detail) = get_json(
+            &backend,
+            "/backend/v3/api/ai/experts/design-ui-org-77?locale=zh-CN",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{detail}");
+        assert_eq!(
+            detail["data"]["item"]["agentId"],
+            "agent.expert.design-ui-org-77"
+        );
+
+        let (status, body) = get_json(
+            &backend,
+            "/backend/v3/api/ai/agent_categories/public?page=1&page_size=10",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["data"]["items"]
+                .as_array()
+                .expect("public categories")
+                .len(),
+            2
+        );
+        let (status, body) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/agent_categories/public/expert-education_k12/import",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["data"]["item"]["categoryCode"], "expert-education_k12");
+        assert_ne!(body["data"]["item"]["parentId"], parent.id.to_string());
+        let (status, _) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/ai/agent_categories/public/expert-education_k12/import",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
+
+        let (status, body) = get_json(
+            &backend,
+            "/backend/v3/api/experts/featured_shelves/public?scope=expert&page=1&page_size=10",
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(
+            body["data"]["items"]
+                .as_array()
+                .expect("public shelves")
+                .len(),
+            1
+        );
+        let (status, body) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/experts/featured_shelves/public/collection-ecommerce/import",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let items = body["data"]["item"]["items"]
+            .as_array()
+            .expect("shelf items");
+        assert_eq!(items.len(), 2);
+        assert_eq!(items[0]["itemKey"], "agent.expert.design-ui-org-77");
+        assert_eq!(items[1]["itemKey"], "agent.expert.engineering-api-org-77");
+        let (status, _) = send_json(
+            &backend,
+            "POST",
+            "/backend/v3/api/experts/featured_shelves/public/collection-ecommerce/import",
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT);
     }
 }

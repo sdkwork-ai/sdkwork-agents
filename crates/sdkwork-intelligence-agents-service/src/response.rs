@@ -158,6 +158,17 @@ impl ApiProblem {
         }
     }
 
+    /// A request that requires an organization login scope (`40304`).
+    pub fn organization_access_denied(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            status: StatusCode::FORBIDDEN,
+            result_code: Some(SdkWorkResultCode::OrganizationAccessDenied),
+
+            action: None,
+        }
+    }
+
     pub fn not_found(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
