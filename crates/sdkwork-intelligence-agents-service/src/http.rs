@@ -2,6 +2,7 @@ mod admin;
 mod agent_categories;
 mod context;
 mod expert_catalog;
+mod expert_data_templates;
 mod media_tools;
 mod middleware;
 pub mod testing;
@@ -4268,6 +4269,7 @@ pub fn build_backend_routes() -> Router<AgentHttpState> {
             get(backend_get_execution_host).put(backend_update_execution_host),
         )
         .merge(agent_categories::routes())
+        .merge(expert_data_templates::routes())
         .merge(expert_catalog::backend_routes())
         // The administration device/instance routes accept an explicit
         // `tenantId` as the target selector of an administration operation.

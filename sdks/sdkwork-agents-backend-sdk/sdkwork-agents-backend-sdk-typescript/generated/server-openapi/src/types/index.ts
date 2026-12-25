@@ -42,6 +42,13 @@ export type { AgentCategoryTemplateApplyCommand } from './agent-category-templat
 export type { AgentCategoryTemplateApplyResult } from './agent-category-template-apply-result';
 export type { AgentCategoryTemplateCatalogResponse } from './agent-category-template-catalog-response';
 export type { AgentCategoryTemplateApplyResultResponse } from './agent-category-template-apply-result-response';
+export type { ExpertDataTemplateItemRecord } from './expert-data-template-item-record';
+export type { ExpertDataTemplateRecord } from './expert-data-template-record';
+export type { ExpertDataTemplateCatalog } from './expert-data-template-catalog';
+export type { ExpertDataTemplateApplyCommand } from './expert-data-template-apply-command';
+export type { ExpertDataTemplateApplyResult } from './expert-data-template-apply-result';
+export type { ExpertDataTemplateCatalogResponse } from './expert-data-template-catalog-response';
+export type { ExpertDataTemplateApplyResultResponse } from './expert-data-template-apply-result-response';
 export type { AgentCategoryRecord } from './agent-category-record';
 export type { AgentCategoryUpsertRequest } from './agent-category-upsert-request';
 export type { AgentCategoryListResponse } from './agent-category-list-response';

@@ -1578,6 +1578,18 @@ pub const AGENT_BACKEND_API_OPERATIONS: &[ApiOperation] = &[
         operation_id: "agentCategories.templates.apply",
     },
     ApiOperation {
+        method: "GET",
+        path: "/backend/v3/api/ai/expert_data_templates",
+        tag: "ai",
+        operation_id: "expertDataTemplates.retrieve",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/backend/v3/api/ai/expert_data_templates/{templateCode}/apply",
+        tag: "ai",
+        operation_id: "expertDataTemplates.apply",
+    },
+    ApiOperation {
         method: "PUT",
         path: "/backend/v3/api/ai/agent_categories/{categoryCode}",
         tag: "ai",

@@ -3180,6 +3180,102 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/expert_data_templates:
+    get:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Retrieve expert data templates (admin)
+      description: Backend-maintained, versioned industry templates for expert data
+        initialization under already configured categories.
+      operationId: expertDataTemplates.retrieve
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: expert_data_templates
+      x-sdkwork-permission: agent.business.create
+      x-sdkwork-tenant-scope: tenant
+      parameters: []
+      responses:
+        '200':
+          description: Expert data template catalog
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertDataTemplateCatalogResponse'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /backend/v3/api/ai/expert_data_templates/{templateCode}/apply:
+    post:
+      x-sdkwork-owner: sdkwork-agents
+      x-sdkwork-api-authority: sdkwork-agents-backend-api
+      tags:
+      - ai
+      summary: Apply an expert data template (admin)
+      description: Initializes one backend-maintained industry expert data template
+        into the caller's exact login scope. The matching industry category template
+        must already be initialized; missing prerequisite category codes fail before
+        any expert is created. Existing experts are reused untouched.
+      operationId: expertDataTemplates.apply
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: expert_data_templates
+      x-sdkwork-permission: agent.business.create
+      x-sdkwork-tenant-scope: tenant
+      parameters:
+      - name: templateCode
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: ^[a-z0-9][a-z0-9_-]{0,127}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExpertDataTemplateApplyCommand'
+      responses:
+        '200':
+          description: Applied expert data template result
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExpertDataTemplateApplyResultResponse'
+        '400':
+          description: Invalid template, locale, or missing prerequisite categories
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Permission denied
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Template not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          description: RFC 9457 problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
   /backend/v3/api/ai/agent_categories/bulk_status:
     post:
       x-sdkwork-owner: sdkwork-agents
@@ -6335,6 +6431,226 @@ components:
               properties:
                 item:
                   $ref: '#/components/schemas/AgentCategoryTemplateApplyResult'
+    ExpertDataTemplateItemRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - itemCode
+      - categoryCode
+      - name
+      - nameEn
+      - description
+      - descriptionEn
+      - tags
+      - sortOrder
+      properties:
+        itemCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        categoryCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        nameEn:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        descriptionEn:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        tags:
+          type: array
+          items:
+            type: string
+          default: []
+        sortOrder:
+          type: integer
+          format: int32
+    ExpertDataTemplateRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - templateCode
+      - industryCode
+      - industryName
+      - industryNameEn
+      - name
+      - nameEn
+      - description
+      - descriptionEn
+      - version
+      - sortOrder
+      - quickStart
+      - requiredCategoryCodes
+      - itemCount
+      - items
+      properties:
+        templateCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        industryCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        industryName:
+          type: string
+          minLength: 1
+          maxLength: 255
+        industryNameEn:
+          type: string
+          minLength: 1
+          maxLength: 255
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        nameEn:
+          type: string
+          minLength: 1
+          maxLength: 255
+        description:
+          type: string
+          minLength: 1
+        descriptionEn:
+          type: string
+          minLength: 1
+        version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        sortOrder:
+          type: integer
+          format: int32
+        quickStart:
+          type: boolean
+        requiredCategoryCodes:
+          type: array
+          items:
+            type: string
+        itemCount:
+          type: integer
+          format: int32
+          minimum: 0
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpertDataTemplateItemRecord'
+    ExpertDataTemplateCatalog:
+      type: object
+      additionalProperties: false
+      required:
+      - catalogVersion
+      - updatedAt
+      - industries
+      - templates
+      properties:
+        catalogVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        updatedAt:
+          type: string
+          format: date-time
+        industries:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentCategoryTemplateIndustryRecord'
+        templates:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExpertDataTemplateRecord'
+    ExpertDataTemplateApplyCommand:
+      type: object
+      additionalProperties: false
+      properties:
+        locale:
+          type: string
+          enum:
+          - zh-CN
+          - en-US
+          description: Language of the created expert records; defaults to zh-CN.
+    ExpertDataTemplateApplyResult:
+      type: object
+      additionalProperties: false
+      required:
+      - templateCode
+      - templateVersion
+      - industryCode
+      - createdCount
+      - reusedCount
+      - totalCount
+      properties:
+        templateCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        templateVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        industryCode:
+          type: string
+          minLength: 1
+          maxLength: 128
+        createdCount:
+          type: integer
+          format: int32
+          minimum: 0
+        reusedCount:
+          type: integer
+          format: int32
+          minimum: 0
+        totalCount:
+          type: integer
+          format: int32
+          minimum: 0
+    ExpertDataTemplateCatalogResponse:
+      description: Expert data template catalog response following the
+        SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/ExpertDataTemplateCatalog'
+    ExpertDataTemplateApplyResultResponse:
+      description: Applied expert data template result following the
+        SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/ExpertDataTemplateApplyResult'
     AgentCategoryRecord:
       type: object
       additionalProperties: false

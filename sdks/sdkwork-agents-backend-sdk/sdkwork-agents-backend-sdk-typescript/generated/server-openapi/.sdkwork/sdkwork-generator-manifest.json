@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "2e865ab9a8419788ec7b65ccdc0d9dade9d8a965448a99f2f534609cd9db3673"
+      "sha256": "34b137933535253ba3c59fbd574ca3b60958baa8d7b1a4bd8e19e4e22e213f60"
     },
     {
       "path": "src/api/base.ts",
@@ -639,6 +639,34 @@
       "sha256": "7d2fad41a1bebef8295948522f033723e29357ed1115a0f1ae67d7ecc04e11f6"
     },
     {
+      "path": "src/types/expert-data-template-apply-command.ts",
+      "sha256": "e8d4aae08626047644a63ec79a4cea5f9824fea36dd15566b27b2a2becf3f599"
+    },
+    {
+      "path": "src/types/expert-data-template-apply-result-response.ts",
+      "sha256": "b6e3c18709453e3cd9af0c639b4cc91e6861b54881b8373f1890b4dc1a894dd7"
+    },
+    {
+      "path": "src/types/expert-data-template-apply-result.ts",
+      "sha256": "dc62231539cbc220c1c0216be7161f17fbd2e773a3e3182fae045f0a50d2862a"
+    },
+    {
+      "path": "src/types/expert-data-template-catalog-response.ts",
+      "sha256": "cc033e4263615498b133442fb3fe1448a49bf88752ea1fcc9d5c919bc0f168a2"
+    },
+    {
+      "path": "src/types/expert-data-template-catalog.ts",
+      "sha256": "5cd17b37419ec1ed1d3c483d77b35e26e21c186a6745798db29ce70883f0e81f"
+    },
+    {
+      "path": "src/types/expert-data-template-item-record.ts",
+      "sha256": "10a2e92e6cae15d4db4c67ff6e97db84a286e10855490e48c168b7da021c6b15"
+    },
+    {
+      "path": "src/types/expert-data-template-record.ts",
+      "sha256": "10e3ee36304523386b1c2262a54416d8df627c0d9d0a016393cd7b2d0909165c"
+    },
+    {
       "path": "src/types/expert-detail-record.ts",
       "sha256": "ee28b8acdedacd7a227b938eaafb3c4fcec932ffe93870179a9d7bb65cb1c46f"
     },
@@ -752,7 +780,7 @@
     },
     {
       "path": "src/types/index.ts",
-      "sha256": "a351ba299a560b3d817c50fc88f0668264f62b958f00a334b59567d7634e7985"
+      "sha256": "ca3fb90375369eb0f19584c7c4f305ebe2d3dfcb297d2c661a90d2fabad9340c"
     },
     {
       "path": "src/types/int64-string.ts",

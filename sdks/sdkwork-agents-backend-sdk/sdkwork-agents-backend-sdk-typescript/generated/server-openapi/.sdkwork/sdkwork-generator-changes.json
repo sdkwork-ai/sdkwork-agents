@@ -9,17 +9,16 @@
     "protocol": "http",
     "packageName": "@sdkwork/agents-backend-sdk"
   },
-  "changeFingerprint": "133dba1bd4232129743f7983d74820008a46e1275b3f76deeb503f9ae355a975",
+  "changeFingerprint": "3d32458faf94defd16d1a952343b5f53d88f028c87432fa5bf0a6b4d8a7077a2",
   "changes": {
     "createdGeneratedFiles": [
-      "src/types/agent-category-template-apply-command.ts",
-      "src/types/agent-category-template-apply-result-response.ts",
-      "src/types/agent-category-template-apply-result.ts",
-      "src/types/agent-category-template-catalog-response.ts",
-      "src/types/agent-category-template-catalog.ts",
-      "src/types/agent-category-template-industry-record.ts",
-      "src/types/agent-category-template-node-record.ts",
-      "src/types/agent-category-template-record.ts"
+      "src/types/expert-data-template-apply-command.ts",
+      "src/types/expert-data-template-apply-result-response.ts",
+      "src/types/expert-data-template-apply-result.ts",
+      "src/types/expert-data-template-catalog-response.ts",
+      "src/types/expert-data-template-catalog.ts",
+      "src/types/expert-data-template-item-record.ts",
+      "src/types/expert-data-template-record.ts"
     ],
     "updatedGeneratedFiles": [
       "src/api/ai.ts",
@@ -55,6 +54,14 @@
       "src/types/agent-category-move-request.ts",
       "src/types/agent-category-record.ts",
       "src/types/agent-category-response.ts",
+      "src/types/agent-category-template-apply-command.ts",
+      "src/types/agent-category-template-apply-result-response.ts",
+      "src/types/agent-category-template-apply-result.ts",
+      "src/types/agent-category-template-catalog-response.ts",
+      "src/types/agent-category-template-catalog.ts",
+      "src/types/agent-category-template-industry-record.ts",
+      "src/types/agent-category-template-node-record.ts",
+      "src/types/agent-category-template-record.ts",
       "src/types/agent-category-upsert-request.ts",
       "src/types/agent-composition-slot-kind.ts",
       "src/types/agent-composition-slot-list-response.ts",
@@ -253,14 +260,13 @@
       {
         "area": "models",
         "paths": [
-          "src/types/agent-category-template-apply-command.ts",
-          "src/types/agent-category-template-apply-result-response.ts",
-          "src/types/agent-category-template-apply-result.ts",
-          "src/types/agent-category-template-catalog-response.ts",
-          "src/types/agent-category-template-catalog.ts",
-          "src/types/agent-category-template-industry-record.ts",
-          "src/types/agent-category-template-node-record.ts",
-          "src/types/agent-category-template-record.ts",
+          "src/types/expert-data-template-apply-command.ts",
+          "src/types/expert-data-template-apply-result-response.ts",
+          "src/types/expert-data-template-apply-result.ts",
+          "src/types/expert-data-template-catalog-response.ts",
+          "src/types/expert-data-template-catalog.ts",
+          "src/types/expert-data-template-item-record.ts",
+          "src/types/expert-data-template-record.ts",
           "src/types/index.ts"
         ]
       }

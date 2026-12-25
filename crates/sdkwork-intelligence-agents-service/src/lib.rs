@@ -6,6 +6,7 @@ mod api;
 mod application;
 mod category_templates;
 mod chat_agent_prompt;
+mod data_templates;
 mod cloud_router_executor;
 mod context_grounding;
 mod domain;
