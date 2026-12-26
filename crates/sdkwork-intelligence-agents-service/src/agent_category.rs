@@ -911,7 +911,7 @@ impl AgentCategoryStore for PostgresAgentCategoryStore {
         let query = format!(
             "INSERT INTO ai_agent_category \
              (id, uuid, tenant_id, organization_id, category_code, name, description, parent_id, sort_order, icon_ref, tags_json, attributes_json, status, created_by, updated_by, version, created_at, updated_at) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, COALESCE($13::smallint, 1::smallint), $14, $15, 0, $16, $17) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, COALESCE($13::smallint, 1::smallint), $14, $15, 0, $16::timestamptz, $17::timestamptz) \
              ON CONFLICT (tenant_id, organization_id, category_code) DO UPDATE SET \
                  name = EXCLUDED.name, \
                  description = EXCLUDED.description, \
