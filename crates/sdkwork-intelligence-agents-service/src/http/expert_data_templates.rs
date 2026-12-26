@@ -11,7 +11,7 @@ use sdkwork_web_core::WebRequestContext;
 
 use crate::data_templates::{
     data_template_catalog, find_data_template, ApplyDataTemplateCommand, DataTemplateApplyResult,
-    DataTemplateCatalog,
+    DataTemplateCatalog, DataTemplateItemRecord,
 };
 use crate::dto::UpdateAgentStatusRequestDto;
 use crate::http::AgentHttpState;
@@ -54,6 +54,84 @@ fn parse_locale(locale: Option<&str>) -> Result<bool, ApiProblem> {
             "locale must be zh-CN or en-US: {other}"
         ))),
     }
+}
+
+/// Builds the backend-authored create request for one template expert. The
+/// optional `managementProfile` fields are omitted rather than sent blank so
+/// the create request satisfies `AgentManagementProfile`'s `minLength: 1`
+/// contract (a blank `model` is rejected as `managementProfile.model is
+/// required`).
+fn expert_template_create_body(
+    item: &DataTemplateItemRecord,
+    slug: &str,
+    english: bool,
+    requested_at: &str,
+) -> serde_json::Value {
+    let agent_id = format!("agent.expert.{slug}");
+    let name = if english {
+        item.name_en.trim()
+    } else {
+        item.name.trim()
+    };
+    let description = if english {
+        item.description_en.trim()
+    } else {
+        item.description.trim()
+    };
+    let division = item
+        .category_code
+        .strip_prefix("expert-")
+        .unwrap_or(item.category_code.as_str());
+    serde_json::json!({
+        "agentId": agent_id,
+        "code": format!("expert-{slug}"),
+        "displayName": name,
+        "description": description,
+        "manifest": {
+            "schema_version": "1.0.0",
+            "manifest_type": "agent",
+            "agent_id": agent_id,
+            "name": agent_id,
+            "display_name": name,
+            "description": description,
+            "version": "1.0.0",
+            "domain": "experts",
+            "required_capabilities": [{ "capability_id": "model.chat" }],
+            "optional_capabilities": [],
+            "event_families": ["agent.lifecycle"],
+            "owner": { "name": "sdkwork" },
+            "status": "active",
+            "agent_kind": "conversation",
+            "runtime": {
+                "family": "rig",
+                "engine": "rig",
+                "implementation_kind": "typed-local-provider",
+                "implementation_type": "rig-rust",
+                "provider_id": "provider.rig.rust",
+                "capabilities": ["model.chat", "tool.invoke", "knowledge.retrieve", "memory.retrieve", "session.resume"]
+            },
+            "category_code": item.category_code,
+            "expert": {
+                "slug": slug,
+                "division_code": division,
+                "emoji": "",
+                "persona_locales": []
+            },
+            "enterprise_admin": {}
+        },
+        "managementProfile": {
+            "categoryId": item.category_code,
+            "systemPrompt": description,
+            "suggestedPrompts": []
+        },
+        "implementationType": "rig-rust",
+        "implementationKind": "typed-local-provider",
+        "implementationProviderId": "provider.rig.rust",
+        "visibility": "organization",
+        "tags": item.tags,
+        "allowedRoleCodes": [],
+        "requestedAt": requested_at
+    })
 }
 
 /// Initializes one industry expert data template into the caller's exact login
@@ -119,72 +197,9 @@ async fn backend_apply_expert_data_template(
                     continue;
                 }
             }
-            let name = if english {
-                item.name_en.trim()
-            } else {
-                item.name.trim()
-            };
-            let description = if english {
-                item.description_en.trim()
-            } else {
-                item.description.trim()
-            };
-            let division = item
-                .category_code
-                .strip_prefix("expert-")
-                .unwrap_or(item.category_code.as_str());
             let requested_at = super::server_requested_at();
-            let create_body = serde_json::json!({
-                "agentId": agent_id,
-                "code": format!("expert-{slug}"),
-                "displayName": name,
-                "description": description,
-                "manifest": {
-                    "schema_version": "1.0.0",
-                    "manifest_type": "agent",
-                    "agent_id": agent_id,
-                    "name": agent_id,
-                    "display_name": name,
-                    "description": description,
-                    "version": "1.0.0",
-                    "domain": "experts",
-                    "required_capabilities": [{ "capability_id": "model.chat" }],
-                    "optional_capabilities": [],
-                    "event_families": ["agent.lifecycle"],
-                    "owner": { "name": "sdkwork" },
-                    "status": "active",
-                    "agent_kind": "conversation",
-                    "runtime": {
-                        "family": "rig",
-                        "engine": "rig",
-                        "implementation_kind": "typed-local-provider",
-                        "implementation_type": "rig-rust",
-                        "provider_id": "provider.rig.rust",
-                        "capabilities": ["model.chat", "tool.invoke", "knowledge.retrieve", "memory.retrieve", "session.resume"]
-                    },
-                    "category_code": item.category_code,
-                    "expert": {
-                        "slug": slug,
-                        "division_code": division,
-                        "emoji": "",
-                        "persona_locales": []
-                    },
-                    "enterprise_admin": {}
-                },
-                "managementProfile": {
-                    "categoryId": item.category_code,
-                    "model": "",
-                    "systemPrompt": description,
-                    "suggestedPrompts": []
-                },
-                "implementationType": "rig-rust",
-                "implementationKind": "typed-local-provider",
-                "implementationProviderId": "provider.rig.rust",
-                "visibility": "organization",
-                "tags": item.tags,
-                "allowedRoleCodes": [],
-                "requestedAt": requested_at
-            });
+            let create_body =
+                expert_template_create_body(item, &slug, english, &requested_at);
             let body: CreateAgentBody = serde_json::from_value(create_body).map_err(|error| {
                 ApiProblem::validation(format!("invalid expert template create body: {error}"))
             })?;
@@ -217,4 +232,28 @@ async fn backend_apply_expert_data_template(
     }
     .await;
     finish_api_json(&web_ctx, result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expert_template_create_body_passes_management_profile_validation() {
+        let template = find_data_template("experts-education").expect("education template");
+        let item = template.items.first().expect("template item");
+        let body_value = expert_template_create_body(
+            item,
+            "education-teaching-research-advisor-org-1",
+            false,
+            "2026-12-26T00:00:00Z",
+        );
+        assert!(body_value["managementProfile"].get("model").is_none());
+        let body: CreateAgentBody =
+            serde_json::from_value(body_value).expect("template create body shape");
+        body.management_profile
+            .expect("template item authors a management profile")
+            .into_validated_dto()
+            .expect("management profile satisfies the backend contract");
+    }
 }
