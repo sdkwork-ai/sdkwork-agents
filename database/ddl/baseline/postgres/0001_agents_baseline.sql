@@ -1448,6 +1448,40 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_session_item_retention
     ON ai_agent_session_item (tenant_id, organization_id, retention_until, id)
     WHERE retention_until IS NOT NULL;
 
+-- One cohesive 1:1 payload detail row for a session item. The hot item row
+-- keeps identity, sequence, kind/status, token counters, and timeline columns;
+-- content, tool argument/result payloads, and provider payloads are
+-- dual-written here and read from this scoped detail row.
+CREATE TABLE IF NOT EXISTS ai_agent_session_item_detail (
+    tenant_id BIGINT NOT NULL,
+    organization_id BIGINT NOT NULL DEFAULT 0,
+    item_id VARCHAR(128) NOT NULL,
+    content TEXT,
+    tool_arguments_json JSONB,
+    tool_result_json JSONB,
+    provider_payload_json JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_ai_agent_session_item_detail
+        PRIMARY KEY (tenant_id, organization_id, item_id),
+    CONSTRAINT fk_ai_agent_session_item_detail_item
+        FOREIGN KEY (tenant_id, organization_id, item_id)
+        REFERENCES ai_agent_session_item (tenant_id, organization_id, item_id)
+        ON DELETE CASCADE,
+    CONSTRAINT ck_ai_agent_session_item_detail_content_size CHECK (
+        content IS NULL OR octet_length(content) <= 262144
+    ),
+    CONSTRAINT ck_ai_agent_session_item_detail_tool_arguments_size CHECK (
+        tool_arguments_json IS NULL OR octet_length(tool_arguments_json::text) <= 262144
+    ),
+    CONSTRAINT ck_ai_agent_session_item_detail_tool_result_size CHECK (
+        tool_result_json IS NULL OR octet_length(tool_result_json::text) <= 1048576
+    ),
+    CONSTRAINT ck_ai_agent_session_item_detail_provider_payload_size CHECK (
+        provider_payload_json IS NULL OR octet_length(provider_payload_json::text) <= 1048576
+    )
+);
+
 DO $sdkwork_agents_baseline$
 BEGIN
     IF NOT EXISTS (

@@ -122,6 +122,18 @@ fn runtime_execution_sql_binds_organization_scope() {
 }
 
 #[test]
+fn session_item_sql_dual_writes_payload_detail_row() {
+    assert!(SQL_INSERT_AGENT_SESSION_ITEM
+        .contains("INSERT INTO ai_agent_session_item_detail"));
+    assert!(SQL_INSERT_AGENT_SESSION_ITEM.contains("FROM inserted"));
+    assert!(SQL_UPDATE_AGENT_SESSION_ITEM
+        .contains("INSERT INTO ai_agent_session_item_detail"));
+    assert!(SQL_UPDATE_AGENT_SESSION_ITEM
+        .contains("ON CONFLICT (tenant_id, organization_id, item_id) DO UPDATE"));
+    assert!(SQL_UPDATE_AGENT_SESSION_ITEM.contains("FROM updated"));
+}
+
+#[test]
 fn turn_streaming_sql_dual_writes_detail_and_reads_detail() {
     assert!(SQL_APPEND_TURN_STREAMING_CONTENT.contains("INSERT INTO ai_agent_turn_detail"));
     assert!(SQL_APPEND_TURN_STREAMING_CONTENT

@@ -134,7 +134,12 @@ tables:
     profile: tenant_entity
     lifecycle_status: active
     owner: agents-platform
-    description: Ordered typed transcript or execution item owned by a session. Content, tool payloads, and provider payloads are database byte-bounded.
+    description: Ordered typed transcript or execution item owned by a session. Legacy content, tool payloads, and provider payloads remain during the detail expand window.
+  - name: ai_agent_session_item_detail
+    profile: tenant_entity
+    lifecycle_status: active
+    owner: agents-platform
+    description: One-to-one scoped payload detail row for ai_agent_session_item (content, tool arguments/result, provider payload), bounded per column, dual-written transactionally and cascade-deleted with the parent.
   - name: ai_agent_item_drive_ref
     profile: relation_entity
     lifecycle_status: active

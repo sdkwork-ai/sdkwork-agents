@@ -102,6 +102,11 @@ them via `IF NOT EXISTS`:
   streaming checkpoint table (cascade delete, 4 MiB bound), backfills existing
   streaming checkpoints, and moves streaming reads to the detail row while
   retaining dual-write to the legacy column for rollback.
+- `0033` expands `ai_agent_session_item` with the 1:1 scoped
+  `ai_agent_session_item_detail` payload table (content, tool arguments/result,
+  provider payload; cascade delete; per-column byte bounds), backfills existing
+  items, and dual-writes item payload rows through the item insert/update SQL
+  while retaining legacy hot-row columns for compatibility.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate
