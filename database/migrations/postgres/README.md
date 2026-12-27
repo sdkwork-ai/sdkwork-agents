@@ -94,6 +94,10 @@ them via `IF NOT EXISTS`:
 - `0030` adds keyset list indexes for scheduled tasks, tool assets, execution
   hosts, and tool configurations, and replaces the tool-asset user index with
   partial scope/user orderings that match the list queries.
+- `0031` expands `ai_agent_runtime_execution` with the 1:1 scoped
+  `ai_agent_runtime_execution_detail` payload table (cascade delete, 1 MiB
+  per-payload checks) and backfills existing execution payloads while keeping
+  the legacy hot-row payload columns readable during the compatibility window.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

@@ -18,6 +18,9 @@ pub fn map_sqlx_error(error: sqlx::Error) -> sdkwork_agent_kernel::KernelError {
             if let Some(message) = message.strip_prefix("sdkwork-domain-validation:") {
                 return KernelError::validation(message);
             }
+            if let Some(message) = message.strip_prefix("sdkwork-domain-not-found:") {
+                return KernelError::not_found(message);
+            }
             if let Some(message) = message.strip_prefix("sdkwork-domain-conflict:") {
                 return KernelError::conflict(message);
             }

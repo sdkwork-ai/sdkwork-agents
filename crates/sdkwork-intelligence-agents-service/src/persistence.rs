@@ -155,7 +155,8 @@ pub use sql::{
     SQL_DEACTIVATE_ACTIVE_AGENT_PROVIDER_BINDINGS, SQL_DELETE_WEBHOOK_SUBSCRIPTION,
     SQL_INSERT_AGENT, SQL_INSERT_AGENT_COMPOSITION_SLOT, SQL_INSERT_AGENT_PROVIDER_BINDING,
     SQL_INSERT_AGENT_VERSION, SQL_INSERT_AUDIT_EVENT, SQL_INSERT_RUNTIME_EXECUTION,
-    SQL_INSERT_WEBHOOK_DELIVERY, SQL_INSERT_WEBHOOK_SUBSCRIPTION, SQL_LIST_AGENT,
+    SQL_INSERT_RUNTIME_EXECUTION_DETAIL, SQL_INSERT_WEBHOOK_DELIVERY,
+    SQL_INSERT_WEBHOOK_SUBSCRIPTION, SQL_LIST_AGENT,
     SQL_LIST_AGENT_COMPOSITION_SLOTS, SQL_LIST_AGENT_PROVIDER_BINDINGS,
     SQL_LIST_AGENT_USAGE_RECORDS, SQL_LIST_AGENT_VERSIONS, SQL_LIST_MCP_MARKETPLACE_SLOTS,
     SQL_LIST_RUNTIME_EXECUTIONS, SQL_LIST_STALE_RUNTIME_EXECUTIONS, SQL_LIST_WEBHOOK_SUBSCRIPTIONS,
@@ -166,6 +167,7 @@ pub use sql::{
     SQL_SELECT_WEBHOOK_SUBSCRIPTION, SQL_SUMMARIZE_AGENT, SQL_SUMMARIZE_AGENT_USAGE,
     SQL_UPDATE_AGENT, SQL_UPDATE_AGENT_COMPOSITION_SLOT, SQL_UPDATE_AGENT_PROVIDER_BINDING,
     SQL_UPDATE_RUNTIME_EXECUTION, SQL_UPSERT_AGENT_VISIBILITY_POLICY,
+    SQL_UPSERT_RUNTIME_EXECUTION_DETAIL,
 };
 #[cfg(feature = "postgres-sync")]
 pub use sql::{
@@ -6355,22 +6357,38 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
         let organization_id = u64_to_i64(row.organization_id, "organization_id")?;
 
         self.with_pool(|pool| {
-            pg_execute!(
-                pool,
-                SQL_INSERT_RUNTIME_EXECUTION,
-                id,
-                tenant_id,
-                organization_id,
-                row.agent_id,
-                row.execution_id,
-                row.operation,
-                row.status,
-                row.input_payload_json,
-                row.output_payload_json,
-                row.requested_at,
-                row.completed_at
-            )?;
-            Ok(())
+            let pg_pool = pool.pool().clone();
+            pool.run_kernel(async move {
+                retry_postgres_transaction(|| async {
+                    let mut tx = pg_pool.begin().await?;
+                    sqlx::query(SQL_INSERT_RUNTIME_EXECUTION)
+                        .bind(id)
+                        .bind(tenant_id)
+                        .bind(organization_id)
+                        .bind(&row.agent_id)
+                        .bind(&row.execution_id)
+                        .bind(&row.operation)
+                        .bind(&row.status)
+                        .bind(&row.input_payload_json)
+                        .bind(&row.output_payload_json)
+                        .bind(&row.requested_at)
+                        .bind(&row.completed_at)
+                        .execute(&mut *tx)
+                        .await?;
+                    sqlx::query(SQL_INSERT_RUNTIME_EXECUTION_DETAIL)
+                        .bind(tenant_id)
+                        .bind(organization_id)
+                        .bind(&row.agent_id)
+                        .bind(&row.execution_id)
+                        .bind(&row.input_payload_json)
+                        .bind(&row.output_payload_json)
+                        .execute(&mut *tx)
+                        .await?;
+                    tx.commit().await?;
+                    Ok(())
+                })
+                .await
+            })
         })
     }
 
@@ -6379,21 +6397,40 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
         let organization_id = u64_to_i64(row.organization_id, "organization_id")?;
 
         self.with_pool(|pool| {
-            let updated = pg_execute!(
-                pool,
-                SQL_UPDATE_RUNTIME_EXECUTION,
-                row.status,
-                row.output_payload_json,
-                row.completed_at,
-                tenant_id,
-                organization_id,
-                row.agent_id,
-                row.execution_id
-            )?;
-            if updated == 0 {
-                return Err(KernelError::not_found("runtime execution not found"));
-            }
-            Ok(())
+            let pg_pool = pool.pool().clone();
+            pool.run_kernel(async move {
+                retry_postgres_transaction(|| async {
+                    let mut tx = pg_pool.begin().await?;
+                    let updated = sqlx::query(SQL_UPDATE_RUNTIME_EXECUTION)
+                        .bind(row.status.clone())
+                        .bind(row.output_payload_json.clone())
+                        .bind(row.completed_at.clone())
+                        .bind(tenant_id)
+                        .bind(organization_id)
+                        .bind(&row.agent_id)
+                        .bind(&row.execution_id)
+                        .execute(&mut *tx)
+                        .await?
+                        .rows_affected();
+                    if updated == 0 {
+                        return Err(sqlx::Error::Protocol(
+                            "sdkwork-domain-not-found:runtime execution not found".to_string(),
+                        ));
+                    }
+                    sqlx::query(SQL_UPSERT_RUNTIME_EXECUTION_DETAIL)
+                        .bind(tenant_id)
+                        .bind(organization_id)
+                        .bind(&row.agent_id)
+                        .bind(&row.execution_id)
+                        .bind(&row.input_payload_json)
+                        .bind(&row.output_payload_json)
+                        .execute(&mut *tx)
+                        .await?;
+                    tx.commit().await?;
+                    Ok(())
+                })
+                .await
+            })
         })
     }
 
@@ -7154,6 +7191,15 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                             "sdkwork-domain-not-found:runtime execution not found".to_string(),
                         ));
                     }
+                    sqlx::query(SQL_UPSERT_RUNTIME_EXECUTION_DETAIL)
+                        .bind(tenant_id)
+                        .bind(organization_id)
+                        .bind(&row.agent_id)
+                        .bind(&row.execution_id)
+                        .bind(&row.input_payload_json)
+                        .bind(&row.output_payload_json)
+                        .execute(&mut *tx)
+                        .await?;
                     insert_agent_outbox_event(
                         self,
                         &mut tx,

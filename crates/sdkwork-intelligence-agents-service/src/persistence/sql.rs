@@ -129,6 +129,12 @@ pub const SQL_COUNT_AUDIT_EVENTS_BY_TENANT_AND_AGENT_ID: &str =
 pub const SQL_INSERT_RUNTIME_EXECUTION: &str =
     "INSERT INTO ai_agent_runtime_execution (id, tenant_id, organization_id, agent_id, execution_id, operation, status, input_payload_json, output_payload_json, requested_at, completed_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::timestamptz, $11::timestamptz)";
 #[cfg(feature = "postgres-sync")]
+pub const SQL_INSERT_RUNTIME_EXECUTION_DETAIL: &str =
+    "INSERT INTO ai_agent_runtime_execution_detail (tenant_id, organization_id, agent_id, execution_id, input_payload_json, output_payload_json) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb)";
+#[cfg(feature = "postgres-sync")]
+pub const SQL_UPSERT_RUNTIME_EXECUTION_DETAIL: &str =
+    "INSERT INTO ai_agent_runtime_execution_detail (tenant_id, organization_id, agent_id, execution_id, input_payload_json, output_payload_json) VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb) ON CONFLICT (tenant_id, organization_id, agent_id, execution_id) DO UPDATE SET input_payload_json = EXCLUDED.input_payload_json, output_payload_json = EXCLUDED.output_payload_json, updated_at = CURRENT_TIMESTAMP";
+#[cfg(feature = "postgres-sync")]
 pub const SQL_UPDATE_RUNTIME_EXECUTION: &str =
     "UPDATE ai_agent_runtime_execution SET status = $1, output_payload_json = $2::jsonb, completed_at = $3::timestamptz, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = $4 AND organization_id = $5 AND agent_id = $6 AND execution_id = $7";
 #[cfg(feature = "postgres-sync")]

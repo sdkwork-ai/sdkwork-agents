@@ -465,6 +465,35 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_runtime_execution_agent_timeline
 CREATE INDEX IF NOT EXISTS idx_ai_agent_runtime_execution_stale
     ON ai_agent_runtime_execution (tenant_id, status, completed_at);
 
+-- One cohesive 1:1 payload side row for the runtime execution aggregate.
+-- Hot-row identity/status columns stay on ai_agent_runtime_execution; the
+-- large request/output JSON payloads are written transactionally with the
+-- parent and cascade-deleted with it (DATABASE_SPEC section 13.1).
+CREATE TABLE IF NOT EXISTS ai_agent_runtime_execution_detail (
+    tenant_id BIGINT NOT NULL,
+    organization_id BIGINT NOT NULL DEFAULT 0,
+    agent_id VARCHAR(128) NOT NULL,
+    execution_id VARCHAR(128) NOT NULL,
+    input_payload_json JSONB NOT NULL,
+    output_payload_json JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_ai_agent_runtime_execution_detail PRIMARY KEY (
+        tenant_id, organization_id, agent_id, execution_id
+    ),
+    CONSTRAINT fk_ai_agent_runtime_execution_detail_execution FOREIGN KEY (
+        tenant_id, organization_id, agent_id, execution_id
+    ) REFERENCES ai_agent_runtime_execution (
+        tenant_id, organization_id, agent_id, execution_id
+    ) ON DELETE CASCADE,
+    CONSTRAINT ck_ai_agent_runtime_execution_detail_input_payload_size CHECK (
+        octet_length(input_payload_json::text) <= 1048576
+    ),
+    CONSTRAINT ck_ai_agent_runtime_execution_detail_output_payload_size CHECK (
+        octet_length(output_payload_json::text) <= 1048576
+    )
+);
+
 -- Immutable published snapshots of agent definitions (`agents.versions.*`).
 -- Version rows are write-once: manifest and metadata never change after
 -- creation. Activation (publish/rollback) is the single `activated_at`

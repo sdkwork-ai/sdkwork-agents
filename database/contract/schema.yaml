@@ -47,7 +47,12 @@ tables:
     profile: tenant_entity
     lifecycle_status: active
     owner: agents-platform
-    description: Durable structured agent-call execution records (request payload, output payload, terminal status). Identity is unique per (tenant_id, organization_id, agent_id, execution_id); both JSONB payloads are database-bounded to 1 MiB.
+    description: Durable structured agent-call execution records (identity, status, timestamps). Identity is unique per (tenant_id, organization_id, agent_id, execution_id); hot-row legacy payload columns remain during the expand compatibility window.
+  - name: ai_agent_runtime_execution_detail
+    profile: tenant_entity
+    lifecycle_status: active
+    owner: agents-platform
+    description: One-to-one scoped payload detail row for ai_agent_runtime_execution (input_payload_json, output_payload_json), bounded to 1 MiB each, written transactionally with the parent and cascade-deleted with it.
   - name: ai_agent_version
     profile: tenant_entity
     lifecycle_status: active

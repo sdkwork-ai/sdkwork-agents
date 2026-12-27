@@ -58,7 +58,7 @@ authored division rather than by a member intersection.
 ## Engine And Lifecycle
 
 PostgreSQL is the only managed-store engine. The `7.10.0` greenfield baseline
-contains the complete 42-table Session execution, Task scheduling,
+contains the complete 43-table Session execution, Task scheduling,
 execution-placement and expert catalog model. It is the only database state
 supported before the first release. `baseline-plus-migrations` remains the
 lifecycle strategy. New installations use the complete baseline; the
@@ -81,7 +81,7 @@ invariants, `0009` built-in chat agent tenant visibility, `0010` expert team and
  timestamp completion, `0027` model configuration profile timestamp
  standardization, `0028` chat list keyset indexes, `0029` runtime execution
  organization-scoped identity and list indexes, `0030` agent list keyset
- indexes),
+ indexes, `0031` runtime execution payload detail expand and backfill),
  so shared
 development schemas converge on the baseline without replaying from an empty
 schema.

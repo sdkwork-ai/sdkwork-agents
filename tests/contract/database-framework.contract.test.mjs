@@ -72,7 +72,7 @@ test("agents database contract is materialized without placeholders", () => {
     /ddl_authority: ddl\/baseline\/postgres\/0001_agents_baseline\.sql/u,
   );
   assert.equal((schema.match(/lifecycle_status: expanding/gu) ?? []).length, 0);
-  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 42);
+  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 43);
   assert.equal(
     (schema.match(/- \[document, documents\]/gu) ?? []).length,
     2,
@@ -88,14 +88,14 @@ test("agents database contract is materialized without placeholders", () => {
     readFileSync(path.join(repoRoot, "database/contract/table-registry.json"), "utf8"),
   );
   assert.equal(registry.contractVersion, "7.10.0");
-  assert.equal(registry.tables.length, 42);
+  assert.equal(registry.tables.length, 43);
   assert.ok(
     registry.tables.every((entry) => entry.lifecycle_status === "active"),
     "every current Agents table must be active in the contract registry",
   );
 });
 
-test("PostgreSQL baseline plus ordered migrations exactly match the 42-table contract registry", () => {
+test("PostgreSQL baseline plus ordered migrations exactly match the 43-table contract registry", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
     "utf8",
@@ -392,6 +392,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0029_runtime_execution_organization_scope.up.sql",
       "0030_agents_list_keyset_indexes.down.sql",
       "0030_agents_list_keyset_indexes.up.sql",
+      "0031_runtime_execution_detail.down.sql",
+      "0031_runtime_execution_detail.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -508,6 +510,40 @@ test("agent list keyset indexes cover task, tool asset, host, and tool configura
   assert.match(downMigration, /CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_asset_tenant_user/u);
 });
 
+test("runtime execution payload detail row is scoped, bounded, cascaded, and backfilled", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  const block = baseline.match(
+    /CREATE TABLE IF NOT EXISTS ai_agent_runtime_execution_detail \([\s\S]*?\n\);/u,
+  );
+  assert.ok(block, "runtime execution detail table must exist in the baseline");
+  assert.match(
+    block[0],
+    /PRIMARY KEY \(\s*tenant_id, organization_id, agent_id, execution_id\s*\)/u,
+  );
+  assert.match(
+    block[0],
+    /FOREIGN KEY \(\s*tenant_id, organization_id, agent_id, execution_id\s*\)\s*REFERENCES ai_agent_runtime_execution \([\s\S]*?\) ON DELETE CASCADE/u,
+  );
+  assert.match(block[0], /octet_length\(input_payload_json::text\) <= 1048576/u);
+  assert.match(block[0], /octet_length\(output_payload_json::text\) <= 1048576/u);
+  const upMigration = readFileSync(
+    path.join(repoRoot, "database/migrations/postgres/0031_runtime_execution_detail.up.sql"),
+    "utf8",
+  );
+  assert.match(upMigration, /CREATE TABLE IF NOT EXISTS ai_agent_runtime_execution_detail/u);
+  assert.match(upMigration, /INSERT INTO ai_agent_runtime_execution_detail/u);
+  assert.match(upMigration, /FROM ai_agent_runtime_execution/u);
+  assert.match(upMigration, /ON CONFLICT \(tenant_id, organization_id, agent_id, execution_id\) DO NOTHING/u);
+  const downMigration = readFileSync(
+    path.join(repoRoot, "database/migrations/postgres/0031_runtime_execution_detail.down.sql"),
+    "utf8",
+  );
+  assert.match(downMigration, /DROP TABLE IF EXISTS ai_agent_runtime_execution_detail/u);
+});
+
 test("folded PostgreSQL baseline defines every table exactly once", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
@@ -560,6 +596,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0028_chat_list_keyset_indexes.up.sql",
       "0029_runtime_execution_organization_scope.up.sql",
       "0030_agents_list_keyset_indexes.up.sql",
+      "0031_runtime_execution_detail.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );
