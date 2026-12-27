@@ -2430,27 +2430,7 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_turn_response_item
 
 -- Agent media tool per-tenant configuration (admin-managed: enabled state,
 -- default save-to-drive behaviour, and default arguments merged at invoke).
-CREATE TABLE IF NOT EXISTS ai_agent_tool_configuration (
-    id BIGINT NOT NULL PRIMARY KEY,
-    uuid VARCHAR(96) NOT NULL,
-    tenant_id BIGINT NOT NULL,
-    organization_id BIGINT NOT NULL DEFAULT 0,
-    tool_id VARCHAR(160) NOT NULL,
-    enabled BOOLEAN NOT NULL DEFAULT TRUE,
-    save_to_drive_default BOOLEAN NOT NULL DEFAULT FALSE,
-    default_arguments_json TEXT NOT NULL DEFAULT '{}',
-    version BIGINT NOT NULL DEFAULT 0,
-    created_by BIGINT NOT NULL DEFAULT 0,
-    updated_by BIGINT NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    deleted_at TIMESTAMPTZ,
-    CONSTRAINT uk_ai_agent_tool_configuration_uuid UNIQUE (uuid),
-    CONSTRAINT uk_ai_agent_tool_configuration_scope UNIQUE (
-        tenant_id, organization_id, tool_id
-    ),
-    CONSTRAINT ck_ai_agent_tool_configuration_version CHECK (version >= 0)
-);
+
 
 CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_configuration_tenant
     ON ai_agent_tool_configuration (tenant_id, organization_id, tool_id);
@@ -2459,28 +2439,7 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_configuration_tenant
 -- (direct tool invocation with saveToDrive). Independent of session items so
 -- front-end-driven generation saves are registered as assets even without a
 -- turn; the drive asset centre (app /assets) remains the storage authority.
-CREATE TABLE IF NOT EXISTS ai_agent_tool_asset (
-    id BIGINT NOT NULL PRIMARY KEY,
-    uuid VARCHAR(96) NOT NULL,
-    tenant_id BIGINT NOT NULL,
-    organization_id BIGINT NOT NULL DEFAULT 0,
-    user_id BIGINT NOT NULL DEFAULT 0,
-    tool_id VARCHAR(160) NOT NULL,
-    tool_call_id VARCHAR(128) NOT NULL,
-    media_kind VARCHAR(64) NOT NULL,
-    drive_space_id VARCHAR(128) NOT NULL,
-    drive_node_id VARCHAR(128) NOT NULL,
-    drive_uri VARCHAR(512) NOT NULL,
-    source_url TEXT,
-    created_by BIGINT NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    deleted_at TIMESTAMPTZ,
-    CONSTRAINT uk_ai_agent_tool_asset_uuid UNIQUE (uuid),
-    CONSTRAINT uk_ai_agent_tool_asset_node UNIQUE (
-        tenant_id, organization_id, drive_space_id, drive_node_id
-    )
-);
+
 
 CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_asset_tenant_user
     ON ai_agent_tool_asset (tenant_id, organization_id, user_id, created_at DESC);
@@ -2661,36 +2620,7 @@ COMMIT;
 
 BEGIN;
 
-CREATE TABLE IF NOT EXISTS ai_agent_execution_host (
-    id BIGINT NOT NULL PRIMARY KEY,
-    uuid VARCHAR(96) NOT NULL,
-    tenant_id BIGINT NOT NULL DEFAULT 0,
-    organization_id BIGINT NOT NULL DEFAULT 0,
-    host_id VARCHAR(128) NOT NULL,
-    display_name VARCHAR(256),
-    host_kind VARCHAR(32) NOT NULL,
-    endpoint VARCHAR(512) NOT NULL,
-    region VARCHAR(64),
-    max_concurrent_sessions INTEGER NOT NULL DEFAULT 1,
-    capabilities_json JSONB NOT NULL DEFAULT '{}'::jsonb,
-    status SMALLINT NOT NULL DEFAULT 0,
-    created_by BIGINT NOT NULL DEFAULT 0,
-    updated_by BIGINT NOT NULL DEFAULT 0,
-    version BIGINT NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    deleted_at TIMESTAMPTZ,
-    deleted_by BIGINT,
-    CONSTRAINT uk_ai_agent_execution_host_uuid UNIQUE (uuid),
-    CONSTRAINT uk_ai_agent_execution_host_scope UNIQUE (tenant_id, organization_id, host_id),
-    CONSTRAINT ck_ai_agent_execution_host_kind CHECK (
-        host_kind IN ('docker', 'micro_vm', 'bare_metal', 'cloud_sandbox')
-    ),
-    CONSTRAINT ck_ai_agent_execution_host_status CHECK (status IN (0, 1, 2)),
-    CONSTRAINT ck_ai_agent_execution_host_capacity CHECK (max_concurrent_sessions > 0),
-    CONSTRAINT ck_ai_agent_execution_host_endpoint CHECK (char_length(BTRIM(endpoint)) > 0),
-    CONSTRAINT ck_ai_agent_execution_host_version CHECK (version >= 0)
-);
+
 
 CREATE INDEX IF NOT EXISTS idx_ai_agent_execution_host_eligible
     ON ai_agent_execution_host (
@@ -2698,70 +2628,7 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_execution_host_eligible
     )
     WHERE deleted_at IS NULL;
 
-CREATE TABLE IF NOT EXISTS ai_agent_session_execution_placement (
-    id BIGINT NOT NULL PRIMARY KEY,
-    uuid VARCHAR(96) NOT NULL,
-    tenant_id BIGINT NOT NULL,
-    organization_id BIGINT NOT NULL DEFAULT 0,
-    owner_user_id BIGINT NOT NULL,
-    session_id VARCHAR(128) NOT NULL,
-    agent_id VARCHAR(128) NOT NULL,
-    placement_id VARCHAR(128) NOT NULL,
-    execution_kind VARCHAR(32) NOT NULL,
-    execution_id VARCHAR(128) NOT NULL,
-    requested_target VARCHAR(16),
-    effective_target VARCHAR(16) NOT NULL,
-    host_id VARCHAR(128),
-    host_kind VARCHAR(32),
-    kernel_placement_ref VARCHAR(256),
-    placement_state SMALLINT NOT NULL DEFAULT 0,
-    lease_owner VARCHAR(128),
-    lease_expires_at TIMESTAMPTZ,
-    fencing_generation BIGINT NOT NULL DEFAULT 0,
-    status SMALLINT NOT NULL DEFAULT 0,
-    is_current BOOLEAN NOT NULL DEFAULT TRUE,
-    version BIGINT NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    activated_at TIMESTAMPTZ,
-    deactivated_at TIMESTAMPTZ,
-    CONSTRAINT uk_ai_agent_session_execution_placement_uuid UNIQUE (uuid),
-    CONSTRAINT uk_ai_agent_session_execution_placement_scope UNIQUE (
-        tenant_id, organization_id, session_id, placement_id
-    ),
-    CONSTRAINT ck_ai_agent_session_execution_placement_execution_kind CHECK (
-        execution_kind IN ('turn', 'task_run_attempt')
-    ),
-    CONSTRAINT ck_ai_agent_session_execution_placement_requested_target CHECK (
-        requested_target IS NULL
-        OR requested_target IN ('in_process', 'cloud', 'host')
-    ),
-    CONSTRAINT ck_ai_agent_session_execution_placement_effective_target CHECK (
-        effective_target IN ('in_process', 'cloud', 'host')
-    ),
-    CONSTRAINT ck_ai_agent_session_execution_placement_host CHECK (
-        (effective_target = 'host' AND host_id IS NOT NULL AND host_kind IS NOT NULL)
-        OR (effective_target <> 'host' AND host_id IS NULL AND host_kind IS NULL)
-    ),
-    CONSTRAINT ck_ai_agent_session_execution_placement_state CHECK (
-        placement_state IN (0, 1, 2, 3, 4, 5, 6, 7)
-    ),
-    CONSTRAINT ck_ai_agent_session_execution_placement_lease CHECK (
-        (lease_owner IS NULL AND lease_expires_at IS NULL)
-        OR (lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)
-    ),
-    CONSTRAINT ck_ai_agent_session_execution_placement_fencing CHECK (fencing_generation >= 0),
-    CONSTRAINT ck_ai_agent_session_execution_placement_status CHECK (status IN (0, 1, 2, 3)),
-    CONSTRAINT ck_ai_agent_session_execution_placement_current CHECK (
-        (is_current = TRUE AND status = 0 AND deactivated_at IS NULL)
-        OR (is_current = FALSE AND status <> 0)
-    ),
-    CONSTRAINT ck_ai_agent_session_execution_placement_version CHECK (version >= 0),
-    CONSTRAINT fk_ai_agent_session_execution_placement_session FOREIGN KEY (
-        tenant_id, organization_id, session_id
-    ) REFERENCES ai_agent_session (tenant_id, organization_id, session_id)
-        ON DELETE RESTRICT
-);
+
 
 CREATE UNIQUE INDEX IF NOT EXISTS uk_ai_agent_session_execution_placement_current
     ON ai_agent_session_execution_placement (tenant_id, organization_id, session_id)
@@ -2852,63 +2719,7 @@ COMMIT;
 
 BEGIN;
 
-CREATE TABLE IF NOT EXISTS ai_agent_category (
-    id BIGINT NOT NULL PRIMARY KEY,
-    uuid VARCHAR(96) NOT NULL,
-    tenant_id BIGINT NOT NULL DEFAULT 0,
-    organization_id BIGINT NOT NULL DEFAULT 0,
-    category_code VARCHAR(128) NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    description TEXT,
-    parent_id BIGINT,
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    icon_ref VARCHAR(512),
-    tags_json JSONB NOT NULL DEFAULT '[]'::jsonb,
-    attributes_json JSONB NOT NULL DEFAULT '{}'::jsonb,
-    status SMALLINT NOT NULL DEFAULT 1,
-    created_by BIGINT NOT NULL DEFAULT 0,
-    updated_by BIGINT NOT NULL DEFAULT 0,
-    version BIGINT NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    deleted_at TIMESTAMPTZ,
-    deleted_by BIGINT,
-    CONSTRAINT uk_ai_agent_category_uuid UNIQUE (uuid),
-    CONSTRAINT uk_ai_agent_category_scope UNIQUE (
-        tenant_id, organization_id, category_code
-    ),
-    CONSTRAINT uk_ai_agent_category_scope_id UNIQUE (
-        tenant_id, organization_id, id
-    ),
-    CONSTRAINT ck_ai_agent_category_code CHECK (
-        category_code ~ '^[a-z0-9][a-z0-9_-]{1,127}$'
-    ),
-    CONSTRAINT ck_ai_agent_category_name CHECK (
-        char_length(BTRIM(name)) > 0 AND char_length(name) <= 255
-    ),
-    CONSTRAINT ck_ai_agent_category_description CHECK (
-        description IS NULL OR char_length(description) <= 2000
-    ),
-    CONSTRAINT ck_ai_agent_category_icon_ref CHECK (
-        icon_ref IS NULL
-        OR (char_length(BTRIM(icon_ref)) > 0 AND char_length(icon_ref) <= 512)
-    ),
-    CONSTRAINT ck_ai_agent_category_sort_order CHECK (
-        sort_order >= 0 AND sort_order <= 9999
-    ),
-    CONSTRAINT ck_ai_agent_category_tags CHECK (jsonb_typeof(tags_json) = 'array'),
-    CONSTRAINT ck_ai_agent_category_attributes CHECK (jsonb_typeof(attributes_json) = 'object'),
-    CONSTRAINT ck_ai_agent_category_status CHECK (status IN (0, 1, 2, 3, 4)),
-    CONSTRAINT ck_ai_agent_category_parent_self CHECK (
-        parent_id IS NULL OR parent_id <> id
-    ),
-    CONSTRAINT ck_ai_agent_category_version CHECK (version >= 0),
-    CONSTRAINT fk_ai_agent_category_parent FOREIGN KEY (
-        tenant_id, organization_id, parent_id
-    ) REFERENCES ai_agent_category (
-        tenant_id, organization_id, id
-    ) ON DELETE RESTRICT
-);
+
 
 CREATE INDEX IF NOT EXISTS idx_ai_agent_category_tenant_org_status
     ON ai_agent_category (tenant_id, organization_id, status, sort_order, id)
@@ -3579,59 +3390,7 @@ COMMIT;
 
 BEGIN;
 
-CREATE TABLE IF NOT EXISTS ai_agent_category (
-    id BIGINT NOT NULL PRIMARY KEY,
-    uuid VARCHAR(96) NOT NULL,
-    tenant_id BIGINT NOT NULL DEFAULT 0,
-    organization_id BIGINT NOT NULL DEFAULT 0,
-    category_code VARCHAR(128) NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    description TEXT,
-    parent_id BIGINT,
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    icon_ref VARCHAR(512),
-    status SMALLINT NOT NULL DEFAULT 1,
-    created_by BIGINT NOT NULL DEFAULT 0,
-    updated_by BIGINT NOT NULL DEFAULT 0,
-    version BIGINT NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    deleted_at TIMESTAMPTZ,
-    deleted_by BIGINT,
-    CONSTRAINT uk_ai_agent_category_uuid UNIQUE (uuid),
-    CONSTRAINT uk_ai_agent_category_scope UNIQUE (
-        tenant_id, organization_id, category_code
-    ),
-    CONSTRAINT uk_ai_agent_category_scope_id UNIQUE (
-        tenant_id, organization_id, id
-    ),
-    CONSTRAINT ck_ai_agent_category_code CHECK (
-        category_code ~ '^[a-z0-9][a-z0-9_-]{1,127}$'
-    ),
-    CONSTRAINT ck_ai_agent_category_name CHECK (
-        char_length(BTRIM(name)) > 0 AND char_length(name) <= 255
-    ),
-    CONSTRAINT ck_ai_agent_category_description CHECK (
-        description IS NULL OR char_length(description) <= 2000
-    ),
-    CONSTRAINT ck_ai_agent_category_icon_ref CHECK (
-        icon_ref IS NULL
-        OR (char_length(BTRIM(icon_ref)) > 0 AND char_length(icon_ref) <= 512)
-    ),
-    CONSTRAINT ck_ai_agent_category_sort_order CHECK (
-        sort_order >= 0 AND sort_order <= 9999
-    ),
-    CONSTRAINT ck_ai_agent_category_status CHECK (status IN (0, 1, 2, 3, 4)),
-    CONSTRAINT ck_ai_agent_category_parent_self CHECK (
-        parent_id IS NULL OR parent_id <> id
-    ),
-    CONSTRAINT ck_ai_agent_category_version CHECK (version >= 0),
-    CONSTRAINT fk_ai_agent_category_parent FOREIGN KEY (
-        tenant_id, organization_id, parent_id
-    ) REFERENCES ai_agent_category (
-        tenant_id, organization_id, id
-    ) ON DELETE RESTRICT
-);
+
 
 CREATE INDEX IF NOT EXISTS idx_ai_agent_category_tenant_org_status
     ON ai_agent_category (tenant_id, organization_id, status, sort_order, id)
@@ -3670,128 +3429,13 @@ COMMIT;
 
 BEGIN;
 
-CREATE TABLE IF NOT EXISTS ai_expert_team (
-    id BIGINT NOT NULL PRIMARY KEY,
-    uuid VARCHAR(96) NOT NULL,
-    tenant_id BIGINT NOT NULL DEFAULT 0,
-    organization_id BIGINT NOT NULL DEFAULT 0,
-    team_id VARCHAR(128) NOT NULL,
-    name VARCHAR(255) NOT NULL,
-    name_en VARCHAR(255) NOT NULL,
-    description VARCHAR(1000) NOT NULL,
-    description_en VARCHAR(1000) NOT NULL,
-    tags_json JSONB NOT NULL DEFAULT '[]'::jsonb,
-    tags_en_json JSONB NOT NULL DEFAULT '[]'::jsonb,
-    goal TEXT NOT NULL,
-    goal_en TEXT NOT NULL,
-    constraints_text TEXT NOT NULL,
-    delivery_requirements VARCHAR(1000) NOT NULL,
-    delivery_requirements_en VARCHAR(1000) NOT NULL,
-    examples_json JSONB NOT NULL DEFAULT '[]'::jsonb,
-    examples_en_json JSONB NOT NULL DEFAULT '[]'::jsonb,
-    coordinator_mode VARCHAR(16) NOT NULL,
-    coordinator_template_id VARCHAR(32) NOT NULL,
-    coordinator_template_version INTEGER NOT NULL DEFAULT 1,
-    status SMALLINT NOT NULL DEFAULT 1,
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    version BIGINT NOT NULL DEFAULT 0,
-    created_by BIGINT NOT NULL DEFAULT 0,
-    updated_by BIGINT NOT NULL DEFAULT 0,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    deleted_at TIMESTAMPTZ,
-    deleted_by BIGINT,
-    CONSTRAINT uk_ai_expert_team_uuid UNIQUE (uuid),
-    CONSTRAINT uk_ai_expert_team_scope UNIQUE (tenant_id, organization_id, team_id),
-    CONSTRAINT uk_ai_expert_team_scope_id UNIQUE (tenant_id, organization_id, id),
-    CONSTRAINT ck_ai_expert_team_id CHECK (
-        team_id ~ '^team-[a-z][a-z0-9-]{0,63}$'
-    ),
-    CONSTRAINT ck_ai_expert_team_name CHECK (
-        char_length(BTRIM(name)) > 0 AND char_length(name) <= 255
-        AND char_length(BTRIM(name_en)) > 0 AND char_length(name_en) <= 255
-    ),
-    CONSTRAINT ck_ai_expert_team_description CHECK (
-        char_length(BTRIM(description)) > 0 AND char_length(description) <= 1000
-        AND char_length(BTRIM(description_en)) > 0 AND char_length(description_en) <= 1000
-    ),
-    CONSTRAINT ck_ai_expert_team_tags_json CHECK (jsonb_typeof(tags_json) = 'array'),
-    CONSTRAINT ck_ai_expert_team_tags_en_json CHECK (jsonb_typeof(tags_en_json) = 'array'),
-    CONSTRAINT ck_ai_expert_team_examples_json CHECK (jsonb_typeof(examples_json) = 'array'),
-    CONSTRAINT ck_ai_expert_team_examples_en_json CHECK (jsonb_typeof(examples_en_json) = 'array'),
-    CONSTRAINT ck_ai_expert_team_goal CHECK (
-        char_length(BTRIM(goal)) > 0 AND char_length(goal) <= 4000
-        AND char_length(BTRIM(goal_en)) > 0 AND char_length(goal_en) <= 4000
-    ),
-    CONSTRAINT ck_ai_expert_team_constraints CHECK (
-        char_length(constraints_text) <= 4000
-    ),
-    CONSTRAINT ck_ai_expert_team_delivery CHECK (
-        char_length(BTRIM(delivery_requirements)) > 0
-        AND char_length(delivery_requirements) <= 1000
-        AND char_length(BTRIM(delivery_requirements_en)) > 0
-        AND char_length(delivery_requirements_en) <= 1000
-    ),
-    CONSTRAINT ck_ai_expert_team_coordinator_mode CHECK (
-        coordinator_mode IN ('template', 'custom')
-    ),
-    CONSTRAINT ck_ai_expert_team_coordinator_template CHECK (
-        coordinator_template_id IN ('general', 'product', 'technical', 'content', 'data', 'research')
-    ),
-    CONSTRAINT ck_ai_expert_team_coordinator_version CHECK (
-        coordinator_template_version >= 1
-    ),
-    CONSTRAINT ck_ai_expert_team_status CHECK (status IN (0, 1, 2, 3, 4)),
-    CONSTRAINT ck_ai_expert_team_sort_order CHECK (sort_order >= 0 AND sort_order <= 9999),
-    CONSTRAINT ck_ai_expert_team_version CHECK (version >= 0)
-);
+
 
 CREATE INDEX IF NOT EXISTS idx_ai_expert_team_tenant_org_status
     ON ai_expert_team (tenant_id, organization_id, status, sort_order, id)
     WHERE deleted_at IS NULL;
 
-CREATE TABLE IF NOT EXISTS ai_expert_team_member (
-    id BIGINT NOT NULL PRIMARY KEY,
-    uuid VARCHAR(96) NOT NULL,
-    tenant_id BIGINT NOT NULL DEFAULT 0,
-    organization_id BIGINT NOT NULL DEFAULT 0,
-    team_id VARCHAR(128) NOT NULL,
-    expert_agent_id VARCHAR(128) NOT NULL,
-    position INTEGER NOT NULL,
-    duty VARCHAR(255) NOT NULL,
-    duty_en VARCHAR(255) NOT NULL,
-    instructions TEXT NOT NULL,
-    instructions_en TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    deleted_at TIMESTAMPTZ,
-    CONSTRAINT uk_ai_expert_team_member_uuid UNIQUE (uuid),
-    CONSTRAINT uk_ai_expert_team_member_expert UNIQUE (
-        tenant_id, organization_id, team_id, expert_agent_id
-    ),
-    CONSTRAINT uk_ai_expert_team_member_position UNIQUE (
-        tenant_id, organization_id, team_id, position
-    ),
-    CONSTRAINT ck_ai_expert_team_member_expert_id CHECK (
-        expert_agent_id ~ '^agent\.expert\.[a-z0-9][a-z0-9.-]{0,120}$'
-    ),
-    CONSTRAINT ck_ai_expert_team_member_position CHECK (
-        position >= 0 AND position <= 63
-    ),
-    CONSTRAINT ck_ai_expert_team_member_duty CHECK (
-        char_length(BTRIM(duty)) > 0 AND char_length(duty) <= 255
-        AND char_length(BTRIM(duty_en)) > 0 AND char_length(duty_en) <= 255
-    ),
-    CONSTRAINT ck_ai_expert_team_member_instructions CHECK (
-        char_length(BTRIM(instructions)) > 0 AND char_length(instructions) <= 8000
-        AND char_length(BTRIM(instructions_en)) > 0 AND char_length(instructions_en) <= 8000
-    ),
-    CONSTRAINT fk_ai_expert_team_member_team FOREIGN KEY (
-        tenant_id, organization_id, team_id
-    ) REFERENCES ai_expert_team (
-        tenant_id, organization_id, team_id
-    ) ON DELETE CASCADE
-);
+
 
 CREATE INDEX IF NOT EXISTS idx_ai_expert_team_member_team_order
     ON ai_expert_team_member (tenant_id, organization_id, team_id, position, id)
@@ -3800,34 +3444,7 @@ CREATE INDEX IF NOT EXISTS idx_ai_expert_team_member_expert
     ON ai_expert_team_member (tenant_id, organization_id, expert_agent_id)
     WHERE deleted_at IS NULL;
 
-CREATE TABLE IF NOT EXISTS ai_expert_persona (
-    id BIGINT NOT NULL PRIMARY KEY,
-    uuid VARCHAR(96) NOT NULL,
-    tenant_id BIGINT NOT NULL DEFAULT 0,
-    organization_id BIGINT NOT NULL DEFAULT 0,
-    expert_agent_id VARCHAR(128) NOT NULL,
-    locale VARCHAR(16) NOT NULL,
-    persona_text TEXT NOT NULL,
-    content_sha256 CHAR(64) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT uk_ai_expert_persona_uuid UNIQUE (uuid),
-    CONSTRAINT uk_ai_expert_persona_locale UNIQUE (
-        tenant_id, organization_id, expert_agent_id, locale
-    ),
-    CONSTRAINT ck_ai_expert_persona_expert_id CHECK (
-        expert_agent_id ~ '^agent\.expert\.[a-z0-9][a-z0-9.-]{0,120}$'
-    ),
-    CONSTRAINT ck_ai_expert_persona_locale CHECK (
-        locale ~ '^[a-z]{2}(-[A-Z]{2})?$'
-    ),
-    CONSTRAINT ck_ai_expert_persona_text CHECK (
-        char_length(BTRIM(persona_text)) > 0 AND char_length(persona_text) <= 65536
-    ),
-    CONSTRAINT ck_ai_expert_persona_sha CHECK (
-        content_sha256 ~ '^[0-9a-f]{64}$'
-    )
-);
+
 
 CREATE INDEX IF NOT EXISTS idx_ai_expert_persona_expert
     ON ai_expert_persona (tenant_id, organization_id, expert_agent_id, locale);

@@ -404,6 +404,20 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
   );
 });
 
+test("folded PostgreSQL baseline defines every table exactly once", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  const createdTables = [
+    ...baseline.matchAll(/CREATE TABLE IF NOT EXISTS\s+([a-z0-9_]+)\s*\(/giu),
+  ].map((match) => match[1]);
+  const duplicates = createdTables.filter(
+    (tableName, index) => createdTables.indexOf(tableName) !== index,
+  );
+  assert.deepEqual(duplicates, [], "folded baseline must not repeat CREATE TABLE definitions");
+});
+
 test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-up set", () => {
   const migrationRoot = path.join(repoRoot, "database/migrations/postgres");
   const upMigrations = readdirSync(migrationRoot).filter((fileName) =>
