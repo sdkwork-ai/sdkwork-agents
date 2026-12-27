@@ -142,6 +142,15 @@ fn outbox_event_insert_sql_dual_writes_payload_detail_row() {
 }
 
 #[test]
+fn model_configuration_profile_sql_dual_writes_detail_and_reads_single_record_detail() {
+    let source = include_str!("../src/postgres_model_configuration_store.rs");
+    assert!(source.contains("WITH upserted AS ("));
+    assert!(source.contains("INSERT INTO ai_agent_model_configuration_profile_detail"));
+    assert!(source.contains("WHERE upserted.tenant_id = $3"));
+    assert!(source.contains("INNER JOIN ai_agent_model_configuration_profile_detail AS detail"));
+}
+
+#[test]
 fn agent_version_sql_dual_writes_detail_and_reads_single_record_detail() {
     let sql = include_str!("../src/persistence/sql.rs");
     assert!(sql.contains("WITH inserted AS (INSERT INTO ai_agent_version"));

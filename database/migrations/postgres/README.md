@@ -149,6 +149,13 @@ them via `IF NOT EXISTS`:
   snapshots, dual-writes application and expert-catalog version inserts, and
   moves single-record version reads to the detail row while retaining legacy
   hot-row columns for compatibility.
+- `0042` expands `ai_agent_model_configuration_profile` with the 1:1
+  owner-scoped `ai_agent_model_configuration_profile_detail`
+  configuration/secret-binding payload table (1 MiB / 256 KiB; cascade delete),
+  adds the scoped parent uniqueness constraint required by the composite
+  foreign key, backfills existing profiles, dual-writes the profile upsert, and
+  moves the scoped single-record profile read to the detail row while retaining
+  legacy hot-row columns for compatibility.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

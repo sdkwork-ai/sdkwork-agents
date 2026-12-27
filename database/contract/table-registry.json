@@ -302,6 +302,15 @@
       "lifecycle_status": "active"
     },
     {
+      "table_name": "ai_agent_model_configuration_profile_detail",
+      "profile": "agent_model_configuration",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L3",
+      "lifecycle_status": "active"
+    },
+    {
       "table_name": "ai_agent_tool_configuration",
       "profile": "tenant_entity",
       "owner": "agents-platform",

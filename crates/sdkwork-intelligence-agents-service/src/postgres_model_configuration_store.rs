@@ -168,7 +168,8 @@ impl PostgresAgentConfigurationStore {
         let owner_user_id = scope.owner_user_id as i64;
         self.pool.block_on(async move {
             sqlx::query(
-                "INSERT INTO ai_agent_model_configuration_profile
+                "WITH upserted AS (
+                 INSERT INTO ai_agent_model_configuration_profile
                  (profile_id, agent_id, tenant_id, organization_id, owner_user_id,
                   configuration_version, status, configuration_json,
                   secret_bindings_json, created_at, updated_at)
@@ -183,7 +184,24 @@ impl PostgresAgentConfigurationStore {
                      version = ai_agent_model_configuration_profile.version + 1
                  WHERE ai_agent_model_configuration_profile.tenant_id = $3
                    AND ai_agent_model_configuration_profile.organization_id = $4
-                   AND ai_agent_model_configuration_profile.owner_user_id = $5",
+                   AND ai_agent_model_configuration_profile.owner_user_id = $5
+                 RETURNING tenant_id, organization_id, owner_user_id, profile_id,
+                     configuration_json, secret_bindings_json, created_at, updated_at
+                 )
+                 INSERT INTO ai_agent_model_configuration_profile_detail
+                 (tenant_id, organization_id, owner_user_id, profile_id,
+                  configuration_json, secret_bindings_json, created_at, updated_at)
+                 SELECT tenant_id, organization_id, owner_user_id, profile_id,
+                     configuration_json, secret_bindings_json, created_at, updated_at
+                 FROM upserted
+                 WHERE upserted.tenant_id = $3
+                   AND upserted.organization_id = $4
+                   AND upserted.owner_user_id = $5
+                 ON CONFLICT (tenant_id, organization_id, owner_user_id, profile_id)
+                 DO UPDATE SET
+                     configuration_json = EXCLUDED.configuration_json,
+                     secret_bindings_json = EXCLUDED.secret_bindings_json,
+                     updated_at = EXCLUDED.updated_at",
             )
             .bind(&profile_id)
             .bind(&agent_id)
@@ -285,12 +303,18 @@ impl ScopedAgentConfigurationStore for PostgresAgentConfigurationStore {
         let row: Option<(String, String, String, String, String, String)> =
             self.pool.block_on(async move {
                 sqlx::query_as::<_, (String, String, String, String, String, String)>(
-                    "SELECT profile_id, agent_id, configuration_version, status,
-                            configuration_json, secret_bindings_json
-                     FROM ai_agent_model_configuration_profile
-                     WHERE profile_id = $1 AND agent_id = $2
-                       AND tenant_id = $3 AND organization_id = $4
-                       AND owner_user_id = $5",
+                    "SELECT profile.profile_id, profile.agent_id, profile.configuration_version,
+                            profile.status, detail.configuration_json,
+                            detail.secret_bindings_json
+                     FROM ai_agent_model_configuration_profile AS profile
+                     INNER JOIN ai_agent_model_configuration_profile_detail AS detail
+                        ON detail.tenant_id = profile.tenant_id
+                       AND detail.organization_id = profile.organization_id
+                       AND detail.owner_user_id = profile.owner_user_id
+                       AND detail.profile_id = profile.profile_id
+                     WHERE profile.profile_id = $1 AND profile.agent_id = $2
+                       AND profile.tenant_id = $3 AND profile.organization_id = $4
+                       AND profile.owner_user_id = $5",
                 )
                 .bind(&profile_id)
                 .bind(&agent_id)

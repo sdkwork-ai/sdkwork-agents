@@ -72,7 +72,7 @@ test("agents database contract is materialized without placeholders", () => {
     /ddl_authority: ddl\/baseline\/postgres\/0001_agents_baseline\.sql/u,
   );
   assert.equal((schema.match(/lifecycle_status: expanding/gu) ?? []).length, 0);
-  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 53);
+  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 54);
   assert.equal(
     (schema.match(/- \[document, documents\]/gu) ?? []).length,
     2,
@@ -88,14 +88,14 @@ test("agents database contract is materialized without placeholders", () => {
     readFileSync(path.join(repoRoot, "database/contract/table-registry.json"), "utf8"),
   );
   assert.equal(registry.contractVersion, "7.10.0");
-  assert.equal(registry.tables.length, 53);
+  assert.equal(registry.tables.length, 54);
   assert.ok(
     registry.tables.every((entry) => entry.lifecycle_status === "active"),
     "every current Agents table must be active in the contract registry",
   );
 });
 
-test("PostgreSQL baseline plus ordered migrations exactly match the 53-table contract registry", () => {
+test("PostgreSQL baseline plus ordered migrations exactly match the 54-table contract registry", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
     "utf8",
@@ -414,6 +414,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0040_tool_configuration_detail.up.sql",
       "0041_agent_version_detail.down.sql",
       "0041_agent_version_detail.up.sql",
+      "0042_model_configuration_profile_detail.down.sql",
+      "0042_model_configuration_profile_detail.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -1044,6 +1046,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0039_audit_event_detail.up.sql",
       "0040_tool_configuration_detail.up.sql",
       "0041_agent_version_detail.up.sql",
+      "0042_model_configuration_profile_detail.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );
@@ -1090,6 +1093,83 @@ test("chat payload bounds are enforced in baseline and the catch-up migration", 
     "utf8",
   );
   assert.match(downMigration, /DROP CONSTRAINT IF EXISTS ck_ai_agent_turn_streaming_content_size/u);
+});
+
+test("model configuration profile payload detail row is scoped, bounded, cascaded, and backfilled", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  const parent = baseline.match(
+    /CREATE TABLE IF NOT EXISTS ai_agent_model_configuration_profile \([\s\S]*?\n\);/u,
+  );
+  assert.ok(parent, "model configuration profile table must exist");
+  assert.match(
+    parent[0],
+    /CONSTRAINT uk_ai_agent_model_configuration_profile_scope_id UNIQUE \(\s*tenant_id, organization_id, owner_user_id, profile_id\s*\)/u,
+  );
+  const detail = baseline.match(
+    /CREATE TABLE IF NOT EXISTS ai_agent_model_configuration_profile_detail \([\s\S]*?\n\);/u,
+  );
+  assert.ok(detail, "model configuration profile detail table must exist");
+  assert.match(
+    detail[0],
+    /PRIMARY KEY \(tenant_id, organization_id, owner_user_id, profile_id\)/u,
+  );
+  assert.match(
+    detail[0],
+    /FOREIGN KEY \(tenant_id, organization_id, owner_user_id, profile_id\)\s*REFERENCES ai_agent_model_configuration_profile \(\s*tenant_id, organization_id, owner_user_id, profile_id\s*\)\s*ON DELETE CASCADE/u,
+  );
+  assert.match(detail[0], /octet_length\(configuration_json\) <= 1048576/u);
+  assert.match(detail[0], /octet_length\(secret_bindings_json\) <= 262144/u);
+  const storeSource = readFileSync(
+    path.join(
+      repoRoot,
+      "crates/sdkwork-intelligence-agents-service/src/postgres_model_configuration_store.rs",
+    ),
+    "utf8",
+  );
+  assert.match(
+    storeSource,
+    /WITH upserted AS \(\s*INSERT INTO ai_agent_model_configuration_profile[\s\S]*?INSERT INTO ai_agent_model_configuration_profile_detail/u,
+  );
+  assert.match(
+    storeSource,
+    /WHERE upserted\.tenant_id = \$3\s*AND upserted\.organization_id = \$4\s*AND upserted\.owner_user_id = \$5/u,
+  );
+  assert.match(
+    storeSource,
+    /INNER JOIN ai_agent_model_configuration_profile_detail AS detail/u,
+  );
+  assert.match(
+    storeSource,
+    /SELECT profile_id, agent_id, configuration_version, status,\s*configuration_json, secret_bindings_json\s*FROM ai_agent_model_configuration_profile\s*WHERE agent_id = \$1/u,
+    "profile list query must remain on the hot row during the compatibility window",
+  );
+  const upMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0042_model_configuration_profile_detail.up.sql",
+    ),
+    "utf8",
+  );
+  assert.match(upMigration, /ADD CONSTRAINT uk_ai_agent_model_configuration_profile_scope_id/u);
+  assert.match(upMigration, /FROM ai_agent_model_configuration_profile AS profile/u);
+  const downMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0042_model_configuration_profile_detail.down.sql",
+    ),
+    "utf8",
+  );
+  assert.match(
+    downMigration,
+    /DROP TABLE IF EXISTS ai_agent_model_configuration_profile_detail/u,
+  );
+  assert.match(
+    downMigration,
+    /DROP CONSTRAINT IF EXISTS uk_ai_agent_model_configuration_profile_scope_id/u,
+  );
 });
 
 test("model configuration profile persists instants as TIMESTAMPTZ", () => {

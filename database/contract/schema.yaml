@@ -238,6 +238,13 @@ tables:
       the runtime facade (tenant/organization/owner columns enforced by DDL and
       the scoped store surface), with database-bounded configuration and secret
       binding JSON.
+  - name: ai_agent_model_configuration_profile_detail
+    profile: agent_model_configuration
+    lifecycle_status: active
+    owner: agents-platform
+    description: One-to-one owner-scoped configuration/secret-binding payload
+      detail row for ai_agent_model_configuration_profile, bounded to 1 MiB /
+      256 KiB, dual-written transactionally and cascade-deleted with the parent.
   - name: ai_agent_tool_configuration
     profile: tenant_entity
     lifecycle_status: active

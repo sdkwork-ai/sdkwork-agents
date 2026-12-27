@@ -2554,6 +2554,9 @@ CREATE TABLE IF NOT EXISTS ai_agent_model_configuration_profile (
     ),
     CONSTRAINT ck_ai_agent_model_configuration_profile_secret_bindings_size CHECK (
         octet_length(secret_bindings_json) <= 262144
+    ),
+    CONSTRAINT uk_ai_agent_model_configuration_profile_scope_id UNIQUE (
+        tenant_id, organization_id, owner_user_id, profile_id
     )
 );
 
@@ -2579,6 +2582,35 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_model_configuration_profile_scope
     ON ai_agent_model_configuration_profile (tenant_id, organization_id, agent_id, status);
 
 DROP INDEX IF EXISTS idx_ai_agent_model_configuration_profile_agent;
+
+-- One cohesive 1:1 payload detail row for a model configuration profile. The
+-- hot profile row keeps owner scope, agent binding, configuration version,
+-- status, and version counter; the bounded configuration and secret binding
+-- payloads are dual-written here during the compatibility window and
+-- cascade-deleted with their parent profile.
+CREATE TABLE IF NOT EXISTS ai_agent_model_configuration_profile_detail (
+    tenant_id BIGINT NOT NULL,
+    organization_id BIGINT NOT NULL DEFAULT 0,
+    owner_user_id BIGINT NOT NULL DEFAULT 0,
+    profile_id TEXT NOT NULL,
+    configuration_json TEXT NOT NULL DEFAULT '{}',
+    secret_bindings_json TEXT NOT NULL DEFAULT '[]',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_ai_agent_model_configuration_profile_detail
+        PRIMARY KEY (tenant_id, organization_id, owner_user_id, profile_id),
+    CONSTRAINT fk_ai_agent_model_configuration_profile_detail_profile
+        FOREIGN KEY (tenant_id, organization_id, owner_user_id, profile_id)
+        REFERENCES ai_agent_model_configuration_profile (
+            tenant_id, organization_id, owner_user_id, profile_id
+        ) ON DELETE CASCADE,
+    CONSTRAINT ck_ai_agent_model_configuration_profile_detail_configuration_size CHECK (
+        octet_length(configuration_json) <= 1048576
+    ),
+    CONSTRAINT ck_ai_agent_model_configuration_profile_detail_secret_bindings_size CHECK (
+        octet_length(secret_bindings_json) <= 262144
+    )
+);
 
 -- Agent media tool per-tenant configuration (admin-managed: enabled state,
 -- default save-to-drive behaviour, and default arguments merged at invoke).
