@@ -7,7 +7,8 @@ use sdkwork_intelligence_agents_service::{
     SQL_INSERT_AGENT_PROVIDER_BINDING, SQL_INSERT_AGENT_SESSION, SQL_INSERT_AGENT_SESSION_ITEM,
     SQL_INSERT_AGENT_SESSION_RUNTIME_BINDING, SQL_INSERT_AGENT_TASK, SQL_INSERT_AGENT_TURN,
     SQL_INSERT_AUDIT_EVENT, SQL_INSERT_RUNTIME_EXECUTION,
-    SQL_INSERT_RUNTIME_EXECUTION_DETAIL, SQL_LIST_AGENT,
+    SQL_INSERT_RUNTIME_EXECUTION_DETAIL, SQL_INSERT_WEBHOOK_DELIVERY, SQL_LIST_AGENT,
+    SQL_SELECT_WEBHOOK_DELIVERY,
     SQL_APPEND_TURN_STREAMING_CONTENT, SQL_CLEAR_TURN_STREAMING_CONTENT,
     SQL_LIST_RECONCILABLE_AGENT_TURNS, SQL_LIST_TURN_INPUT_QUEUE_ENTRIES,
     SQL_SELECT_AGENT_TURN_FOR_UPDATE, SQL_SELECT_TURN_INPUT_QUEUE_ENTRY,
@@ -121,6 +122,15 @@ fn runtime_execution_sql_binds_organization_scope() {
     assert!(SQL_UPSERT_RUNTIME_EXECUTION_DETAIL.contains(
         "ON CONFLICT (tenant_id, organization_id, agent_id, execution_id) DO UPDATE"
     ));
+}
+
+#[test]
+fn webhook_delivery_sql_dual_writes_detail_and_reads_detail() {
+    assert!(SQL_INSERT_WEBHOOK_DELIVERY
+        .contains("INSERT INTO ai_agent_webhook_delivery_detail"));
+    assert!(SQL_INSERT_WEBHOOK_DELIVERY.contains("FROM inserted"));
+    assert!(SQL_SELECT_WEBHOOK_DELIVERY
+        .contains("INNER JOIN ai_agent_webhook_delivery_detail AS detail"));
 }
 
 #[test]
