@@ -172,7 +172,7 @@ impl PostgresAgentConfigurationStore {
                  (profile_id, agent_id, tenant_id, organization_id, owner_user_id,
                   configuration_version, status, configuration_json,
                   secret_bindings_json, created_at, updated_at)
-                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
+                 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::text::timestamptz, $10::text::timestamptz)
                  ON CONFLICT (profile_id) DO UPDATE SET
                      agent_id = EXCLUDED.agent_id,
                      configuration_version = EXCLUDED.configuration_version,

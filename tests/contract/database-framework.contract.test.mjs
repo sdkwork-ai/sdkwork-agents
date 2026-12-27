@@ -384,6 +384,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0025_hot_payload_and_policy_audit_bounds.up.sql",
       "0026_agent_audit_timestamp_completion.down.sql",
       "0026_agent_audit_timestamp_completion.up.sql",
+      "0027_model_configuration_profile_timestamptz.down.sql",
+      "0027_model_configuration_profile_timestamptz.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -454,6 +456,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0024_chat_payload_size_bounds.up.sql",
       "0025_hot_payload_and_policy_audit_bounds.up.sql",
       "0026_agent_audit_timestamp_completion.up.sql",
+      "0027_model_configuration_profile_timestamptz.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );
@@ -500,6 +503,26 @@ test("chat payload bounds are enforced in baseline and the catch-up migration", 
     "utf8",
   );
   assert.match(downMigration, /DROP CONSTRAINT IF EXISTS ck_ai_agent_turn_streaming_content_size/u);
+});
+
+test("model configuration profile persists instants as TIMESTAMPTZ", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  const block = baseline.match(
+    /CREATE TABLE IF NOT EXISTS ai_agent_model_configuration_profile \([\s\S]*?\n\);/u,
+  );
+  assert.ok(block, "model configuration profile table must exist");
+  assert.match(block[0], /\bcreated_at\s+TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP/u);
+  assert.match(block[0], /\bupdated_at\s+TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP/u);
+  assert.doesNotMatch(block[0], /\b(?:created_at|updated_at)\s+TEXT\b/u);
+  const migration = readFileSync(
+    path.join(repoRoot, "database/migrations/postgres/0027_model_configuration_profile_timestamptz.up.sql"),
+    "utf8",
+  );
+  assert.match(migration, /ALTER COLUMN created_at TYPE TIMESTAMPTZ/u);
+  assert.match(migration, /ALTER COLUMN updated_at TYPE TIMESTAMPTZ/u);
 });
 
 test("tenant audit tables carry complete created_at and updated_at columns", () => {

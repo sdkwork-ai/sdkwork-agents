@@ -2232,8 +2232,8 @@ CREATE TABLE IF NOT EXISTS ai_agent_model_configuration_profile (
     status TEXT NOT NULL DEFAULT 'draft',
     configuration_json TEXT NOT NULL DEFAULT '{}',
     secret_bindings_json TEXT NOT NULL DEFAULT '[]',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     version INTEGER NOT NULL DEFAULT 0,
     CONSTRAINT ck_ai_agent_model_configuration_profile_version CHECK (version >= 0),
     CONSTRAINT ck_ai_agent_model_configuration_profile_status CHECK (
