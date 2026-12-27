@@ -6,7 +6,9 @@ use sdkwork_intelligence_agents_service::{
     SQL_INSERT_AGENT_COMPOSITION_SLOT, SQL_INSERT_AGENT_INTERACTION,
     SQL_INSERT_AGENT_PROVIDER_BINDING, SQL_INSERT_AGENT_SESSION, SQL_INSERT_AGENT_SESSION_ITEM,
     SQL_INSERT_AGENT_SESSION_RUNTIME_BINDING, SQL_INSERT_AGENT_TASK, SQL_INSERT_AGENT_TURN,
-    SQL_INSERT_AUDIT_EVENT, SQL_LIST_AGENT, SQL_LIST_AGENT_COMPOSITION_SLOTS,
+    SQL_INSERT_AUDIT_EVENT, SQL_INSERT_RUNTIME_EXECUTION, SQL_LIST_AGENT,
+    SQL_LIST_RUNTIME_EXECUTIONS, SQL_LIST_STALE_RUNTIME_EXECUTIONS,
+    SQL_SELECT_RUNTIME_EXECUTION, SQL_UPDATE_RUNTIME_EXECUTION, SQL_LIST_AGENT_COMPOSITION_SLOTS,
     SQL_LIST_AGENT_INTERACTIONS, SQL_LIST_AGENT_PROVIDER_BINDINGS, SQL_LIST_AGENT_SESSIONS,
     SQL_LIST_AGENT_SESSION_ACTIVITY_HEADS, SQL_LIST_AGENT_SESSION_ITEMS,
     SQL_LIST_AGENT_SESSION_ITEMS_CURSOR_ASC, SQL_LIST_AGENT_SESSION_ITEMS_CURSOR_DESC,
@@ -77,6 +79,35 @@ fn tenant_scoped_update_sql(sql: &str, table: &str) {
         sql.contains("version ="),
         "{table} update SQL must enforce optimistic concurrency"
     );
+}
+
+#[test]
+fn runtime_execution_sql_binds_organization_scope() {
+    for sql in [
+        SQL_SELECT_RUNTIME_EXECUTION,
+        SQL_LIST_RUNTIME_EXECUTIONS,
+        SQL_LIST_STALE_RUNTIME_EXECUTIONS,
+    ] {
+        assert!(
+            sql.contains("SELECT id, tenant_id, organization_id, agent_id, execution_id"),
+            "runtime execution selects must project the organization scope column"
+        );
+    }
+    assert!(SQL_INSERT_RUNTIME_EXECUTION.contains(
+        "INSERT INTO ai_agent_runtime_execution (id, tenant_id, organization_id, agent_id, execution_id"
+    ));
+    assert!(SQL_UPDATE_RUNTIME_EXECUTION.contains(
+        "WHERE tenant_id = $4 AND organization_id = $5 AND agent_id = $6 AND execution_id = $7"
+    ));
+    assert!(SQL_SELECT_RUNTIME_EXECUTION.contains(
+        "WHERE tenant_id = $1 AND organization_id = $2 AND agent_id = $3 AND execution_id = $4"
+    ));
+    assert!(SQL_LIST_RUNTIME_EXECUTIONS.contains(
+        "WHERE tenant_id = $1 AND organization_id = $2 AND agent_id = $3"
+    ));
+    assert!(SQL_LIST_STALE_RUNTIME_EXECUTIONS.contains(
+        "WHERE tenant_id = $1 AND status IN ('queued', 'running')"
+    ));
 }
 
 #[test]

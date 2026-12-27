@@ -47,7 +47,7 @@ tables:
     profile: tenant_entity
     lifecycle_status: active
     owner: agents-platform
-    description: Durable structured agent-call execution records (request payload, output payload, terminal status). Both JSONB payloads are database-bounded to 1 MiB.
+    description: Durable structured agent-call execution records (request payload, output payload, terminal status). Identity is unique per (tenant_id, organization_id, agent_id, execution_id); both JSONB payloads are database-bounded to 1 MiB.
   - name: ai_agent_version
     profile: tenant_entity
     lifecycle_status: active
