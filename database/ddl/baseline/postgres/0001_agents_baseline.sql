@@ -2335,6 +2335,36 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_outbox_event_retention
     ON ai_agent_outbox_event (tenant_id, organization_id, retention_until, id)
     WHERE retention_until IS NOT NULL;
 
+-- One cohesive 1:1 payload detail row for an outbox event. The hot row keeps
+-- identity, dedupe, status, attempts, and lease/fencing columns; the bounded
+-- event payload and headers are dual-written here during the compatibility
+-- window.
+CREATE TABLE IF NOT EXISTS ai_agent_outbox_event_detail (
+    tenant_id BIGINT NOT NULL,
+    organization_id BIGINT NOT NULL DEFAULT 0,
+    event_id VARCHAR(128) NOT NULL,
+    payload_json JSONB NOT NULL,
+    headers_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_ai_agent_outbox_event_detail
+        PRIMARY KEY (tenant_id, organization_id, event_id),
+    CONSTRAINT fk_ai_agent_outbox_event_detail_event
+        FOREIGN KEY (tenant_id, organization_id, event_id)
+        REFERENCES ai_agent_outbox_event (tenant_id, organization_id, event_id)
+        ON DELETE CASCADE,
+    CONSTRAINT ck_ai_agent_outbox_event_detail_payload CHECK (
+        jsonb_typeof(payload_json) = 'object'
+        AND jsonb_typeof(headers_json) = 'object'
+    ),
+    CONSTRAINT ck_ai_agent_outbox_event_detail_payload_size CHECK (
+        octet_length(payload_json::text) <= 2097152
+    ),
+    CONSTRAINT ck_ai_agent_outbox_event_detail_headers_size CHECK (
+        octet_length(headers_json::text) <= 65536
+    )
+);
+
 -- ---------------------------------------------------------------------------
 -- Session activity materialization
 -- ---------------------------------------------------------------------------

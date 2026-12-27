@@ -125,6 +125,14 @@ fn runtime_execution_sql_binds_organization_scope() {
 }
 
 #[test]
+fn outbox_event_insert_sql_dual_writes_payload_detail_row() {
+    let persistence = include_str!("../src/persistence.rs");
+    assert!(persistence.contains("INSERT INTO ai_agent_outbox_event_detail"));
+    assert!(persistence
+        .contains("WHERE inserted.tenant_id = $3 AND inserted.organization_id = $4"));
+}
+
+#[test]
 fn webhook_delivery_sql_dual_writes_detail_and_reads_detail() {
     assert!(SQL_INSERT_WEBHOOK_DELIVERY
         .contains("INSERT INTO ai_agent_webhook_delivery_detail"));

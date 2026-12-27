@@ -127,6 +127,11 @@ them via `IF NOT EXISTS`:
   cascade delete), backfills existing deliveries, dual-writes delivery insert
   SQL, and moves the single-record delivery read to the detail row while
   retaining the legacy hot-row payload column for compatibility.
+- `0038` expands `ai_agent_outbox_event` with the 1:1 scoped
+  `ai_agent_outbox_event_detail` payload/headers table (2 MiB payload, 64 KiB
+  headers; cascade delete), backfills existing outbox events, and dual-writes
+  the transactional outbox insert while retaining legacy hot-row columns for
+  compatibility.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

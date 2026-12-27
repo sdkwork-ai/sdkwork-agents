@@ -275,6 +275,15 @@
       "lifecycle_status": "active"
     },
     {
+      "table_name": "ai_agent_outbox_event_detail",
+      "profile": "outbox_event",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L3",
+      "lifecycle_status": "active"
+    },
+    {
       "table_name": "ai_agent_model_configuration_profile",
       "profile": "agent_model_configuration",
       "owner": "agents-platform",

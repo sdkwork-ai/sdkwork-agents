@@ -5931,17 +5931,29 @@ async fn insert_agent_outbox_event(
     })?;
     sqlx::query(
         r#"
-INSERT INTO ai_agent_outbox_event (
-    id, uuid, tenant_id, organization_id, event_id, aggregate_type,
-    aggregate_id, aggregate_version, event_type, payload_json, headers_json,
-    dedupe_key, status, attempt_count, max_attempts, available_at,
-    fencing_token, created_at, updated_at
-) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb,
-    '{"specversion":"1.0","source":"sdkwork-intelligence-agents-service","schemaVersion":"1.0.0"}'::jsonb,
-    $11,
-    0, 0, 10, $12::timestamptz, 0, $12::timestamptz, $12::timestamptz
+WITH inserted AS (
+    INSERT INTO ai_agent_outbox_event (
+        id, uuid, tenant_id, organization_id, event_id, aggregate_type,
+        aggregate_id, aggregate_version, event_type, payload_json, headers_json,
+        dedupe_key, status, attempt_count, max_attempts, available_at,
+        fencing_token, created_at, updated_at
+    ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb,
+        '{"specversion":"1.0","source":"sdkwork-intelligence-agents-service","schemaVersion":"1.0.0"}'::jsonb,
+        $11,
+        0, 0, 10, $12::timestamptz, 0, $12::timestamptz, $12::timestamptz
+    )
+    RETURNING tenant_id, organization_id, event_id, payload_json, headers_json,
+        created_at, updated_at
 )
+INSERT INTO ai_agent_outbox_event_detail (
+    tenant_id, organization_id, event_id, payload_json, headers_json,
+    created_at, updated_at
+)
+SELECT tenant_id, organization_id, event_id, payload_json, headers_json,
+    created_at, updated_at
+FROM inserted
+WHERE inserted.tenant_id = $3 AND inserted.organization_id = $4
         "#,
     )
     .bind(u64_to_i64(event_id_value, "outbox.id").map_err(transaction_error)?)
