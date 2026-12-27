@@ -98,6 +98,10 @@ them via `IF NOT EXISTS`:
   `ai_agent_runtime_execution_detail` payload table (cascade delete, 1 MiB
   per-payload checks) and backfills existing execution payloads while keeping
   the legacy hot-row payload columns readable during the compatibility window.
+- `0032` expands `ai_agent_turn` with the 1:1 scoped `ai_agent_turn_detail`
+  streaming checkpoint table (cascade delete, 4 MiB bound), backfills existing
+  streaming checkpoints, and moves streaming reads to the detail row while
+  retaining dual-write to the legacy column for rollback.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

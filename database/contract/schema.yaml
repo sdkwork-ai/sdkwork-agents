@@ -119,7 +119,12 @@ tables:
     profile: operational_state
     lifecycle_status: active
     owner: agents-platform
-    description: Idempotent turn execution, retry, lease, fencing, usage, terminal state, and a database-bounded 4 MiB streaming checkpoint.
+    description: Idempotent turn execution, retry, lease, fencing, usage, terminal state, and a database-bounded 4 MiB streaming checkpoint during the detail expand window.
+  - name: ai_agent_turn_detail
+    profile: operational_state
+    lifecycle_status: active
+    owner: agents-platform
+    description: One-to-one scoped streaming checkpoint detail row for ai_agent_turn, bounded to 4 MiB, dual-written transactionally with the parent and cascade-deleted with it.
   - name: ai_agent_turn_input_queue_entry
     profile: operational_state
     lifecycle_status: active

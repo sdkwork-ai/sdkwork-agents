@@ -8,6 +8,9 @@ use sdkwork_intelligence_agents_service::{
     SQL_INSERT_AGENT_SESSION_RUNTIME_BINDING, SQL_INSERT_AGENT_TASK, SQL_INSERT_AGENT_TURN,
     SQL_INSERT_AUDIT_EVENT, SQL_INSERT_RUNTIME_EXECUTION,
     SQL_INSERT_RUNTIME_EXECUTION_DETAIL, SQL_LIST_AGENT,
+    SQL_APPEND_TURN_STREAMING_CONTENT, SQL_CLEAR_TURN_STREAMING_CONTENT,
+    SQL_LIST_RECONCILABLE_AGENT_TURNS, SQL_SELECT_AGENT_TURN_FOR_UPDATE,
+    SQL_SELECT_TURN_STREAMING_CONTENT,
     SQL_LIST_RUNTIME_EXECUTIONS, SQL_LIST_STALE_RUNTIME_EXECUTIONS,
     SQL_SELECT_RUNTIME_EXECUTION, SQL_UPDATE_RUNTIME_EXECUTION,
     SQL_UPSERT_RUNTIME_EXECUTION_DETAIL, SQL_LIST_AGENT_COMPOSITION_SLOTS,
@@ -116,6 +119,19 @@ fn runtime_execution_sql_binds_organization_scope() {
     assert!(SQL_UPSERT_RUNTIME_EXECUTION_DETAIL.contains(
         "ON CONFLICT (tenant_id, organization_id, agent_id, execution_id) DO UPDATE"
     ));
+}
+
+#[test]
+fn turn_streaming_sql_dual_writes_detail_and_reads_detail() {
+    assert!(SQL_APPEND_TURN_STREAMING_CONTENT.contains("INSERT INTO ai_agent_turn_detail"));
+    assert!(SQL_APPEND_TURN_STREAMING_CONTENT
+        .contains("ON CONFLICT (tenant_id, organization_id, turn_id) DO UPDATE"));
+    assert!(SQL_CLEAR_TURN_STREAMING_CONTENT.contains("UPDATE ai_agent_turn_detail AS d"));
+    assert!(SQL_SELECT_TURN_STREAMING_CONTENT.contains("FROM ai_agent_turn_detail"));
+    assert!(SQL_SELECT_AGENT_TURN_FOR_UPDATE
+        .contains("LEFT JOIN ai_agent_turn_detail AS d"));
+    assert!(SQL_SELECT_AGENT_TURN_FOR_UPDATE.contains("FOR UPDATE OF t"));
+    assert!(!SQL_LIST_RECONCILABLE_AGENT_TURNS.contains(", streaming_content"));
 }
 
 #[test]

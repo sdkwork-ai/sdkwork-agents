@@ -1238,6 +1238,25 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_ai_agent_turn_active_session
     ON ai_agent_turn (tenant_id, organization_id, session_id)
     WHERE status IN (0, 1);
 
+-- One cohesive 1:1 streaming checkpoint side row for a Turn. The hot Turn row
+-- keeps status, lease, fencing, usage, and timeline columns; the bounded 4 MiB
+-- streaming buffer is dual-written here and read from this scoped detail row.
+CREATE TABLE IF NOT EXISTS ai_agent_turn_detail (
+    tenant_id BIGINT NOT NULL,
+    organization_id BIGINT NOT NULL DEFAULT 0,
+    turn_id VARCHAR(128) NOT NULL,
+    streaming_content TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_ai_agent_turn_detail PRIMARY KEY (tenant_id, organization_id, turn_id),
+    CONSTRAINT fk_ai_agent_turn_detail_turn FOREIGN KEY (tenant_id, organization_id, turn_id)
+        REFERENCES ai_agent_turn (tenant_id, organization_id, turn_id)
+        ON DELETE CASCADE,
+    CONSTRAINT ck_ai_agent_turn_detail_streaming_content_size CHECK (
+        streaming_content IS NULL OR octet_length(streaming_content) <= 4194304
+    )
+);
+
 CREATE TABLE IF NOT EXISTS ai_agent_turn_input_queue_entry (
     id BIGINT NOT NULL PRIMARY KEY,
     uuid VARCHAR(96) NOT NULL,

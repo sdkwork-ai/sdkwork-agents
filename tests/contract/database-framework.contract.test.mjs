@@ -72,7 +72,7 @@ test("agents database contract is materialized without placeholders", () => {
     /ddl_authority: ddl\/baseline\/postgres\/0001_agents_baseline\.sql/u,
   );
   assert.equal((schema.match(/lifecycle_status: expanding/gu) ?? []).length, 0);
-  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 43);
+  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 44);
   assert.equal(
     (schema.match(/- \[document, documents\]/gu) ?? []).length,
     2,
@@ -88,14 +88,14 @@ test("agents database contract is materialized without placeholders", () => {
     readFileSync(path.join(repoRoot, "database/contract/table-registry.json"), "utf8"),
   );
   assert.equal(registry.contractVersion, "7.10.0");
-  assert.equal(registry.tables.length, 43);
+  assert.equal(registry.tables.length, 44);
   assert.ok(
     registry.tables.every((entry) => entry.lifecycle_status === "active"),
     "every current Agents table must be active in the contract registry",
   );
 });
 
-test("PostgreSQL baseline plus ordered migrations exactly match the 43-table contract registry", () => {
+test("PostgreSQL baseline plus ordered migrations exactly match the 44-table contract registry", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
     "utf8",
@@ -394,6 +394,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0030_agents_list_keyset_indexes.up.sql",
       "0031_runtime_execution_detail.down.sql",
       "0031_runtime_execution_detail.up.sql",
+      "0032_turn_streaming_detail.down.sql",
+      "0032_turn_streaming_detail.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -544,6 +546,37 @@ test("runtime execution payload detail row is scoped, bounded, cascaded, and bac
   assert.match(downMigration, /DROP TABLE IF EXISTS ai_agent_runtime_execution_detail/u);
 });
 
+test("turn streaming checkpoint detail row is scoped, bounded, cascaded, and backfilled", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  const block = baseline.match(
+    /CREATE TABLE IF NOT EXISTS ai_agent_turn_detail \([\s\S]*?\n\);/u,
+  );
+  assert.ok(block, "turn detail table must exist in the baseline");
+  assert.match(
+    block[0],
+    /PRIMARY KEY \(tenant_id, organization_id, turn_id\)/u,
+  );
+  assert.match(
+    block[0],
+    /FOREIGN KEY \(tenant_id, organization_id, turn_id\)\s*REFERENCES ai_agent_turn \(tenant_id, organization_id, turn_id\)\s*ON DELETE CASCADE/u,
+  );
+  assert.match(block[0], /octet_length\(streaming_content\) <= 4194304/u);
+  const upMigration = readFileSync(
+    path.join(repoRoot, "database/migrations/postgres/0032_turn_streaming_detail.up.sql"),
+    "utf8",
+  );
+  assert.match(upMigration, /CREATE TABLE IF NOT EXISTS ai_agent_turn_detail/u);
+  assert.match(upMigration, /WHERE turn\.streaming_content IS NOT NULL/u);
+  const downMigration = readFileSync(
+    path.join(repoRoot, "database/migrations/postgres/0032_turn_streaming_detail.down.sql"),
+    "utf8",
+  );
+  assert.match(downMigration, /DROP TABLE IF EXISTS ai_agent_turn_detail/u);
+});
+
 test("folded PostgreSQL baseline defines every table exactly once", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
@@ -597,6 +630,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0029_runtime_execution_organization_scope.up.sql",
       "0030_agents_list_keyset_indexes.up.sql",
       "0031_runtime_execution_detail.up.sql",
+      "0032_turn_streaming_detail.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );

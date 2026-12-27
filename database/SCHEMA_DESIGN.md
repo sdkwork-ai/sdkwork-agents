@@ -8,7 +8,7 @@ Managed engine: PostgreSQL
 
 ## Ownership
 
-All 43 tables are authored and written by `sdkwork-intelligence-agents-service`.
+All 44 tables are authored and written by `sdkwork-intelligence-agents-service`.
 There are no imported tables, derived read stores, shadow copies, compatibility tables,
 or cross-module foreign keys. External capabilities are represented only by
 stable reference columns.
@@ -29,6 +29,7 @@ stable reference columns.
 | `ai_agent_execution_host` | Dispatchable execution host registry (docker, micro VM, bare metal, cloud-sandbox pool) |
 | `ai_agent_session_execution_placement` | Durable per-session execution placement: requested/effective target, pinned host, lifecycle state, lease evidence |
 | `ai_agent_turn` | Idempotent turn, retry, lease, fencing, usage, and terminal state |
+| `ai_agent_turn_detail` | Scoped 1:1 Turn streaming checkpoint side row |
 | `ai_agent_turn_input_queue_entry` | Durable owner-scoped FIFO input awaiting Turn execution |
 | `ai_agent_session_item` | Ordered typed transcript or execution item |
 | `ai_agent_item_drive_ref` | Typed relation to Drive-owned resources |
