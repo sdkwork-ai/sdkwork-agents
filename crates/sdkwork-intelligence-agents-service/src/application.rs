@@ -3683,6 +3683,7 @@ where
             return Err(KernelError::validation("deleted agent cannot be updated"));
         }
         ensure_expected_version(record.version, command.expected_version, "agent")?;
+        let previous_distribution = record.manifest_extension.get("distribution").cloned();
 
         if let Some(display_name) = command.display_name {
             require_non_blank(display_name.as_str(), "displayName")?;
@@ -3750,8 +3751,16 @@ where
             record.visibility = AgentVisibility::Tenant;
         }
         record.mark_updated(command.requested_at.clone());
+        let distribution_changed = previous_distribution.as_ref()
+            != record.manifest_extension.get("distribution");
+        let is_local_execution = record
+            .manifest_extension
+            .get("agent_kind")
+            .and_then(serde_json::Value::as_str)
+            == Some("local-execution");
 
         self.repository.update(record.clone())?;
+        let occurred_at = record.updated_at.clone();
         self.emit_audit_event(
             AgentAuditAction::Update,
             &record,
@@ -3759,9 +3768,85 @@ where
             command.requested_by,
             command.requested_at,
         )?;
-        let occurred_at = record.updated_at.clone();
+        if is_local_execution && distribution_changed {
+            self.snapshot_local_package_version(&record, &occurred_at)?;
+        }
         self.reconcile_management_profile_slots(&record, &occurred_at)?;
         Ok(record)
+    }
+
+    /// Snapshot one local-execution package change into the immutable
+    /// `ai_agent_version` history.
+    ///
+    /// Local experts are versioned by their archive distribution. Appending a
+    /// version row on every distribution change makes the package history
+    /// queryable through `agents.versions.list`/`retrieve` and gives desktop
+    /// clients a server-owned upgrade path without a parallel package table.
+    fn snapshot_local_package_version(
+        &self,
+        record: &AgentBusinessRecord,
+        occurred_at: &str,
+    ) -> KernelResult<()> {
+        let next_version_number = self
+            .repository
+            .list_agent_versions(
+                &crate::ports::AgentVersionListQuery::for_agent(
+                    record.tenant_id,
+                    record.organization_id,
+                    record.agent_id.as_str(),
+                )
+                .with_pagination(crate::ports::PaginationParams {
+                    page_size: 1,
+                    ..crate::ports::PaginationParams::default()
+                }),
+            )?
+            .first()
+            .map(|latest| latest.version_number + 1)
+            .unwrap_or(1);
+        let package_version = record
+            .manifest_extension
+            .get("distribution")
+            .and_then(|distribution| distribution.get("version"))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("package");
+        let sanitized: String = package_version
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' {
+                    ch.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        let token = sanitized.trim_matches('-');
+        let token = if token.is_empty() { "package" } else { token };
+        let version_id = format!("version.pkg.{token}.{next_version_number}");
+        let version = crate::domain::AgentVersionRecord {
+            id: self.repository.next_id()?,
+            tenant_id: record.tenant_id,
+            organization_id: record.organization_id,
+            agent_id: record.agent_id.clone(),
+            version_id,
+            version_number: next_version_number,
+            manifest_json: crate::persistence::manifest_to_json(
+                &record.manifest,
+                &record.manifest_extension,
+                record.category_code.as_deref(),
+            )?,
+            default_code_task_intent_json: crate::persistence::intent_to_json(
+                record.default_code_task_intent.as_ref(),
+            )?,
+            implementation_provider_id: record.implementation_provider_id.clone(),
+            implementation_kind: record.implementation_kind,
+            implementation_type: record.implementation_type,
+            description: Some(format!("Local expert package {package_version}")),
+            created_by: record.owner_user_id,
+            created_at: occurred_at.to_string(),
+            activated_at: Some(occurred_at.to_string()),
+        };
+        self.repository.insert_agent_version(version)?;
+        Ok(())
     }
 
     pub fn change_status(

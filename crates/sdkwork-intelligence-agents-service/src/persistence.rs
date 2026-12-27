@@ -15060,6 +15060,37 @@ pub(crate) fn validate_manifest_extension(extension: &AgentManifestExtension) ->
                     "manifest.distribution must name an archiveRef or a driveUri",
                 ));
             }
+            let version = distribution
+                .get("version")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            if version.is_empty() {
+                return Err(KernelError::validation(
+                    "manifest.distribution.version is required for a local-execution package",
+                ));
+            }
+            if version.len() > 64
+                || !version
+                    .chars()
+                    .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_' | '+'))
+            {
+                return Err(KernelError::validation(
+                    "manifest.distribution.version is not a valid package version",
+                ));
+            }
+            if let Some(checksum) = distribution
+                .get("checksum")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|value| !value.is_empty())
+            {
+                if checksum.len() != 64 || !checksum.chars().all(|ch| ch.is_ascii_hexdigit()) {
+                    return Err(KernelError::validation(
+                        "manifest.distribution.checksum must be a 64-character SHA-256 hex digest",
+                    ));
+                }
+            }
             let encoded_len = serde_json::to_string(distribution)
                 .map(|encoded| encoded.len())
                 .unwrap_or(usize::MAX);

@@ -6811,10 +6811,59 @@ impl From<AgentManagementProfileBody> for AgentManagementProfileDto {
 }
 
 impl AgentManagementProfileBody {
-    fn into_validated_dto(self) -> Result<AgentManagementProfileDto, ApiProblem> {
-        validate_agent_management_profile_body(&self)?;
-        Ok(self.into())
+    /// Normalizes optional profile fields before validation.
+    ///
+    /// Form clients commonly serialize an untouched optional input as an empty
+    /// string. Every optional management-profile field therefore treats a
+    /// blank string as absent (clearing the stored value) and drops blank list
+    /// entries, so `avatar: ""` or `systemPrompt: "   "` never fails as
+    /// `<field> is required`.
+    fn normalized(mut self) -> Self {
+        self.author = normalize_optional_profile_string(self.author);
+        self.avatar = normalize_optional_profile_string(self.avatar);
+        self.category_id = normalize_optional_profile_string(self.category_id);
+        self.color = normalize_optional_profile_string(self.color);
+        self.cover_image = normalize_optional_profile_string(self.cover_image);
+        self.execution_route = normalize_optional_profile_string(self.execution_route);
+        self.icon_name = normalize_optional_profile_string(self.icon_name);
+        self.model = normalize_optional_profile_string(self.model);
+        self.system_prompt = normalize_optional_profile_string(self.system_prompt);
+        self.agent_type = normalize_optional_profile_string(self.agent_type);
+        self.users = normalize_optional_profile_string(self.users);
+        self.welcome_message = normalize_optional_profile_string(self.welcome_message);
+        self.knowledge_base_ids = normalize_optional_profile_string_array(self.knowledge_base_ids);
+        self.skill_ids = normalize_optional_profile_string_array(self.skill_ids);
+        self.screenshots = normalize_optional_profile_string_array(self.screenshots);
+        self.suggested_prompts = normalize_optional_profile_string_array(self.suggested_prompts);
+        self.tool_ids = normalize_optional_profile_string_array(self.tool_ids);
+        self.voice_ids = normalize_optional_profile_string_array(self.voice_ids);
+        self
     }
+
+    fn into_validated_dto(self) -> Result<AgentManagementProfileDto, ApiProblem> {
+        let normalized = self.normalized();
+        validate_agent_management_profile_body(&normalized)?;
+        Ok(normalized.into())
+    }
+}
+
+fn normalize_optional_profile_string(value: Option<String>) -> Option<String> {
+    value.and_then(|value| {
+        let trimmed = value.trim();
+        (!trimmed.is_empty()).then(|| trimmed.to_string())
+    })
+}
+
+fn normalize_optional_profile_string_array(values: Option<Vec<String>>) -> Option<Vec<String>> {
+    values.map(|items| {
+        items
+            .into_iter()
+            .filter_map(|value| {
+                let trimmed = value.trim();
+                (!trimmed.is_empty()).then(|| trimmed.to_string())
+            })
+            .collect()
+    })
 }
 
 /// The category a request's management profile authors, as a tri-state
@@ -17356,6 +17405,57 @@ mod tests {
         );
     }
 
+    #[test]
+    fn management_profile_blank_optional_strings_normalize_to_absent() {
+        let profile = AgentManagementProfileBody {
+            author: Some("   ".to_string()),
+            avatar: Some(String::new()),
+            category_id: Some(" expert-design ".to_string()),
+            color: Some("".to_string()),
+            cover_image: Some("  ".to_string()),
+            execution_route: Some("".to_string()),
+            icon_name: Some("".to_string()),
+            model: Some("".to_string()),
+            system_prompt: Some("   ".to_string()),
+            agent_type: Some("".to_string()),
+            users: Some(" ".to_string()),
+            welcome_message: Some("\n".to_string()),
+            knowledge_base_ids: Some(vec![
+                "".to_string(),
+                " knowledge.base.product ".to_string(),
+                "   ".to_string(),
+            ]),
+            skill_ids: Some(vec!["".to_string()]),
+            suggested_prompts: Some(vec!["  ".to_string(), " Ask me ".to_string()]),
+            tool_ids: Some(vec!["".to_string()]),
+            voice_ids: Some(vec!["   ".to_string()]),
+            screenshots: Some(vec![" ".to_string()]),
+            ..AgentManagementProfileBody::default()
+        };
+
+        let dto = profile
+            .into_validated_dto()
+            .expect("blank optional fields should be treated as absent");
+        assert_eq!(dto.author, None);
+        assert_eq!(dto.avatar, None);
+        assert_eq!(dto.category_id.as_deref(), Some("expert-design"));
+        assert_eq!(dto.color, None);
+        assert_eq!(dto.cover_image, None);
+        assert_eq!(dto.execution_route, None);
+        assert_eq!(dto.icon_name, None);
+        assert_eq!(dto.model, None);
+        assert_eq!(dto.system_prompt, None);
+        assert_eq!(dto.agent_type, None);
+        assert_eq!(dto.users, None);
+        assert_eq!(dto.welcome_message, None);
+        assert_eq!(dto.knowledge_base_ids, vec!["knowledge.base.product"]);
+        assert!(dto.skill_ids.is_empty());
+        assert_eq!(dto.suggested_prompts, vec!["Ask me"]);
+        assert!(dto.tool_ids.is_empty());
+        assert!(dto.voice_ids.is_empty());
+        assert!(dto.screenshots.is_empty());
+    }
+
     /// The marketplace is the public storefront: it lists only public agents
     /// that are actually published, while the owner still sees their drafts
     /// through the owner-scoped list.
@@ -19617,6 +19717,7 @@ mod tests {
             "fileName": "workbuddy.zip",
             "sizeBytes": "2048",
             "checksum": "f".repeat(64),
+            "version": "1.2.0",
             "entrypoint": "workbuddy/manifest.json",
             "installMode": "extract"
         });
@@ -19634,6 +19735,7 @@ mod tests {
             .body(Body::from(update_body.to_string()))
             .expect("update request should be built");
         let response = app
+            .clone()
             .oneshot(request)
             .await
             .expect("update request should succeed");
@@ -19651,7 +19753,33 @@ mod tests {
             item["manifest"]["distribution"]["driveUri"],
             "drive://archive.uploaded"
         );
+        assert_eq!(item["manifest"]["distribution"]["version"], "1.2.0");
         assert_eq!(item["manifest"]["category_code"], "office");
+
+        // The distribution change appends one immutable package version row so
+        // desktop clients can read the local package history through the
+        // public `agents.versions.*` surface.
+        let version_request = Request::builder()
+            .method("GET")
+            .uri("/app/v3/api/ai/agents/agent.patch/versions")
+            .body(Body::empty())
+            .expect("version list request should be built");
+        let version_response = app
+            .oneshot(version_request)
+            .await
+            .expect("version list request should succeed");
+        assert_eq!(version_response.status(), StatusCode::OK);
+        let versions: Value = serde_json::from_slice(
+            &to_bytes(version_response.into_body(), usize::MAX)
+                .await
+                .expect("version list body should be readable"),
+        )
+        .expect("version list body should be json");
+        assert_eq!(versions["data"]["items"][0]["versionId"], "version.pkg.1-2-0.1");
+        assert_eq!(
+            versions["data"]["items"][0]["manifest"]["distribution"]["version"],
+            "1.2.0"
+        );
     }
 
     #[tokio::test]

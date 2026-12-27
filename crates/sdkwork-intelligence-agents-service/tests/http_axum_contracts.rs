@@ -1856,6 +1856,91 @@ async fn backend_update_agent_management_profile_should_preserve_existing_intent
 }
 
 #[tokio::test]
+async fn backend_update_agent_management_profile_treats_blank_strings_as_absent() {
+    let state = AgentHttpState::new(
+        InMemoryAgentRepository::new(),
+        InMemoryAgentAuditSink::default(),
+        test_policy_provider(),
+    );
+    let app = build_test_app(state);
+
+    post_json(
+        &app,
+        "/backend/v3/api/ai/agents",
+        json!({
+            "agentId": "agent.pc.backend.blank.profile",
+            "code": "agent.pc.backend.blank.profile",
+            "displayName": "Backend Blank Profile Agent",
+            "description": "blank profile normalization",
+            "manifest": test_manifest(
+                "agent.pc.backend.blank.profile",
+                "Backend Blank Profile Agent"
+            ),
+            "managementProfile": {
+                "avatar": "robot",
+                "categoryId": "assistant",
+                "systemPrompt": "Keep stored prompt"
+            },
+            "visibility": "organization",
+            "tags": ["assistant"],
+            "requestedAt": "2026-06-01T00:13:00Z"
+        }),
+        StatusCode::CREATED,
+    )
+    .await;
+
+    let response = patch_json(
+        &app,
+        "/backend/v3/api/ai/agents/agent.pc.backend.blank.profile",
+        json!({
+            "managementProfile": {
+                "author": "   ",
+                "avatar": "",
+                "categoryId": " assistant ",
+                "color": "",
+                "coverImage": "  ",
+                "executionRoute": "",
+                "iconName": "",
+                "knowledgeBaseIds": ["", "  "],
+                "model": "",
+                "screenshots": [" "],
+                "skillIds": [""],
+                "suggestedPrompts": ["", "   "],
+                "systemPrompt": "   ",
+                "toolIds": [""],
+                "type": "",
+                "users": "",
+                "voiceIds": [" "],
+                "welcomeMessage": "\n"
+            },
+            "requestedAt": "2026-06-01T00:14:00Z"
+        }),
+        StatusCode::OK,
+    )
+    .await;
+
+    let profile = &response["data"]["item"]["managementProfile"];
+    assert_eq!(profile["categoryId"], "assistant");
+    assert!(profile.get("avatar").is_none());
+    assert!(profile.get("author").is_none());
+    assert!(profile.get("color").is_none());
+    assert!(profile.get("coverImage").is_none());
+    assert!(profile.get("executionRoute").is_none());
+    assert!(profile.get("iconName").is_none());
+    assert!(profile.get("model").is_none());
+    assert!(profile.get("systemPrompt").is_none());
+    assert!(profile.get("type").is_none());
+    assert!(profile.get("users").is_none());
+    assert!(profile.get("welcomeMessage").is_none());
+    assert_eq!(profile["knowledgeBaseIds"], json!([]));
+    assert_eq!(profile["skillIds"], json!([]));
+    assert_eq!(profile["screenshots"], json!([]));
+    assert_eq!(profile["suggestedPrompts"], json!([]));
+    assert_eq!(profile["toolIds"], json!([]));
+    assert_eq!(profile["voiceIds"], json!([]));
+}
+
+#[tokio::test]
 async fn composition_slots_should_work_over_http() {
     let state = AgentHttpState::new(
         InMemoryAgentRepository::new(),

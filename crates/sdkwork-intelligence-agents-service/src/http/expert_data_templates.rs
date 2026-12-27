@@ -60,8 +60,8 @@ fn parse_locale(locale: Option<&str>) -> Result<bool, ApiProblem> {
 /// Builds the backend-authored create request for one template expert. The
 /// optional `managementProfile` fields are omitted rather than sent blank so
 /// the create request satisfies `AgentManagementProfile`'s `minLength: 1`
-/// contract (a blank `model` is rejected as `managementProfile.model is
-/// required`).
+/// contract. (The backend normalizes blank optional strings to absent for
+/// tolerant clients, but generated requests should still omit them.)
 fn expert_template_create_body(
     item: &DataTemplateItemRecord,
     slug: &str,
