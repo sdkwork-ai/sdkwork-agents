@@ -174,7 +174,12 @@ tables:
     profile: operational_state
     lifecycle_status: active
     owner: agents-platform
-    description: Versioned one-time or cron schedule bound to a persisted Agent Session.
+    description: Versioned one-time or cron schedule bound to a persisted Agent Session; legacy prompt and metadata columns remain during the detail expand window.
+  - name: ai_agent_task_detail
+    profile: operational_state
+    lifecycle_status: active
+    owner: agents-platform
+    description: One-to-one scoped payload detail row for ai_agent_task (prompt, metadata JSON object), bounded, dual-written transactionally and cascade-deleted with the parent.
   - name: ai_agent_task_run
     profile: operational_state
     lifecycle_status: active

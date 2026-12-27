@@ -117,6 +117,11 @@ them via `IF NOT EXISTS`:
   request/resolution objects; cascade delete; byte bounds), backfills existing
   interactions, and dual-writes interaction insert/update SQL while retaining
   legacy hot-row columns for compatibility.
+- `0036` expands `ai_agent_task` with the 1:1 scoped `ai_agent_task_detail`
+  payload table (prompt, metadata JSON object; cascade delete; byte bounds),
+  backfills existing tasks, dual-writes task insert/update SQL, and moves the
+  single-record task read to the detail row while retaining legacy columns for
+  compatibility.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

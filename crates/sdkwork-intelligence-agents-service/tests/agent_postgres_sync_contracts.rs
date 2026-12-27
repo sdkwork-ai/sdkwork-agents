@@ -124,6 +124,17 @@ fn runtime_execution_sql_binds_organization_scope() {
 }
 
 #[test]
+fn task_sql_dual_writes_detail_and_reads_single_record_detail() {
+    assert!(SQL_INSERT_AGENT_TASK.contains("INSERT INTO ai_agent_task_detail"));
+    assert!(SQL_INSERT_AGENT_TASK.contains("FROM inserted"));
+    assert!(SQL_UPDATE_AGENT_TASK.contains("INSERT INTO ai_agent_task_detail"));
+    assert!(SQL_UPDATE_AGENT_TASK
+        .contains("ON CONFLICT (tenant_id, organization_id, task_id) DO UPDATE"));
+    assert!(SQL_SELECT_AGENT_TASK.contains("INNER JOIN ai_agent_task_detail AS detail"));
+    assert!(!SQL_LIST_AGENT_TASKS.contains("_detail"));
+}
+
+#[test]
 fn single_record_detail_reads_join_detail_while_lists_stay_hot_row() {
     assert!(SQL_SELECT_RUNTIME_EXECUTION
         .contains("INNER JOIN ai_agent_runtime_execution_detail AS d"));

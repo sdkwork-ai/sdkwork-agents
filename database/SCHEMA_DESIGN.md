@@ -8,7 +8,7 @@ Managed engine: PostgreSQL
 
 ## Ownership
 
-All 47 tables are authored and written by `sdkwork-intelligence-agents-service`.
+All 48 tables are authored and written by `sdkwork-intelligence-agents-service`.
 There are no imported tables, derived read stores, shadow copies, compatibility tables,
 or cross-module foreign keys. External capabilities are represented only by
 stable reference columns.
@@ -42,6 +42,7 @@ stable reference columns.
 | `ai_agent_runtime_execution` | Durable structured agent-call execution hot row (scope, status, timeline) |
 | `ai_agent_runtime_execution_detail` | Scoped 1:1 runtime execution request/output payload side row |
 | `ai_agent_task` | Session-bound one-time or cron schedule definition |
+| `ai_agent_task_detail` | Scoped 1:1 task prompt/metadata payload side row |
 | `ai_agent_task_run` | One logical scheduled, manual, or business-retry occurrence |
 | `ai_agent_task_run_attempt` | One leased and fenced infrastructure delivery attempt |
 | `ai_agent_resource_user_state` | Per-user session/project view preferences |
