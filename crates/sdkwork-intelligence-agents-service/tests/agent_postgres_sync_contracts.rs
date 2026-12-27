@@ -15,6 +15,7 @@ use sdkwork_intelligence_agents_service::{
     SQL_SELECT_TURN_STREAMING_CONTENT,
     SQL_LIST_RUNTIME_EXECUTIONS, SQL_LIST_STALE_RUNTIME_EXECUTIONS,
     SQL_SELECT_RUNTIME_EXECUTION, SQL_UPDATE_RUNTIME_EXECUTION,
+    SQL_APPEND_TURN_STREAMING_CONTENT, SQL_CLAIM_PENDING_OUTBOX_EVENTS,
     SQL_UPDATE_TURN_INPUT_QUEUE_ENTRY,
     SQL_UPSERT_RUNTIME_EXECUTION_DETAIL, SQL_LIST_AGENT_COMPOSITION_SLOTS,
     SQL_LIST_AGENT_INTERACTIONS, SQL_LIST_AGENT_PROVIDER_BINDINGS, SQL_LIST_AGENT_SESSIONS,
@@ -138,6 +139,21 @@ fn outbox_event_insert_sql_dual_writes_payload_detail_row() {
     assert!(persistence.contains("INSERT INTO ai_agent_outbox_event_detail"));
     assert!(persistence
         .contains("WHERE inserted.tenant_id = $3 AND inserted.organization_id = $4"));
+}
+
+#[test]
+fn outbox_event_claim_sql_reads_payload_and_headers_from_detail_row() {
+    assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS
+        .contains("FROM ai_agent_outbox_event_detail AS detail"));
+    assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS
+        .contains("detail.payload_json::text AS payload_json"));
+    assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS
+        .contains("detail.headers_json::text AS headers_json"));
+    assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS.contains(
+        "detail.tenant_id = event.tenant_id AND detail.organization_id = event.organization_id AND detail.event_id = event.event_id"
+    ));
+    assert!(!SQL_CLAIM_PENDING_OUTBOX_EVENTS.contains("event.payload_json"));
+    assert!(!SQL_CLAIM_PENDING_OUTBOX_EVENTS.contains("event.headers_json"));
 }
 
 #[test]
