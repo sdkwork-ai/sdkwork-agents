@@ -256,8 +256,9 @@ async fn import_public_agent_category(
 async fn backend_retrieve_agent_category_templates(
     Extension(web_ctx): Extension<WebRequestContext>,
 ) -> Response {
-    let result: ApiResult<ResourceData<CategoryTemplateCatalog>> =
-        Ok(ResourceData { item: category_template_catalog() });
+    let result: ApiResult<ResourceData<CategoryTemplateCatalog>> = Ok(ResourceData {
+        item: category_template_catalog(),
+    });
     finish_api_json(&web_ctx, result)
 }
 

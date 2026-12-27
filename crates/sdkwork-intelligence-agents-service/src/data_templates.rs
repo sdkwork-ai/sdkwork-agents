@@ -126,20 +126,31 @@ mod tests {
                 .find(|candidate| candidate.template_code == template.template_code)
                 .expect("data template matches a category template");
             assert_eq!(template.industry_code, category_template.industry_code);
-            assert_eq!(template.required_category_codes.len(), category_template.nodes.len());
+            assert_eq!(
+                template.required_category_codes.len(),
+                category_template.nodes.len()
+            );
             let mut item_codes = HashSet::new();
             let mut item_categories = HashSet::new();
             for item in &template.items {
-                assert!(item_codes.insert(item.item_code.as_str()), "duplicate item code");
+                assert!(
+                    item_codes.insert(item.item_code.as_str()),
+                    "duplicate item code"
+                );
                 assert!(item_categories.insert(item.category_code.as_str()));
-                assert!(template.required_category_codes.contains(&item.category_code));
+                assert!(template
+                    .required_category_codes
+                    .contains(&item.category_code));
                 assert!(item.item_code.starts_with("expert-"));
                 assert!(!item.name.trim().is_empty());
                 assert!(!item.name_en.trim().is_empty());
                 assert!(!item.description.trim().is_empty());
                 assert!(!item.description_en.trim().is_empty());
             }
-            assert_eq!(item_categories.len(), template.required_category_codes.len());
+            assert_eq!(
+                item_categories.len(),
+                template.required_category_codes.len()
+            );
         }
     }
 

@@ -6,8 +6,8 @@ use axum::extract::{Extension, Json, Path, State};
 use axum::response::Response;
 use axum::routing::{get, post};
 use axum::Router;
-use serde::Deserialize;
 use sdkwork_web_core::WebRequestContext;
+use serde::Deserialize;
 
 use crate::data_templates::{
     data_template_catalog, find_data_template, ApplyDataTemplateCommand, DataTemplateApplyResult,
@@ -35,8 +35,9 @@ pub(crate) fn routes() -> Router<AgentHttpState> {
 async fn backend_retrieve_expert_data_templates(
     Extension(web_ctx): Extension<WebRequestContext>,
 ) -> Response {
-    let result: ApiResult<ResourceData<DataTemplateCatalog>> =
-        Ok(ResourceData { item: data_template_catalog() });
+    let result: ApiResult<ResourceData<DataTemplateCatalog>> = Ok(ResourceData {
+        item: data_template_catalog(),
+    });
     finish_api_json(&web_ctx, result)
 }
 

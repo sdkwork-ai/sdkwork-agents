@@ -90,7 +90,9 @@ impl ToolWireNames {
                     suffix += 1;
                 }
             }
-            mapping.original_by_wire.insert(wire.clone(), original.clone());
+            mapping
+                .original_by_wire
+                .insert(wire.clone(), original.clone());
             mapping.wire_by_original.insert(original, wire);
         }
         mapping
@@ -663,10 +665,8 @@ fn run_cloud_router_turn(
             });
             let (status, result_content) = match descriptor {
                 None => {
-                    let message = format!(
-                        "unknown tool `{}` in this agent's toolkit",
-                        resolved_name
-                    );
+                    let message =
+                        format!("unknown tool `{}` in this agent's toolkit", resolved_name);
                     tool_events.push(TurnToolEvent {
                         tool_call_id: streamed_call.id.clone(),
                         // Record the resolved toolkit name so a single session
@@ -1567,7 +1567,9 @@ mod tests {
         // The serialized tool definition carries the normalized name, never the
         // dotted toolkit name.
         let tools_json = build_openai_tools_json(std::slice::from_ref(&tool), &mapping);
-        let name = tools_json[0]["function"]["name"].as_str().unwrap_or_default();
+        let name = tools_json[0]["function"]["name"]
+            .as_str()
+            .unwrap_or_default();
         assert_eq!("mcp__generations__image_create", name);
     }
 
@@ -1603,9 +1605,11 @@ mod tests {
         let mapping = ToolWireNames::from_tools(std::slice::from_ref(&tool));
         let wire = mapping.wire_name(&tool.name);
         assert!(wire.len() <= TOOL_WIRE_NAME_MAX_LEN, "{wire} is too long");
-        assert!(wire.chars().all(|character| character.is_ascii_alphanumeric()
-            || character == '_'
-            || character == '-'));
+        assert!(wire
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric()
+                || character == '_'
+                || character == '-'));
         assert_eq!(long, mapping.original_name(wire));
         // Stable across builds: the same input maps to the same alias.
         let again = ToolWireNames::from_tools(std::slice::from_ref(&tool));
@@ -1622,7 +1626,10 @@ mod tests {
             status: 400,
             body: r#"{"error":{"message":"Invalid 'tools[0].function.name': string does not match pattern. (request_id: 18035142-8bf1-4c19-a7b9-168bdb249cce)","type":"invalid_request_error","code":"invalid_request_error"}}"#.to_string(),
         });
-        assert_eq!(sdkwork_agent_kernel::KernelErrorKind::ValidationError, rejected.kind());
+        assert_eq!(
+            sdkwork_agent_kernel::KernelErrorKind::ValidationError,
+            rejected.kind()
+        );
         assert!(!rejected.retryable());
         // The supplier's internal request id never reaches the caller.
         assert!(!rejected.safe_message().contains("request_id"));
@@ -1631,7 +1638,10 @@ mod tests {
             status: 429,
             body: r#"{"error":{"message":"gateway invocation rate limit exceeded","type":"rate_limit_error","code":"rate_limit_exceeded"}}"#.to_string(),
         });
-        assert_eq!(sdkwork_agent_kernel::KernelErrorKind::RateLimited, throttled.kind());
+        assert_eq!(
+            sdkwork_agent_kernel::KernelErrorKind::RateLimited,
+            throttled.kind()
+        );
         assert!(throttled.retryable());
     }
 
@@ -1787,10 +1797,7 @@ mod tests {
         // raw upstream body (supplier request id, account-pool gate wording) is
         // logged by the executor and must not travel into the persisted turn
         // output that the client renders.
-        assert_eq!(
-            message,
-            "cloud router turn failed: upstream said no"
-        );
+        assert_eq!(message, "cloud router turn failed: upstream said no");
         assert!(
             !message.contains('['),
             "an untagged failure must not carry a transport marker: {message}"
