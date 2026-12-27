@@ -757,6 +757,32 @@ test("webhook delivery payload detail row is scoped, bounded, cascaded, and back
   assert.match(downMigration, /DROP TABLE IF EXISTS ai_agent_webhook_delivery_detail/u);
 });
 
+test("outbox claim reads payload and headers from the scoped detail row", () => {
+  const sqlSource = readFileSync(
+    path.join(
+      repoRoot,
+      "crates/sdkwork-intelligence-agents-service/src/persistence/sql.rs",
+    ),
+    "utf8",
+  );
+  const claim = sqlSource.match(
+    /pub const SQL_CLAIM_PENDING_OUTBOX_EVENTS: &str =[\s\S]*?;\n/u,
+  );
+  assert.ok(claim, "outbox claim SQL must be defined");
+  assert.match(
+    claim[0],
+    /FROM ai_agent_outbox_event_detail AS detail/u,
+  );
+  assert.match(claim[0], /detail\.payload_json::text AS payload_json/u);
+  assert.match(claim[0], /detail\.headers_json::text AS headers_json/u);
+  assert.match(
+    claim[0],
+    /detail\.tenant_id = event\.tenant_id AND detail\.organization_id = event\.organization_id AND detail\.event_id = event\.event_id/u,
+  );
+  assert.doesNotMatch(claim[0], /event\.payload_json/u);
+  assert.doesNotMatch(claim[0], /event\.headers_json/u);
+});
+
 test("outbox event payload detail row is scoped, bounded, cascaded, and backfilled", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
