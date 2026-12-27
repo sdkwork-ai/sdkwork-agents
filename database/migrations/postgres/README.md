@@ -132,6 +132,12 @@ them via `IF NOT EXISTS`:
   headers; cascade delete), backfills existing outbox events, and dual-writes
   the transactional outbox insert while retaining legacy hot-row columns for
   compatibility.
+- `0039` expands `ai_agent_audit_event` with the 1:1 scoped
+  `ai_agent_audit_event_detail` payload table (64 KiB sanitized payload; cascade
+  delete), adds the scoped audit event uniqueness index required by the
+  composite foreign key, backfills existing audit payloads, and dual-writes the
+  audit insert while retaining the legacy hot-row payload column for
+  compatibility.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

@@ -8,7 +8,7 @@ Managed engine: PostgreSQL
 
 ## Ownership
 
-All 50 tables are authored and written by `sdkwork-intelligence-agents-service`.
+All 51 tables are authored and written by `sdkwork-intelligence-agents-service`.
 There are no imported tables, derived read stores, shadow copies, compatibility tables,
 or cross-module foreign keys. External capabilities are represented only by
 stable reference columns.
@@ -21,6 +21,7 @@ stable reference columns.
 | `ai_agent_runtime_binding` | Agent-level provider configuration |
 | `ai_agent_composition_slot` | Agent references to sibling-owned capabilities |
 | `ai_agent_audit_event` | Immutable sanitized aggregate audit facts |
+| `ai_agent_audit_event_detail` | Scoped 1:1 audit event payload side row |
 | `ai_agent_workspace` | Owner-scoped project container with one active default |
 | `ai_agent_project` | Reusable orchestration project and access policy |
 | `ai_agent_project_composition_slot` | Project references to sibling-owned capabilities |

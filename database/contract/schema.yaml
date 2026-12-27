@@ -42,7 +42,12 @@ tables:
     profile: audit_event
     lifecycle_status: active
     owner: agents-platform
-    description: Immutable, sanitized Agents aggregate audit facts.
+    description: Immutable, sanitized Agents aggregate audit facts; legacy payload column remains during the detail expand window.
+  - name: ai_agent_audit_event_detail
+    profile: audit_event
+    lifecycle_status: active
+    owner: agents-platform
+    description: One-to-one scoped payload detail row for ai_agent_audit_event, bounded to 64 KiB, dual-written transactionally and cascade-deleted with the parent.
   - name: ai_agent_runtime_execution
     profile: tenant_entity
     lifecycle_status: active

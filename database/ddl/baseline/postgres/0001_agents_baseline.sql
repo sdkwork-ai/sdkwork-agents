@@ -353,6 +353,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_audit_event (
     created_at TIMESTAMPTZ NOT NULL,
     retention_until TIMESTAMPTZ,
     CONSTRAINT uk_ai_agent_audit_event_uuid UNIQUE (uuid),
+    CONSTRAINT uk_ai_agent_audit_event_scope_id UNIQUE (tenant_id, organization_id, id),
     CONSTRAINT ck_ai_agent_audit_aggregate_type CHECK (
         aggregate_type IN (
             'agent', 'runtime_binding', 'composition_slot', 'workspace', 'project', 'project_member',
@@ -415,6 +416,26 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_audit_retention
 -- every page would trigger a scan plus sort.
 CREATE INDEX IF NOT EXISTS idx_ai_agent_audit_agent_created
     ON ai_agent_audit_event (tenant_id, agent_id, created_at DESC, uuid DESC);
+
+-- One cohesive 1:1 payload detail row for an audit event. The hot audit row
+-- keeps actor, aggregate, action, and timeline columns; the bounded sanitized
+-- payload is dual-written here during the compatibility window.
+CREATE TABLE IF NOT EXISTS ai_agent_audit_event_detail (
+    tenant_id BIGINT NOT NULL,
+    organization_id BIGINT NOT NULL DEFAULT 0,
+    audit_event_id BIGINT NOT NULL,
+    payload_json JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_ai_agent_audit_event_detail
+        PRIMARY KEY (tenant_id, organization_id, audit_event_id),
+    CONSTRAINT fk_ai_agent_audit_event_detail_event
+        FOREIGN KEY (tenant_id, organization_id, audit_event_id)
+        REFERENCES ai_agent_audit_event (tenant_id, organization_id, id)
+        ON DELETE CASCADE,
+    CONSTRAINT ck_ai_agent_audit_event_detail_payload CHECK (
+        jsonb_typeof(payload_json) = 'object' AND octet_length(payload_json::text) <= 65536
+    )
+);
 
 -- Durable operational state store for managed-agent runtime executions
 -- (structured agent calls). Backs `agents.calls.create` (executionMode
