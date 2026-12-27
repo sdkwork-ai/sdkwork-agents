@@ -10,7 +10,7 @@ Updated: 2026-12-27
 - Managed engine: PostgreSQL
 - Physical authority: `database/ddl/baseline/postgres/0001_agents_baseline.sql`
 - Lifecycle strategy: `baseline-plus-migrations`
-- Development migrations: catch-up set `0001`..`0045` aligning
+- Development migrations: catch-up set `0001`..`0046` aligning
   previously initialized shared development schemas with the folded baseline
 - Active tables: 54
 

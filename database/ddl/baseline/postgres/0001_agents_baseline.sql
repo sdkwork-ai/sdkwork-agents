@@ -273,6 +273,9 @@ CREATE TABLE IF NOT EXISTS ai_agent_runtime_binding (
     CONSTRAINT ck_ai_agent_runtime_binding_capabilities CHECK (
         sdkwork_agents_capabilities_json_is_standard(capabilities_json)
     ),
+    CONSTRAINT ck_ai_agent_runtime_binding_capabilities_size CHECK (
+        octet_length(capabilities_json::text) <= 65536
+    ),
     CONSTRAINT ck_ai_agent_runtime_binding_version CHECK (version >= 1),
     CONSTRAINT fk_ai_agent_runtime_binding_agent FOREIGN KEY (tenant_id, agent_id)
         REFERENCES ai_agent (tenant_id, agent_id) ON DELETE RESTRICT
@@ -1097,6 +1100,9 @@ CREATE TABLE IF NOT EXISTS ai_agent_execution_host (
     CONSTRAINT ck_ai_agent_execution_host_capacity CHECK (max_concurrent_sessions > 0 AND max_concurrent_sessions <= 4096),
     CONSTRAINT ck_ai_agent_execution_host_endpoint CHECK (char_length(BTRIM(endpoint)) > 0),
     CONSTRAINT ck_ai_agent_execution_host_capabilities_size CHECK (jsonb_typeof(capabilities_json) = 'object'),
+    CONSTRAINT ck_ai_agent_execution_host_capabilities_bytes CHECK (
+        octet_length(capabilities_json::text) <= 65536
+    ),
     CONSTRAINT ck_ai_agent_execution_host_version CHECK (version >= 0)
 );
 

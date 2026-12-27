@@ -422,6 +422,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0044_core_manifest_payload_bounds.up.sql",
       "0045_expert_catalog_payload_bounds.down.sql",
       "0045_expert_catalog_payload_bounds.up.sql",
+      "0046_runtime_and_host_capabilities_bounds.down.sql",
+      "0046_runtime_and_host_capabilities_bounds.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -1056,6 +1058,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0043_agents_reference_indexes.up.sql",
       "0044_core_manifest_payload_bounds.up.sql",
       "0045_expert_catalog_payload_bounds.up.sql",
+      "0046_runtime_and_host_capabilities_bounds.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );
@@ -1261,6 +1264,8 @@ test("remaining hot payload bounds and policy audit timestamp are enforced", () 
     "ck_ai_expert_team_examples_en_json_size",
     "ck_ai_expert_team_member_instructions_size",
     "ck_ai_expert_persona_text_size",
+    "ck_ai_agent_runtime_binding_capabilities_size",
+    "ck_ai_agent_execution_host_capabilities_bytes",
   ]) {
     assert.match(
       baseline,
@@ -1349,6 +1354,35 @@ test("expert catalog payload bounds attach and validate online in migration 0045
     "utf8",
   );
   assert.match(downMigration, /DROP CONSTRAINT IF EXISTS ck_ai_expert_persona_text_size/u);
+});
+
+test("runtime and host capabilities bounds attach and validate online in migration 0046", () => {
+  const upMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0046_runtime_and_host_capabilities_bounds.up.sql",
+    ),
+    "utf8",
+  );
+  assert.match(upMigration, /ADD CONSTRAINT %I CHECK \(%s\) NOT VALID/u);
+  assert.match(upMigration, /VALIDATE CONSTRAINT %I/u);
+  assert.ok(upMigration.includes("ck_ai_agent_runtime_binding_capabilities_size"));
+  assert.ok(upMigration.includes("ck_ai_agent_execution_host_capabilities_bytes"));
+  const downMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0046_runtime_and_host_capabilities_bounds.down.sql",
+    ),
+    "utf8",
+  );
+  assert.match(
+    downMigration,
+    /DROP CONSTRAINT IF EXISTS ck_ai_agent_runtime_binding_capabilities_size/u,
+  );
+  assert.match(
+    downMigration,
+    /DROP CONSTRAINT IF EXISTS ck_ai_agent_execution_host_capabilities_bytes/u,
+  );
 });
 
 test("baseline outbox dedupe is tenant and organization scoped", () => {
