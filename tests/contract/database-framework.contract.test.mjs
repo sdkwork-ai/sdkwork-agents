@@ -386,6 +386,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0026_agent_audit_timestamp_completion.up.sql",
       "0027_model_configuration_profile_timestamptz.down.sql",
       "0027_model_configuration_profile_timestamptz.up.sql",
+      "0028_chat_list_keyset_indexes.down.sql",
+      "0028_chat_list_keyset_indexes.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -406,6 +408,25 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
     interactionSql,
     /jsonb_typeof\(request_json\)\s*=\s*'object'/iu,
   );
+});
+
+test("chat list keyset indexes cover the default unfiltered orderings", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  for (const indexName of [
+    "idx_ai_agent_session_tenant_created",
+    "idx_ai_agent_turn_session_status_timeline",
+    "idx_ai_agent_interaction_session_created",
+    "idx_ai_agent_runtime_execution_agent_timeline",
+  ]) {
+    assert.match(
+      baseline,
+      new RegExp(`CREATE INDEX IF NOT EXISTS ${indexName}\\b`, "u"),
+      `baseline must define ${indexName}`,
+    );
+  }
 });
 
 test("folded PostgreSQL baseline defines every table exactly once", () => {
@@ -457,6 +478,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0025_hot_payload_and_policy_audit_bounds.up.sql",
       "0026_agent_audit_timestamp_completion.up.sql",
       "0027_model_configuration_profile_timestamptz.up.sql",
+      "0028_chat_list_keyset_indexes.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );

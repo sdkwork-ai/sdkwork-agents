@@ -457,6 +457,8 @@ CREATE TABLE IF NOT EXISTS ai_agent_runtime_execution (
 -- plus sort.
 CREATE INDEX IF NOT EXISTS idx_ai_agent_runtime_execution_list
     ON ai_agent_runtime_execution (tenant_id, agent_id, status, requested_at DESC, execution_id DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_agent_runtime_execution_agent_timeline
+    ON ai_agent_runtime_execution (tenant_id, agent_id, requested_at DESC, execution_id DESC);
 
 -- Crash-recovery sweep: locates executions stuck in queued/running whose
 -- owning process died before reaching a terminal state.
@@ -840,6 +842,9 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_session_source_context
 CREATE INDEX IF NOT EXISTS idx_ai_agent_session_retention
     ON ai_agent_session (tenant_id, organization_id, retention_until, id)
     WHERE retention_until IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_ai_agent_session_tenant_created
+    ON ai_agent_session (tenant_id, organization_id, created_at DESC, id DESC)
+    WHERE deleted_at IS NULL;
 
 CREATE TABLE IF NOT EXISTS ai_agent_session_runtime_binding (
     id BIGINT NOT NULL PRIMARY KEY,
@@ -1164,6 +1169,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_ai_agent_turn_client_request
 CREATE INDEX IF NOT EXISTS idx_ai_agent_turn_session_timeline
     ON ai_agent_turn (
         tenant_id, organization_id, session_id, created_at ASC, id ASC
+    );
+CREATE INDEX IF NOT EXISTS idx_ai_agent_turn_session_status_timeline
+    ON ai_agent_turn (
+        tenant_id, organization_id, session_id, status, created_at DESC, id DESC
     );
 CREATE INDEX IF NOT EXISTS idx_ai_agent_turn_session_activity
     ON ai_agent_turn (tenant_id, organization_id, session_id, updated_at DESC, id DESC);
@@ -1585,6 +1594,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_ai_agent_interaction_provider
 CREATE INDEX IF NOT EXISTS idx_ai_agent_interaction_pending
     ON ai_agent_interaction (
         tenant_id, organization_id, session_id, status, created_at DESC, id DESC
+    );
+CREATE INDEX IF NOT EXISTS idx_ai_agent_interaction_session_created
+    ON ai_agent_interaction (
+        tenant_id, organization_id, session_id, created_at DESC, id DESC
     );
 CREATE INDEX IF NOT EXISTS idx_ai_agent_interaction_session_activity
     ON ai_agent_interaction (tenant_id, organization_id, session_id, updated_at DESC, id DESC);
