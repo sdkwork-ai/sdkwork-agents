@@ -440,6 +440,12 @@ CREATE TABLE IF NOT EXISTS ai_agent_runtime_execution (
     ),
     CONSTRAINT ck_ai_agent_runtime_execution_status CHECK (
         status IN ('queued', 'running', 'completed', 'failed')
+    ),
+    CONSTRAINT ck_ai_agent_runtime_execution_input_payload_size CHECK (
+        octet_length(input_payload_json::text) <= 1048576
+    ),
+    CONSTRAINT ck_ai_agent_runtime_execution_output_payload_size CHECK (
+        octet_length(output_payload_json::text) <= 1048576
     )
 );
 
@@ -1129,6 +1135,9 @@ CREATE TABLE IF NOT EXISTS ai_agent_turn (
     ),
     CONSTRAINT ck_ai_agent_turn_fencing CHECK (fencing_token >= 0),
     CONSTRAINT ck_ai_agent_turn_version CHECK (version >= 0),
+    CONSTRAINT ck_ai_agent_turn_streaming_content_size CHECK (
+        streaming_content IS NULL OR octet_length(streaming_content) <= 4194304
+    ),
     CONSTRAINT fk_ai_agent_turn_session FOREIGN KEY (
         tenant_id, organization_id, session_id
     ) REFERENCES ai_agent_session (tenant_id, organization_id, session_id)
@@ -1320,6 +1329,12 @@ CREATE TABLE IF NOT EXISTS ai_agent_session_item (
     ),
     CONSTRAINT ck_ai_agent_session_item_tool_result_size CHECK (
         tool_result_json IS NULL OR octet_length(tool_result_json::text) <= 1048576
+    ),
+    CONSTRAINT ck_ai_agent_session_item_content_size CHECK (
+        content IS NULL OR octet_length(content) <= 262144
+    ),
+    CONSTRAINT ck_ai_agent_session_item_provider_payload_size CHECK (
+        provider_payload_json IS NULL OR octet_length(provider_payload_json::text) <= 1048576
     ),
     CONSTRAINT ck_ai_agent_session_item_redaction CHECK (
         (status = 4 AND redacted_at IS NOT NULL AND redacted_by IS NOT NULL)

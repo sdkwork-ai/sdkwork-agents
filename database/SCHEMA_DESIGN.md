@@ -71,7 +71,11 @@ versions and lifecycle remain in `sdkwork-documents`.
 counters. Runtime/provider/model selection belongs to
 `ai_agent_session_runtime_binding`. Ordered results belong to
 `ai_agent_session_item`; artifacts are Drive references rather than copied
-resource snapshots. Turns own idempotency and worker concurrency state.
+resource snapshots. Session item content is database-bounded to 256 KiB, tool
+argument payloads to 256 KiB, tool results and provider payloads to 1 MiB, and
+the turnaround streaming checkpoint on `ai_agent_turn` to 4 MiB; list queries
+still project only typed hot columns and keep payload reads for bounded detail
+requests. Turns own idempotency and worker concurrency state.
 
 Checkpoints store exactly one opaque provider checkpoint reference or one
 Drive space/node pair. They never store plaintext resume tokens or unconstrained

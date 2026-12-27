@@ -68,12 +68,15 @@ schemas up to the folded baseline (`0001` tool configuration/asset tables,
 session execution placement, `0004` agent role assignment, `0005` managed agent
 category catalog, `0006`-`0008` manifest-derived delivery projections and
 invariants, `0009` built-in chat agent tenant visibility, `0010` expert team and
- persona aggregates, `0011` expert market profiles and collections, `0015`
- expert collection kind and the unified featured-shelf presentation columns,
- `0016` expert team role assignment, `0017` expert catalog read-path indexes,
- `0018` expert catalog translation tables and the team category association,
- `0019` expert catalog generated manifest projections and the per-expert
- translation index),
+ persona aggregates, `0011` expert market profiles and collections, `0012`
+ agent category taxonomy, `0013` expert team coordinator prompt constraints,
+ `0014`/`0022` organization-scoped visibility policy, `0015` expert collection
+ kind and the unified featured-shelf presentation columns, `0016` expert team
+ role assignment, `0017` expert catalog read-path indexes, `0018` expert catalog
+ translation tables and the team category association, `0019` expert catalog
+ generated manifest projections and the per-expert translation index, `0020`
+ durable turn department snapshot, `0021` expert team avatar URI, `0023`
+ public-market publication provenance, `0024` chat payload byte bounds),
  so shared
 development schemas converge on the baseline without replaying from an empty
 schema.
@@ -101,7 +104,7 @@ are indexed with GIN for role-membership filtering.
 This module is in **initialization state** for greenfield deployments:
 
 1. **Baseline** — `database/ddl/baseline/{engine}/0001_agents_baseline.sql` contains the full DDL snapshot.
-2. **Migrations** — `database/migrations/{engine}/` is reserved for post-GA incremental schema changes only. It is intentionally empty at initialization.
+2. **Migrations** — `database/migrations/{engine}/` carries the documented ordered catch-up set so shared development schemas converge on the folded baseline; fresh baseline installs no-op them through `IF NOT EXISTS`.
 3. **Drift** — run `pnpm db:drift:check` before release.
 
 

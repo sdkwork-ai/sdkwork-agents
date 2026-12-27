@@ -33,8 +33,8 @@ test("agents database manifest declares one canonical PostgreSQL engine", () => 
   assert.equal(manifest.moduleId, "agents");
   assert.deepEqual(manifest.engines, ["postgres"]);
   assert.equal(manifest.defaultEngine, "postgres");
-  assert.equal(manifest.tablePrefix, "ai_");
-  assert.equal(manifest.contractVersion, "7.9.0");
+  assert.deepEqual(manifest.tablePrefixes, ["ai_", "agent_"]);
+  assert.equal(manifest.contractVersion, "7.10.0");
   assert.equal(manifest.baselineStrategy, "baseline-plus-migrations");
   assert.equal(
     manifest.lifecycle.autoMigrate,
@@ -66,13 +66,13 @@ test("agents database contract is materialized without placeholders", () => {
   const schema = readFileSync(schemaPath, "utf8");
   assert.doesNotMatch(schema, /<module-id>/);
   assert.match(schema, /table_prefix: ai_/u);
-  assert.match(schema, /contract_version: 7\.9\.0/u);
+  assert.match(schema, /contract_version: 7\.10\.0/u);
   assert.match(
     schema,
     /ddl_authority: ddl\/baseline\/postgres\/0001_agents_baseline\.sql/u,
   );
   assert.equal((schema.match(/lifecycle_status: expanding/gu) ?? []).length, 0);
-  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 39);
+  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 42);
   assert.equal(
     (schema.match(/- \[document, documents\]/gu) ?? []).length,
     2,
@@ -87,21 +87,21 @@ test("agents database contract is materialized without placeholders", () => {
   const registry = JSON.parse(
     readFileSync(path.join(repoRoot, "database/contract/table-registry.json"), "utf8"),
   );
-  assert.equal(registry.contractVersion, "7.9.0");
-  assert.equal(registry.tables.length, 39);
+  assert.equal(registry.contractVersion, "7.10.0");
+  assert.equal(registry.tables.length, 42);
   assert.ok(
     registry.tables.every((entry) => entry.lifecycle_status === "active"),
-    "every Agents 7.4 table must be active in the contract registry",
+    "every current Agents table must be active in the contract registry",
   );
 });
 
-test("PostgreSQL baseline plus ordered migrations exactly match the 39-table contract registry", () => {
+test("PostgreSQL baseline plus ordered migrations exactly match the 42-table contract registry", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
     "utf8",
   );
   const baselineTables = Array.from(
-    baseline.matchAll(/CREATE TABLE IF NOT EXISTS (ai_[a-z_]+)/giu),
+    baseline.matchAll(/CREATE TABLE IF NOT EXISTS ((?:ai_|agent_)[a-z_]+)/giu),
     (match) => match[1],
   );
   // `baseline-plus-migrations` reaches its contract by applying the baseline
@@ -114,7 +114,7 @@ test("PostgreSQL baseline plus ordered migrations exactly match the 39-table con
     .flatMap((fileName) =>
       Array.from(
         readFileSync(path.join(migrationRoot, fileName), "utf8").matchAll(
-          /CREATE TABLE IF NOT EXISTS (ai_[a-z_]+)/giu,
+          /CREATE TABLE IF NOT EXISTS ((?:ai_|agent_)[a-z_]+)/giu,
         ),
         (match) => match[1],
       ),
@@ -185,9 +185,10 @@ test("agent project and execution table names close across every persistence aut
       (entry) =>
         entry.table_name === "ai_agent" ||
         entry.table_name.startsWith("ai_agent_") ||
-        entry.table_name.startsWith("ai_expert_"),
+        entry.table_name.startsWith("ai_expert_") ||
+        entry.table_name === "agent_visibility_policy",
     ),
-    "Agents registry must use only the registered ai_agent/ai_expert physical namespaces",
+    "Agents registry must use only the registered ai_agent/ai_expert namespaces plus the agent visibility policy authority",
   );
   for (const tableName of aggregateTables) {
     assert.ok(registeredTables.has(tableName), `${tableName} must be registered`);
@@ -353,6 +354,32 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0010_expert_catalog.up.sql",
       "0011_expert_market.down.sql",
       "0011_expert_market.up.sql",
+      "0012_agent_category_taxonomy.down.sql",
+      "0012_agent_category_taxonomy.up.sql",
+      "0013_expert_team_coordinator_prompt.down.sql",
+      "0013_expert_team_coordinator_prompt.up.sql",
+      "0014_agent_visibility_policy.down.sql",
+      "0014_agent_visibility_policy.up.sql",
+      "0015_expert_collection_kind.down.sql",
+      "0015_expert_collection_kind.up.sql",
+      "0016_expert_team_allowed_role_codes.down.sql",
+      "0016_expert_team_allowed_role_codes.up.sql",
+      "0017_expert_catalog_read_indexes.down.sql",
+      "0017_expert_catalog_read_indexes.up.sql",
+      "0018_expert_catalog_translation.down.sql",
+      "0018_expert_catalog_translation.up.sql",
+      "0019_expert_catalog_read_model.down.sql",
+      "0019_expert_catalog_read_model.up.sql",
+      "0020_turn_department_snapshot.down.sql",
+      "0020_turn_department_snapshot.up.sql",
+      "0021_expert_team_avatar_uri.down.sql",
+      "0021_expert_team_avatar_uri.up.sql",
+      "0022_agent_visibility_policy_organization_scope.down.sql",
+      "0022_agent_visibility_policy_organization_scope.up.sql",
+      "0023_expert_public_market_publication.down.sql",
+      "0023_expert_public_market_publication.up.sql",
+      "0024_chat_payload_size_bounds.down.sql",
+      "0024_chat_payload_size_bounds.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -394,9 +421,65 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0009_builtin_chat_agent_tenant_visibility.up.sql",
       "0010_expert_catalog.up.sql",
       "0011_expert_market.up.sql",
+      "0012_agent_category_taxonomy.up.sql",
+      "0013_expert_team_coordinator_prompt.up.sql",
+      "0014_agent_visibility_policy.up.sql",
+      "0015_expert_collection_kind.up.sql",
+      "0016_expert_team_allowed_role_codes.up.sql",
+      "0017_expert_catalog_read_indexes.up.sql",
+      "0018_expert_catalog_translation.up.sql",
+      "0019_expert_catalog_read_model.up.sql",
+      "0020_turn_department_snapshot.up.sql",
+      "0021_expert_team_avatar_uri.up.sql",
+      "0022_agent_visibility_policy_organization_scope.up.sql",
+      "0023_expert_public_market_publication.up.sql",
+      "0024_chat_payload_size_bounds.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );
+});
+
+test("chat payload bounds are enforced in baseline and the catch-up migration", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  for (const constraint of [
+    "ck_ai_agent_session_item_content_size",
+    "ck_ai_agent_session_item_provider_payload_size",
+    "ck_ai_agent_turn_streaming_content_size",
+    "ck_ai_agent_runtime_execution_input_payload_size",
+    "ck_ai_agent_runtime_execution_output_payload_size",
+  ]) {
+    assert.match(
+      baseline,
+      new RegExp(`CONSTRAINT\\s+${constraint}\\s+CHECK`, "iu"),
+      `baseline must define ${constraint}`,
+    );
+  }
+  assert.match(
+    baseline,
+    /octet_length\(content\)\s*<=\s*262144/iu,
+  );
+  assert.match(
+    baseline,
+    /octet_length\(provider_payload_json::text\)\s*<=\s*1048576/iu,
+  );
+  assert.match(
+    baseline,
+    /octet_length\(streaming_content\)\s*<=\s*4194304/iu,
+  );
+  const upMigration = readFileSync(
+    path.join(repoRoot, "database/migrations/postgres/0024_chat_payload_size_bounds.up.sql"),
+    "utf8",
+  );
+  assert.match(upMigration, /NOT VALID/u);
+  assert.match(upMigration, /VALIDATE CONSTRAINT/u);
+  const downMigration = readFileSync(
+    path.join(repoRoot, "database/migrations/postgres/0024_chat_payload_size_bounds.down.sql"),
+    "utf8",
+  );
+  assert.match(downMigration, /DROP CONSTRAINT IF EXISTS ck_ai_agent_turn_streaming_content_size/u);
 });
 
 test("baseline outbox dedupe is tenant and organization scoped", () => {
