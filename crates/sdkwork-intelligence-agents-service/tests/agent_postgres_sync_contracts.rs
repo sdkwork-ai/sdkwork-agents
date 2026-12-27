@@ -142,6 +142,19 @@ fn outbox_event_insert_sql_dual_writes_payload_detail_row() {
 }
 
 #[test]
+fn agent_version_sql_dual_writes_detail_and_reads_single_record_detail() {
+    let sql = include_str!("../src/persistence/sql.rs");
+    assert!(sql.contains("WITH inserted AS (INSERT INTO ai_agent_version"));
+    assert!(sql.contains("INSERT INTO ai_agent_version_detail"));
+    assert!(sql.contains("WHERE inserted.tenant_id = $2 AND inserted.organization_id = $3"));
+    assert!(sql.contains("INNER JOIN ai_agent_version_detail AS detail"));
+    let expert_catalog = include_str!("../src/expert_catalog.rs");
+    assert!(expert_catalog.contains("INSERT INTO ai_agent_version_detail"));
+    assert!(expert_catalog.contains("INNER JOIN ai_agent_version_detail AS detail"));
+    assert!(expert_catalog.contains("WHERE inserted.tenant_id = $2 AND inserted.organization_id = 0"));
+}
+
+#[test]
 fn tool_configuration_sql_dual_writes_detail_and_reads_single_record_detail() {
     let sql = include_str!("../src/persistence/sql.rs");
     assert!(sql.contains("WITH upserted AS (INSERT INTO ai_agent_tool_configuration"));

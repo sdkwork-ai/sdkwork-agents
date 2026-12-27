@@ -545,6 +545,35 @@ CREATE TABLE IF NOT EXISTS ai_agent_version (
 CREATE INDEX IF NOT EXISTS idx_ai_agent_version_list
     ON ai_agent_version (tenant_id, organization_id, agent_id, version_number DESC);
 
+-- One cohesive 1:1 payload detail row for an immutable agent version snapshot.
+-- The hot version row keeps identity, numbering, activation, provenance, and
+-- timeline columns; the bounded manifest snapshot and default code-task intent
+-- are dual-written here during the compatibility window and cascade-deleted
+-- with their parent version row.
+CREATE TABLE IF NOT EXISTS ai_agent_version_detail (
+    tenant_id BIGINT NOT NULL,
+    organization_id BIGINT NOT NULL DEFAULT 0,
+    agent_id VARCHAR(128) NOT NULL,
+    version_id VARCHAR(128) NOT NULL,
+    manifest_json JSONB NOT NULL,
+    default_code_task_intent_json JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_ai_agent_version_detail
+        PRIMARY KEY (tenant_id, organization_id, agent_id, version_id),
+    CONSTRAINT fk_ai_agent_version_detail_version
+        FOREIGN KEY (tenant_id, organization_id, agent_id, version_id)
+        REFERENCES ai_agent_version (tenant_id, organization_id, agent_id, version_id)
+        ON DELETE CASCADE,
+    CONSTRAINT ck_ai_agent_version_detail_manifest_size CHECK (
+        octet_length(manifest_json::text) <= 1048576
+    ),
+    CONSTRAINT ck_ai_agent_version_detail_intent_size CHECK (
+        default_code_task_intent_json IS NULL
+        OR octet_length(default_code_task_intent_json::text) <= 262144
+    )
+);
+
 -- Outbound webhook subscription (`agents.webhooks.*`). A subscription binds
 -- an HTTPS endpoint to a set of agent event types and carries the signing
 -- secret used for HMAC payload signatures. The secret is write-once from the

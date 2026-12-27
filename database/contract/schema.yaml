@@ -63,6 +63,11 @@ tables:
     lifecycle_status: active
     owner: agents-platform
     description: Immutable agent version snapshots with activation markers.
+  - name: ai_agent_version_detail
+    profile: tenant_entity
+    lifecycle_status: active
+    owner: agents-platform
+    description: One-to-one scoped manifest/default-intent payload detail row for ai_agent_version, bounded to 1 MiB / 256 KiB, dual-written transactionally and cascade-deleted with the parent snapshot.
   - name: ai_agent_webhook_subscription
     profile: tenant_entity
     lifecycle_status: active

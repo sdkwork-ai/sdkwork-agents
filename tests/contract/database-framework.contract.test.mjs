@@ -72,7 +72,7 @@ test("agents database contract is materialized without placeholders", () => {
     /ddl_authority: ddl\/baseline\/postgres\/0001_agents_baseline\.sql/u,
   );
   assert.equal((schema.match(/lifecycle_status: expanding/gu) ?? []).length, 0);
-  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 52);
+  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 53);
   assert.equal(
     (schema.match(/- \[document, documents\]/gu) ?? []).length,
     2,
@@ -88,14 +88,14 @@ test("agents database contract is materialized without placeholders", () => {
     readFileSync(path.join(repoRoot, "database/contract/table-registry.json"), "utf8"),
   );
   assert.equal(registry.contractVersion, "7.10.0");
-  assert.equal(registry.tables.length, 52);
+  assert.equal(registry.tables.length, 53);
   assert.ok(
     registry.tables.every((entry) => entry.lifecycle_status === "active"),
     "every current Agents table must be active in the contract registry",
   );
 });
 
-test("PostgreSQL baseline plus ordered migrations exactly match the 52-table contract registry", () => {
+test("PostgreSQL baseline plus ordered migrations exactly match the 53-table contract registry", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
     "utf8",
@@ -412,6 +412,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0039_audit_event_detail.up.sql",
       "0040_tool_configuration_detail.down.sql",
       "0040_tool_configuration_detail.up.sql",
+      "0041_agent_version_detail.down.sql",
+      "0041_agent_version_detail.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -759,6 +761,81 @@ test("webhook delivery payload detail row is scoped, bounded, cascaded, and back
   assert.match(downMigration, /DROP TABLE IF EXISTS ai_agent_webhook_delivery_detail/u);
 });
 
+test("agent version manifest detail row is scoped, bounded, cascaded, and backfilled", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  const block = baseline.match(
+    /CREATE TABLE IF NOT EXISTS ai_agent_version_detail \([\s\S]*?\n\);/u,
+  );
+  assert.ok(block, "agent version detail table must exist in the baseline");
+  assert.match(
+    block[0],
+    /PRIMARY KEY \(tenant_id, organization_id, agent_id, version_id\)/u,
+  );
+  assert.match(
+    block[0],
+    /FOREIGN KEY \(tenant_id, organization_id, agent_id, version_id\)\s*REFERENCES ai_agent_version \(tenant_id, organization_id, agent_id, version_id\)\s*ON DELETE CASCADE/u,
+  );
+  assert.match(block[0], /octet_length\(manifest_json::text\) <= 1048576/u);
+  assert.match(block[0], /octet_length\(default_code_task_intent_json::text\) <= 262144/u);
+  const sqlSource = readFileSync(
+    path.join(
+      repoRoot,
+      "crates/sdkwork-intelligence-agents-service/src/persistence/sql.rs",
+    ),
+    "utf8",
+  );
+  assert.match(
+    sqlSource,
+    /SQL_INSERT_AGENT_VERSION: &str =\s*"WITH inserted AS \(INSERT INTO ai_agent_version[\s\S]*?INSERT INTO ai_agent_version_detail/u,
+  );
+  assert.match(
+    sqlSource,
+    /WHERE inserted\.tenant_id = \$2 AND inserted\.organization_id = \$3/u,
+  );
+  assert.match(
+    sqlSource,
+    /SQL_SELECT_AGENT_VERSION: &str =\s*"SELECT [^"]*INNER JOIN ai_agent_version_detail AS detail/u,
+  );
+  assert.match(
+    sqlSource,
+    /SQL_LIST_AGENT_VERSIONS: &str =\s*"SELECT (?!.*_detail)/u,
+  );
+  const expertCatalog = readFileSync(
+    path.join(
+      repoRoot,
+      "crates/sdkwork-intelligence-agents-service/src/expert_catalog.rs",
+    ),
+    "utf8",
+  );
+  assert.match(
+    expertCatalog,
+    /WITH inserted AS \([\s\S]*?INSERT INTO ai_agent_version_detail/u,
+  );
+  assert.match(
+    expertCatalog,
+    /INNER JOIN ai_agent_version_detail AS detail/u,
+  );
+  const upMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0041_agent_version_detail.up.sql",
+    ),
+    "utf8",
+  );
+  assert.match(upMigration, /FROM ai_agent_version AS version/u);
+  const downMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0041_agent_version_detail.down.sql",
+    ),
+    "utf8",
+  );
+  assert.match(downMigration, /DROP TABLE IF EXISTS ai_agent_version_detail/u);
+});
+
 test("tool configuration default arguments detail row is scoped, bounded, cascaded, and backfilled", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
@@ -966,6 +1043,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0038_outbox_event_detail.up.sql",
       "0039_audit_event_detail.up.sql",
       "0040_tool_configuration_detail.up.sql",
+      "0041_agent_version_detail.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );

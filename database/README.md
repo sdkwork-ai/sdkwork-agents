@@ -58,7 +58,7 @@ authored division rather than by a member intersection.
 ## Engine And Lifecycle
 
 PostgreSQL is the only managed-store engine. The `7.10.0` greenfield baseline
-contains the complete 52-table Session execution, Task scheduling,
+contains the complete 53-table Session execution, Task scheduling,
 execution-placement and expert catalog model. It is the only database state
 supported before the first release. `baseline-plus-migrations` remains the
 lifecycle strategy. New installations use the complete baseline; the

@@ -3958,13 +3958,19 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         let version_row = crate::pg_query_optional!(
             self.pool,
             sqlx::AssertSqlSafe(
-                "SELECT version_id, version_number, manifest_json::text AS manifest_json, \
-                        default_code_task_intent_json::text AS default_code_task_intent_json, \
-                        implementation_provider_id, implementation_kind, implementation_type, \
-                        description \
-                 FROM ai_agent_version \
-                 WHERE tenant_id = $1 AND organization_id = 0 AND agent_id = $2 \
-                 ORDER BY version_number DESC, id DESC \
+                "SELECT version.version_id, version.version_number, \
+                        detail.manifest_json::text AS manifest_json, \
+                        detail.default_code_task_intent_json::text AS default_code_task_intent_json, \
+                        version.implementation_provider_id, version.implementation_kind, \
+                        version.implementation_type, version.description \
+                 FROM ai_agent_version AS version \
+                 INNER JOIN ai_agent_version_detail AS detail \
+                    ON detail.tenant_id = version.tenant_id \
+                   AND detail.organization_id = version.organization_id \
+                   AND detail.agent_id = version.agent_id \
+                   AND detail.version_id = version.version_id \
+                 WHERE version.tenant_id = $1 AND version.organization_id = 0 AND version.agent_id = $2 \
+                 ORDER BY version.version_number DESC, version.id DESC \
                  LIMIT 1"
             ),
             tenant_id as i64,
@@ -4215,7 +4221,8 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             )) = version_plan
             {
                 sqlx::query(
-                    "INSERT INTO ai_agent_version (\
+                    "WITH inserted AS (\
+                     INSERT INTO ai_agent_version (\
                         id, tenant_id, organization_id, agent_id, version_id, version_number, \
                         manifest_json, default_code_task_intent_json, implementation_provider_id, \
                         implementation_kind, implementation_type, description, created_by, \
@@ -4223,7 +4230,14 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
                      ) VALUES (\
                         $1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13, \
                         CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
-                     )",
+                     ) RETURNING tenant_id, organization_id, agent_id, version_id, manifest_json, \
+                        default_code_task_intent_json, created_at, updated_at\
+                     ) INSERT INTO ai_agent_version_detail (\
+                        tenant_id, organization_id, agent_id, version_id, manifest_json, \
+                        default_code_task_intent_json, created_at, updated_at\
+                     ) SELECT tenant_id, organization_id, agent_id, version_id, manifest_json, \
+                        default_code_task_intent_json, created_at, updated_at FROM inserted \
+                     WHERE inserted.tenant_id = $2 AND inserted.organization_id = $3",
                 )
                 .bind(id)
                 .bind(tenant_db)
@@ -4371,12 +4385,19 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         let version_row = crate::pg_query_optional!(
             self.pool,
             sqlx::AssertSqlSafe(
-                "SELECT version_id, version_number, manifest_json::text AS manifest_json, \
-                        default_code_task_intent_json::text AS default_code_task_intent_json, \
-                        implementation_provider_id, implementation_kind, implementation_type, description \
-                 FROM ai_agent_version \
-                 WHERE tenant_id = $1 AND organization_id = $2 AND agent_id = $3 \
-                 ORDER BY version_number DESC, id DESC \
+                "SELECT version.version_id, version.version_number, \
+                        detail.manifest_json::text AS manifest_json, \
+                        detail.default_code_task_intent_json::text AS default_code_task_intent_json, \
+                        version.implementation_provider_id, version.implementation_kind, \
+                        version.implementation_type, version.description \
+                 FROM ai_agent_version AS version \
+                 INNER JOIN ai_agent_version_detail AS detail \
+                    ON detail.tenant_id = version.tenant_id \
+                   AND detail.organization_id = version.organization_id \
+                   AND detail.agent_id = version.agent_id \
+                   AND detail.version_id = version.version_id \
+                 WHERE version.tenant_id = $1 AND version.organization_id = $2 AND version.agent_id = $3 \
+                 ORDER BY version.version_number DESC, version.id DESC \
                  LIMIT 1"
             ),
             tenant_id as i64,
@@ -4622,7 +4643,8 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             )) = version_plan
             {
                 sqlx::query(
-                    "INSERT INTO ai_agent_version (\
+                    "WITH inserted AS (\
+                     INSERT INTO ai_agent_version (\
                         id, tenant_id, organization_id, agent_id, version_id, version_number, \
                         manifest_json, default_code_task_intent_json, implementation_provider_id, \
                         implementation_kind, implementation_type, description, created_by, \
@@ -4630,7 +4652,14 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
                      ) VALUES (\
                         $1, $2, 0, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10, $11, $12, \
                         CURRENT_TIMESTAMP, CURRENT_TIMESTAMP\
-                     )",
+                     ) RETURNING tenant_id, organization_id, agent_id, version_id, manifest_json, \
+                        default_code_task_intent_json, created_at, updated_at\
+                     ) INSERT INTO ai_agent_version_detail (\
+                        tenant_id, organization_id, agent_id, version_id, manifest_json, \
+                        default_code_task_intent_json, created_at, updated_at\
+                     ) SELECT tenant_id, organization_id, agent_id, version_id, manifest_json, \
+                        default_code_task_intent_json, created_at, updated_at FROM inserted \
+                     WHERE inserted.tenant_id = $2 AND inserted.organization_id = 0",
                 )
                 .bind(id)
                 .bind(tenant_db)
