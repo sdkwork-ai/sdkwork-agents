@@ -2584,6 +2584,24 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_configuration_scope_updated
     )
     WHERE deleted_at IS NULL;
 
+CREATE TABLE IF NOT EXISTS ai_agent_tool_configuration_detail (
+    tenant_id BIGINT NOT NULL,
+    organization_id BIGINT NOT NULL DEFAULT 0,
+    tool_id VARCHAR(160) NOT NULL,
+    default_arguments_json TEXT NOT NULL DEFAULT '{}',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_ai_agent_tool_configuration_detail
+        PRIMARY KEY (tenant_id, organization_id, tool_id),
+    CONSTRAINT fk_ai_agent_tool_configuration_detail_configuration
+        FOREIGN KEY (tenant_id, organization_id, tool_id)
+        REFERENCES ai_agent_tool_configuration (tenant_id, organization_id, tool_id)
+        ON DELETE CASCADE,
+    CONSTRAINT ck_ai_agent_tool_configuration_detail_arguments_size CHECK (
+        octet_length(default_arguments_json) <= 262144
+    )
+);
+
 -- Generated media assets persisted to Drive outside a session-item context
 -- (direct tool invocation with saveToDrive). Independent of session items so
 -- front-end-driven generation saves are registered as assets even without a

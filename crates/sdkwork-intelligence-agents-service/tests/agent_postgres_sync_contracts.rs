@@ -142,6 +142,15 @@ fn outbox_event_insert_sql_dual_writes_payload_detail_row() {
 }
 
 #[test]
+fn tool_configuration_sql_dual_writes_detail_and_reads_single_record_detail() {
+    let sql = include_str!("../src/persistence/sql.rs");
+    assert!(sql.contains("WITH upserted AS (INSERT INTO ai_agent_tool_configuration"));
+    assert!(sql.contains("INSERT INTO ai_agent_tool_configuration_detail"));
+    assert!(sql.contains("WHERE upserted.tenant_id = $3 AND upserted.organization_id = $4"));
+    assert!(sql.contains("INNER JOIN ai_agent_tool_configuration_detail AS d"));
+}
+
+#[test]
 fn outbox_event_claim_sql_reads_payload_and_headers_from_detail_row() {
     assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS
         .contains("FROM ai_agent_outbox_event_detail AS detail"));

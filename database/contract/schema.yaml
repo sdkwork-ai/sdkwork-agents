@@ -239,6 +239,13 @@ tables:
     owner: agents-platform
     description: Admin-managed per-tenant media tool configuration (enabled,
       save-to-drive default, default arguments).
+  - name: ai_agent_tool_configuration_detail
+    profile: tenant_entity
+    lifecycle_status: active
+    owner: agents-platform
+    description: One-to-one scoped default arguments payload detail row for
+      ai_agent_tool_configuration, bounded to 256 KiB, dual-written transactionally
+      and cascade-deleted with the parent configuration.
   - name: ai_agent_tool_asset
     profile: user_entity
     lifecycle_status: active

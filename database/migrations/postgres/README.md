@@ -138,6 +138,11 @@ them via `IF NOT EXISTS`:
   composite foreign key, backfills existing audit payloads, and dual-writes the
   audit insert while retaining the legacy hot-row payload column for
   compatibility.
+- `0040` expands `ai_agent_tool_configuration` with the 1:1 scoped
+  `ai_agent_tool_configuration_detail` default-arguments payload table (256 KiB
+  payload; cascade delete), backfills existing configurations, dual-writes the
+  tool configuration upsert, and moves the single-record configuration read to
+  the detail row while retaining the legacy hot-row column for compatibility.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate
