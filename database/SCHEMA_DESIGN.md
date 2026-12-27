@@ -8,7 +8,7 @@ Managed engine: PostgreSQL
 
 ## Ownership
 
-All 48 tables are authored and written by `sdkwork-intelligence-agents-service`.
+All 49 tables are authored and written by `sdkwork-intelligence-agents-service`.
 There are no imported tables, derived read stores, shadow copies, compatibility tables,
 or cross-module foreign keys. External capabilities are represented only by
 stable reference columns.

@@ -578,6 +578,29 @@ CREATE TABLE IF NOT EXISTS ai_agent_webhook_delivery (
 CREATE INDEX IF NOT EXISTS idx_ai_agent_webhook_delivery_list
     ON ai_agent_webhook_delivery (tenant_id, organization_id, webhook_id, created_at DESC);
 
+-- One cohesive 1:1 payload detail row for a webhook delivery attempt. The hot
+-- delivery row keeps scope, status, response code, signature, and timestamps;
+-- the bounded event payload lives in this scoped side row.
+CREATE TABLE IF NOT EXISTS ai_agent_webhook_delivery_detail (
+    tenant_id BIGINT NOT NULL,
+    organization_id BIGINT NOT NULL DEFAULT 0,
+    webhook_id VARCHAR(128) NOT NULL,
+    delivery_id VARCHAR(128) NOT NULL,
+    payload_json JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_ai_agent_webhook_delivery_detail
+        PRIMARY KEY (tenant_id, organization_id, webhook_id, delivery_id),
+    CONSTRAINT fk_ai_agent_webhook_delivery_detail_delivery
+        FOREIGN KEY (tenant_id, organization_id, webhook_id, delivery_id)
+        REFERENCES ai_agent_webhook_delivery (
+            tenant_id, organization_id, webhook_id, delivery_id
+        ) ON DELETE CASCADE,
+    CONSTRAINT ck_ai_agent_webhook_delivery_detail_payload_size CHECK (
+        octet_length(payload_json::text) <= 2097152
+    )
+);
+
 CREATE TABLE IF NOT EXISTS ai_agent_workspace (
     id BIGINT NOT NULL PRIMARY KEY,
     uuid VARCHAR(96) NOT NULL,

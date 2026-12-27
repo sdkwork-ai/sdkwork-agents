@@ -220,13 +220,13 @@ pub const SQL_DELETE_WEBHOOK_SUBSCRIPTION: &str =
     "DELETE FROM ai_agent_webhook_subscription WHERE tenant_id = $1 AND organization_id = $2 AND webhook_id = $3";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_INSERT_WEBHOOK_DELIVERY: &str =
-    "INSERT INTO ai_agent_webhook_delivery (id, tenant_id, organization_id, webhook_id, delivery_id, event_type, payload_json, signature, status, response_code, error_detail, created_at, completed_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12::timestamptz, $13::timestamptz)";
+    "WITH inserted AS (INSERT INTO ai_agent_webhook_delivery (id, tenant_id, organization_id, webhook_id, delivery_id, event_type, payload_json, signature, status, response_code, error_detail, created_at, completed_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12::timestamptz, $13::timestamptz) RETURNING tenant_id, organization_id, webhook_id, delivery_id, payload_json, created_at, updated_at) INSERT INTO ai_agent_webhook_delivery_detail (tenant_id, organization_id, webhook_id, delivery_id, payload_json, created_at, updated_at) SELECT tenant_id, organization_id, webhook_id, delivery_id, payload_json, created_at, updated_at FROM inserted WHERE inserted.tenant_id = $2 AND inserted.organization_id = $3";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_COMPLETE_WEBHOOK_DELIVERY: &str =
     "UPDATE ai_agent_webhook_delivery SET status = $4, response_code = $5, error_detail = $6, completed_at = $7::timestamptz, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = $1 AND organization_id = $2 AND webhook_id = $3 AND delivery_id = $8";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_SELECT_WEBHOOK_DELIVERY: &str =
-    "SELECT id, tenant_id, organization_id, webhook_id, delivery_id, event_type, payload_json::text AS payload_json, signature, status, response_code, error_detail, created_at::text AS created_at, completed_at::text AS completed_at FROM ai_agent_webhook_delivery WHERE tenant_id = $1 AND organization_id = $2 AND webhook_id = $3 AND delivery_id = $4 LIMIT 1";
+    "SELECT ai_agent_webhook_delivery.id, tenant_id, organization_id, webhook_id, delivery_id, event_type, detail.payload_json::text AS payload_json, signature, status, response_code, error_detail, ai_agent_webhook_delivery.created_at::text AS created_at, completed_at::text AS completed_at FROM ai_agent_webhook_delivery INNER JOIN ai_agent_webhook_delivery_detail AS detail USING (tenant_id, organization_id, webhook_id, delivery_id) WHERE tenant_id = $1 AND organization_id = $2 AND webhook_id = $3 AND delivery_id = $4 LIMIT 1";
 pub const SQL_INSERT_AGENT_COMPOSITION_SLOT: &str =
     "INSERT INTO ai_agent_composition_slot (id, uuid, tenant_id, organization_id, agent_id, slot_id, slot_kind, target_module, target_ref, target_version_ref, priority, enabled, policy_json, status, version, created_at, updated_at, deleted_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15, $16::timestamptz, $17::timestamptz, $18::timestamptz)";
 pub const SQL_UPDATE_AGENT_COMPOSITION_SLOT: &str =

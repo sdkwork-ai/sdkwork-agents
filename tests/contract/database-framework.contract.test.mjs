@@ -72,7 +72,7 @@ test("agents database contract is materialized without placeholders", () => {
     /ddl_authority: ddl\/baseline\/postgres\/0001_agents_baseline\.sql/u,
   );
   assert.equal((schema.match(/lifecycle_status: expanding/gu) ?? []).length, 0);
-  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 48);
+  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 49);
   assert.equal(
     (schema.match(/- \[document, documents\]/gu) ?? []).length,
     2,
@@ -88,14 +88,14 @@ test("agents database contract is materialized without placeholders", () => {
     readFileSync(path.join(repoRoot, "database/contract/table-registry.json"), "utf8"),
   );
   assert.equal(registry.contractVersion, "7.10.0");
-  assert.equal(registry.tables.length, 48);
+  assert.equal(registry.tables.length, 49);
   assert.ok(
     registry.tables.every((entry) => entry.lifecycle_status === "active"),
     "every current Agents table must be active in the contract registry",
   );
 });
 
-test("PostgreSQL baseline plus ordered migrations exactly match the 48-table contract registry", () => {
+test("PostgreSQL baseline plus ordered migrations exactly match the 49-table contract registry", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
     "utf8",
@@ -404,6 +404,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0035_interaction_detail.up.sql",
       "0036_task_detail.down.sql",
       "0036_task_detail.up.sql",
+      "0037_webhook_delivery_detail.down.sql",
+      "0037_webhook_delivery_detail.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -715,6 +717,42 @@ test("task payload detail row is scoped, bounded, cascaded, and backfilled", () 
   assert.match(downMigration, /DROP TABLE IF EXISTS ai_agent_task_detail/u);
 });
 
+test("webhook delivery payload detail row is scoped, bounded, cascaded, and backfilled", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  const block = baseline.match(
+    /CREATE TABLE IF NOT EXISTS ai_agent_webhook_delivery_detail \([\s\S]*?\n\);/u,
+  );
+  assert.ok(block, "webhook delivery detail table must exist in the baseline");
+  assert.match(
+    block[0],
+    /PRIMARY KEY \(tenant_id, organization_id, webhook_id, delivery_id\)/u,
+  );
+  assert.match(
+    block[0],
+    /FOREIGN KEY \(tenant_id, organization_id, webhook_id, delivery_id\)\s*REFERENCES ai_agent_webhook_delivery \([\s\S]*?\) ON DELETE CASCADE/u,
+  );
+  assert.match(block[0], /octet_length\(payload_json::text\) <= 2097152/u);
+  const upMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0037_webhook_delivery_detail.up.sql",
+    ),
+    "utf8",
+  );
+  assert.match(upMigration, /FROM ai_agent_webhook_delivery AS delivery/u);
+  const downMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0037_webhook_delivery_detail.down.sql",
+    ),
+    "utf8",
+  );
+  assert.match(downMigration, /DROP TABLE IF EXISTS ai_agent_webhook_delivery_detail/u);
+});
+
 test("folded PostgreSQL baseline defines every table exactly once", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
@@ -773,6 +811,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0034_turn_input_queue_entry_detail.up.sql",
       "0035_interaction_detail.up.sql",
       "0036_task_detail.up.sql",
+      "0037_webhook_delivery_detail.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );

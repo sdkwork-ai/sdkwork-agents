@@ -122,6 +122,11 @@ them via `IF NOT EXISTS`:
   backfills existing tasks, dual-writes task insert/update SQL, and moves the
   single-record task read to the detail row while retaining legacy columns for
   compatibility.
+- `0037` expands `ai_agent_webhook_delivery` with the 1:1 scoped
+  `ai_agent_webhook_delivery_detail` payload table (2 MiB event payload;
+  cascade delete), backfills existing deliveries, dual-writes delivery insert
+  SQL, and moves the single-record delivery read to the detail row while
+  retaining the legacy hot-row payload column for compatibility.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

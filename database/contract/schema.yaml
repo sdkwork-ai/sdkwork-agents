@@ -67,7 +67,12 @@ tables:
     profile: tenant_entity
     lifecycle_status: active
     owner: agents-platform
-    description: Per-attempt webhook delivery ledger (payload, signature, response code, terminal status). The stored event payload is database-bounded to 2 MiB.
+    description: Per-attempt webhook delivery ledger (payload, signature, response code, terminal status). The legacy hot-row event payload remains during the detail expand window.
+  - name: ai_agent_webhook_delivery_detail
+    profile: tenant_entity
+    lifecycle_status: active
+    owner: agents-platform
+    description: One-to-one scoped event payload detail row for ai_agent_webhook_delivery, bounded to 2 MiB, dual-written with the parent and cascade-deleted with it.
   - name: ai_agent_workspace
     profile: tenant_entity
     lifecycle_status: active
