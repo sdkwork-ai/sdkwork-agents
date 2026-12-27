@@ -2,7 +2,7 @@
 
 Status: active pre-launch baseline consolidation
 
-Updated: 2026-11-28
+Updated: 2026-12-27
 
 ## Current Contract
 
@@ -10,7 +10,7 @@ Updated: 2026-11-28
 - Managed engine: PostgreSQL
 - Physical authority: `database/ddl/baseline/postgres/0001_agents_baseline.sql`
 - Lifecycle strategy: `baseline-plus-migrations`
-- Development migrations: catch-up set `0001`..`0028` aligning
+- Development migrations: catch-up set `0001`..`0029` aligning
   previously initialized shared development schemas with the folded baseline
 - Active tables: 42
 

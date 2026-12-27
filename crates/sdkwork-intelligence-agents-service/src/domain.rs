@@ -680,6 +680,7 @@ impl AgentCallExecutionMode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentRuntimeExecutionRecord {
     pub tenant_id: u64,
+    pub organization_id: u64,
     pub agent_id: String,
     pub execution_id: String,
     pub operation: AgentRuntimeExecutionOperation,

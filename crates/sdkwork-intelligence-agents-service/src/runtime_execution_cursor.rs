@@ -58,6 +58,7 @@ pub(crate) fn decode_runtime_execution_cursor(value: &str) -> KernelResult<Runti
 
 pub(crate) fn runtime_execution_scope_fingerprint(
     tenant_id: u64,
+    organization_id: u64,
     agent_id: &str,
     status: Option<&str>,
 ) -> String {
@@ -66,6 +67,7 @@ pub(crate) fn runtime_execution_scope_fingerprint(
             "version": RUNTIME_EXECUTION_CURSOR_VERSION,
             "kind": "runtime-execution",
             "tenantId": tenant_id.to_string(),
+            "organizationId": organization_id.to_string(),
             "agentId": agent_id,
             "status": status,
             "sort": ["-requestedAt", "-executionId"],
@@ -118,6 +120,7 @@ mod tests {
             execution_id: "execution.structuredcall.1".to_string(),
             scope_fingerprint: runtime_execution_scope_fingerprint(
                 10,
+                0,
                 "agent.cursor",
                 Some("queued"),
             ),

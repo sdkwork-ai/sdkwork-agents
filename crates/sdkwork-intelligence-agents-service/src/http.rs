@@ -1481,11 +1481,12 @@ impl AgentRepository for DynAgentRepository {
     fn get_runtime_execution(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         agent_id: &str,
         execution_id: &str,
     ) -> KernelResult<Option<crate::domain::AgentRuntimeExecutionRecord>> {
         self.0
-            .get_runtime_execution(tenant_id, agent_id, execution_id)
+            .get_runtime_execution(tenant_id, organization_id, agent_id, execution_id)
     }
 
     fn list_runtime_executions(
@@ -8306,12 +8307,14 @@ async fn app_list_agent_calls(
             .transpose()
             .map_err(ApiProblem::from_kernel_error)?;
         let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
         let records = {
             let cursor_token = query.cursor.clone();
             let status = query.status.clone();
             with_service(&state, move |service| {
                 service.list_agent_calls(
                     tenant_id,
+                    organization_id,
                     agent_id.as_str(),
                     status,
                     crate::ports::PaginationParams {
@@ -8353,9 +8356,11 @@ async fn app_get_agent_call(
         let scope = RequestScope::from_context(context);
         ensure_app_agent_readable(&state, &scope, &agent_id).await?;
         let tenant_id = scope.tenant_id_u64()?;
+        let organization_id = scope.organization_id_u64()?;
         let record = with_service(&state, move |service| {
             service.get_agent_call(
                 tenant_id,
+                organization_id,
                 agent_id.as_str(),
                 execution_id.as_str(),
                 scope.subject,
@@ -15845,6 +15850,7 @@ async fn execute_create_preview_response(
     )?;
     let command = AgentPreviewResponseRequestDto {
         tenant_id: scope.tenant_id,
+        organization_id: scope.organization_id,
         agent_id,
         execution_id: body.execution_id,
         content: body.content,
@@ -15879,6 +15885,7 @@ async fn execute_create_prompt_optimization(
     )?;
     let command = AgentPromptOptimizationRequestDto {
         tenant_id: scope.tenant_id,
+        organization_id: scope.organization_id,
         agent_id,
         execution_id: body.execution_id,
         prompt: body.prompt,
@@ -15905,8 +15912,10 @@ async fn execute_create_agent_call(
 ) -> ApiResult<(ResourceData<AgentCallRecordResponse>, bool)> {
     let execution_mode = body.execution_mode.clone();
     let caller_tenant_id = scope.tenant_id_u64()?;
+    let caller_organization_id = scope.organization_id_u64()?;
     let command = CreateAgentCallRequestDto {
         tenant_id: scope.tenant_id,
+        organization_id: scope.organization_id,
         agent_id,
         execution_id: body.execution_id,
         mode: body.mode,
@@ -15934,6 +15943,7 @@ async fn execute_create_agent_call(
         spawn_queued_agent_call_execution(
             &state,
             caller_tenant_id,
+            caller_organization_id,
             record.agent_id.clone(),
             record.execution_id.clone(),
             scope.subject,
@@ -15955,6 +15965,7 @@ async fn execute_create_agent_call(
 fn spawn_queued_agent_call_execution(
     state: &AgentHttpState,
     tenant_id: u64,
+    organization_id: u64,
     agent_id: String,
     execution_id: String,
     subject: sdkwork_agent_kernel::PolicySubject,
@@ -15980,6 +15991,7 @@ fn spawn_queued_agent_call_execution(
             let _permit = permit;
             service.execute_queued_agent_call(
                 tenant_id,
+                organization_id,
                 agent_id.as_str(),
                 execution_id.as_str(),
                 subject,

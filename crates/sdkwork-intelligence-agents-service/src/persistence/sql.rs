@@ -127,19 +127,19 @@ pub const SQL_COUNT_AUDIT_EVENTS_BY_TENANT_AND_AGENT_ID: &str =
     "SELECT COUNT(*)::bigint AS total_count FROM ai_agent_audit_event WHERE tenant_id = $1 AND agent_id = $2 AND ($3::text IS NULL OR action = $3) AND ($4::text IS NULL OR created_at >= $4::timestamptz) AND ($5::text IS NULL OR created_at <= $5::timestamptz)";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_INSERT_RUNTIME_EXECUTION: &str =
-    "INSERT INTO ai_agent_runtime_execution (id, tenant_id, agent_id, execution_id, operation, status, input_payload_json, output_payload_json, requested_at, completed_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::timestamptz, $10::timestamptz)";
+    "INSERT INTO ai_agent_runtime_execution (id, tenant_id, organization_id, agent_id, execution_id, operation, status, input_payload_json, output_payload_json, requested_at, completed_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10::timestamptz, $11::timestamptz)";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_UPDATE_RUNTIME_EXECUTION: &str =
-    "UPDATE ai_agent_runtime_execution SET status = $1, output_payload_json = $2::jsonb, completed_at = $3::timestamptz, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = $4 AND agent_id = $5 AND execution_id = $6";
+    "UPDATE ai_agent_runtime_execution SET status = $1, output_payload_json = $2::jsonb, completed_at = $3::timestamptz, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = $4 AND organization_id = $5 AND agent_id = $6 AND execution_id = $7";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_SELECT_RUNTIME_EXECUTION: &str =
-    "SELECT id, tenant_id, agent_id, execution_id, operation, status, input_payload_json::text AS input_payload_json, output_payload_json::text AS output_payload_json, requested_at::text AS requested_at, completed_at::text AS completed_at FROM ai_agent_runtime_execution WHERE tenant_id = $1 AND agent_id = $2 AND execution_id = $3 LIMIT 1";
+    "SELECT id, tenant_id, organization_id, agent_id, execution_id, operation, status, input_payload_json::text AS input_payload_json, output_payload_json::text AS output_payload_json, requested_at::text AS requested_at, completed_at::text AS completed_at FROM ai_agent_runtime_execution WHERE tenant_id = $1 AND organization_id = $2 AND agent_id = $3 AND execution_id = $4 LIMIT 1";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_LIST_RUNTIME_EXECUTIONS: &str =
-    "SELECT id, tenant_id, agent_id, execution_id, operation, status, input_payload_json::text AS input_payload_json, output_payload_json::text AS output_payload_json, requested_at::text AS requested_at, completed_at::text AS completed_at FROM ai_agent_runtime_execution WHERE tenant_id = $1 AND agent_id = $2 AND ($3::text IS NULL OR status = $3) AND ($4::timestamptz IS NULL OR (requested_at, execution_id) < ($4::timestamptz, $5)) ORDER BY requested_at DESC, execution_id DESC LIMIT $6";
+    "SELECT id, tenant_id, organization_id, agent_id, execution_id, operation, status, input_payload_json::text AS input_payload_json, output_payload_json::text AS output_payload_json, requested_at::text AS requested_at, completed_at::text AS completed_at FROM ai_agent_runtime_execution WHERE tenant_id = $1 AND organization_id = $2 AND agent_id = $3 AND ($4::text IS NULL OR status = $4) AND ($5::timestamptz IS NULL OR (requested_at, execution_id) < ($5::timestamptz, $6)) ORDER BY requested_at DESC, execution_id DESC LIMIT $7";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_LIST_STALE_RUNTIME_EXECUTIONS: &str =
-    "SELECT id, tenant_id, agent_id, execution_id, operation, status, input_payload_json::text AS input_payload_json, output_payload_json::text AS output_payload_json, requested_at::text AS requested_at, completed_at::text AS completed_at FROM ai_agent_runtime_execution WHERE tenant_id = $1 AND status IN ('queued', 'running') AND completed_at < $2::timestamptz ORDER BY completed_at ASC LIMIT $3";
+    "SELECT id, tenant_id, organization_id, agent_id, execution_id, operation, status, input_payload_json::text AS input_payload_json, output_payload_json::text AS output_payload_json, requested_at::text AS requested_at, completed_at::text AS completed_at FROM ai_agent_runtime_execution WHERE tenant_id = $1 AND status IN ('queued', 'running') AND completed_at < $2::timestamptz ORDER BY completed_at ASC LIMIT $3";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_INSERT_AGENT_VERSION: &str =
     "INSERT INTO ai_agent_version (id, tenant_id, organization_id, agent_id, version_id, version_number, manifest_json, default_code_task_intent_json, implementation_provider_id, implementation_kind, implementation_type, description, created_by, created_at, activated_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13, $14::timestamptz, $15::timestamptz)";

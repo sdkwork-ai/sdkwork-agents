@@ -2727,6 +2727,7 @@ pub enum AgentTurnRequestRowsOutcome {
 pub struct AgentRuntimeExecutionRow {
     pub id: u64,
     pub tenant_id: u64,
+    pub organization_id: u64,
     pub agent_id: String,
     pub execution_id: String,
     pub operation: String,
@@ -2742,6 +2743,7 @@ impl AgentRuntimeExecutionRow {
         Self {
             id: 0,
             tenant_id: record.tenant_id,
+            organization_id: record.organization_id,
             agent_id: record.agent_id.clone(),
             execution_id: record.execution_id.clone(),
             operation: record.operation.as_str().to_string(),
@@ -2770,6 +2772,7 @@ impl AgentRuntimeExecutionRow {
             })?;
         Ok(AgentRuntimeExecutionRecord {
             tenant_id: self.tenant_id,
+            organization_id: self.organization_id,
             agent_id: self.agent_id,
             execution_id: self.execution_id,
             operation,
@@ -2788,6 +2791,11 @@ impl AgentRuntimeExecutionRow {
             tenant_id: int64_to_u64(
                 row.try_get::<i64, _>("tenant_id").map_err(map_sqlx_error)?,
                 "tenant_id",
+            )?,
+            organization_id: int64_to_u64(
+                row.try_get::<i64, _>("organization_id")
+                    .map_err(map_sqlx_error)?,
+                "organization_id",
             )?,
             agent_id: row.try_get("agent_id").map_err(map_sqlx_error)?,
             execution_id: row.try_get("execution_id").map_err(map_sqlx_error)?,
@@ -2809,6 +2817,7 @@ pub trait AgentRepositoryAdapter: Send + Sync {
     fn get_runtime_execution_row(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         agent_id: &str,
         execution_id: &str,
     ) -> KernelResult<Option<AgentRuntimeExecutionRow>>;
@@ -3752,11 +3761,12 @@ where
     fn get_runtime_execution(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         agent_id: &str,
         execution_id: &str,
     ) -> KernelResult<Option<AgentRuntimeExecutionRecord>> {
         self.adapter
-            .get_runtime_execution_row(tenant_id, agent_id, execution_id)?
+            .get_runtime_execution_row(tenant_id, organization_id, agent_id, execution_id)?
             .map(AgentRuntimeExecutionRow::into_record)
             .transpose()
     }
@@ -6342,6 +6352,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
     fn insert_runtime_execution_row(&self, row: AgentRuntimeExecutionRow) -> KernelResult<()> {
         let id = u64_to_i64(row.id, "id")?;
         let tenant_id = u64_to_i64(row.tenant_id, "tenant_id")?;
+        let organization_id = u64_to_i64(row.organization_id, "organization_id")?;
 
         self.with_pool(|pool| {
             pg_execute!(
@@ -6349,6 +6360,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 SQL_INSERT_RUNTIME_EXECUTION,
                 id,
                 tenant_id,
+                organization_id,
                 row.agent_id,
                 row.execution_id,
                 row.operation,
@@ -6364,6 +6376,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
 
     fn update_runtime_execution_row(&self, row: AgentRuntimeExecutionRow) -> KernelResult<()> {
         let tenant_id = u64_to_i64(row.tenant_id, "tenant_id")?;
+        let organization_id = u64_to_i64(row.organization_id, "organization_id")?;
 
         self.with_pool(|pool| {
             let updated = pg_execute!(
@@ -6373,6 +6386,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 row.output_payload_json,
                 row.completed_at,
                 tenant_id,
+                organization_id,
                 row.agent_id,
                 row.execution_id
             )?;
@@ -6386,15 +6400,18 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
     fn get_runtime_execution_row(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         agent_id: &str,
         execution_id: &str,
     ) -> KernelResult<Option<AgentRuntimeExecutionRow>> {
         let tenant_id = u64_to_i64(tenant_id, "tenant_id")?;
+        let organization_id = u64_to_i64(organization_id, "organization_id")?;
         self.with_pool(|pool| {
             let row = pg_query_optional!(
                 pool,
                 SQL_SELECT_RUNTIME_EXECUTION,
                 tenant_id,
+                organization_id,
                 agent_id,
                 execution_id
             )?;
@@ -6408,6 +6425,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
         query: &RuntimeExecutionListQuery,
     ) -> KernelResult<Vec<AgentRuntimeExecutionRow>> {
         let tenant_id = u64_to_i64(query.tenant_id, "tenant_id")?;
+        let organization_id = u64_to_i64(query.organization_id, "organization_id")?;
         let store_limit = query.pagination.page_size.saturating_add(1) as i64;
         let cursor_requested_at = query
             .cursor
@@ -6422,6 +6440,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                 pool,
                 SQL_LIST_RUNTIME_EXECUTIONS,
                 tenant_id,
+                organization_id,
                 query.agent_id,
                 query.status,
                 cursor_requested_at,
@@ -7109,6 +7128,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
         event: AgentOutboxEventRow,
     ) -> KernelResult<()> {
         let tenant_id = u64_to_i64(row.tenant_id, "tenant_id")?;
+        let organization_id = u64_to_i64(row.organization_id, "organization_id")?;
         let payload: serde_json::Value =
             serde_json::from_str(&event.payload_json).map_err(|_| KernelError::Internal {
                 message: "outbox payload is not valid JSON".to_string(),
@@ -7123,6 +7143,7 @@ impl AgentRepositoryAdapter for SyncPostgresAdapter {
                         .bind(row.output_payload_json.clone())
                         .bind(row.completed_at.clone())
                         .bind(tenant_id)
+                        .bind(organization_id)
                         .bind(&row.agent_id)
                         .bind(&row.execution_id)
                         .execute(&mut *tx)

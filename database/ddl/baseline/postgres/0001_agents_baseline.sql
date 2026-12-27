@@ -436,7 +436,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_runtime_execution (
     completed_at TIMESTAMPTZ NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uk_ai_agent_runtime_execution UNIQUE (tenant_id, agent_id, execution_id),
+    CONSTRAINT uk_ai_agent_runtime_execution UNIQUE (tenant_id, organization_id, agent_id, execution_id),
     CONSTRAINT ck_ai_agent_runtime_execution_operation CHECK (
         operation IN ('preview_response', 'prompt_optimization', 'agent_call')
     ),
@@ -456,9 +456,9 @@ CREATE TABLE IF NOT EXISTS ai_agent_runtime_execution (
 -- optional status filter; without this index every page would trigger a scan
 -- plus sort.
 CREATE INDEX IF NOT EXISTS idx_ai_agent_runtime_execution_list
-    ON ai_agent_runtime_execution (tenant_id, agent_id, status, requested_at DESC, execution_id DESC);
+    ON ai_agent_runtime_execution (tenant_id, organization_id, agent_id, status, requested_at DESC, execution_id DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_agent_runtime_execution_agent_timeline
-    ON ai_agent_runtime_execution (tenant_id, agent_id, requested_at DESC, execution_id DESC);
+    ON ai_agent_runtime_execution (tenant_id, organization_id, agent_id, requested_at DESC, execution_id DESC);
 
 -- Crash-recovery sweep: locates executions stuck in queued/running whose
 -- owning process died before reaching a terminal state.

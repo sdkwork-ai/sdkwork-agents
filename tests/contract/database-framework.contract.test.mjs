@@ -388,6 +388,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0027_model_configuration_profile_timestamptz.up.sql",
       "0028_chat_list_keyset_indexes.down.sql",
       "0028_chat_list_keyset_indexes.up.sql",
+      "0029_runtime_execution_organization_scope.down.sql",
+      "0029_runtime_execution_organization_scope.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -427,6 +429,47 @@ test("chat list keyset indexes cover the default unfiltered orderings", () => {
       `baseline must define ${indexName}`,
     );
   }
+});
+
+test("runtime execution identity and list indexes bind organization scope", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  assert.match(
+    baseline,
+    /CONSTRAINT\s+uk_ai_agent_runtime_execution\s+UNIQUE\s*\(\s*tenant_id,\s*organization_id,\s*agent_id,\s*execution_id\s*\)/iu,
+  );
+  assert.match(
+    baseline,
+    /CREATE INDEX IF NOT EXISTS idx_ai_agent_runtime_execution_list\s+ON ai_agent_runtime_execution \(tenant_id, organization_id, agent_id, status, requested_at DESC, execution_id DESC\);/iu,
+  );
+  assert.match(
+    baseline,
+    /CREATE INDEX IF NOT EXISTS idx_ai_agent_runtime_execution_agent_timeline\s+ON ai_agent_runtime_execution \(tenant_id, organization_id, agent_id, requested_at DESC, execution_id DESC\);/iu,
+  );
+  const upMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0029_runtime_execution_organization_scope.up.sql",
+    ),
+    "utf8",
+  );
+  assert.match(upMigration, /DROP CONSTRAINT IF EXISTS uk_ai_agent_runtime_execution/u);
+  assert.match(
+    upMigration,
+    /ADD CONSTRAINT uk_ai_agent_runtime_execution\s+UNIQUE \(tenant_id, organization_id, agent_id, execution_id\)/u,
+  );
+  assert.match(upMigration, /DROP INDEX IF EXISTS idx_ai_agent_runtime_execution_list/u);
+  assert.match(upMigration, /DROP INDEX IF EXISTS idx_ai_agent_runtime_execution_agent_timeline/u);
+  const downMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0029_runtime_execution_organization_scope.down.sql",
+    ),
+    "utf8",
+  );
+  assert.match(downMigration, /UNIQUE \(tenant_id, agent_id, execution_id\)/u);
 });
 
 test("folded PostgreSQL baseline defines every table exactly once", () => {
@@ -479,6 +522,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0026_agent_audit_timestamp_completion.up.sql",
       "0027_model_configuration_profile_timestamptz.up.sql",
       "0028_chat_list_keyset_indexes.up.sql",
+      "0029_runtime_execution_organization_scope.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );

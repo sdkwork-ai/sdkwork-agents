@@ -478,6 +478,7 @@ fn agent_resource_entry_points_validate_standard_agent_id_before_authorization()
         service
             .create_preview_response(AgentPreviewResponseCommand {
                 tenant_id: 100_001,
+                organization_id: 0,
                 agent_id: invalid_agent_id.to_string(),
                 execution_id: "execution.invalid.preview".to_string(),
                 content: "preview".to_string(),
@@ -494,6 +495,7 @@ fn agent_resource_entry_points_validate_standard_agent_id_before_authorization()
         service
             .create_prompt_optimization(AgentPromptOptimizationCommand {
                 tenant_id: 100_001,
+                organization_id: 0,
                 agent_id: invalid_agent_id.to_string(),
                 execution_id: "execution.invalid.prompt".to_string(),
                 prompt: "answer".to_string(),

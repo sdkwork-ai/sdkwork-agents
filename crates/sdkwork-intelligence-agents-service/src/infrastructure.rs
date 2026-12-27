@@ -313,7 +313,7 @@ type TaskPrimaryKey = (u64, u64, String);
 type TaskIndexKey = (u64, u64, Reverse<String>, Reverse<u64>);
 type TaskRunPrimaryKey = (u64, u64, String);
 type TaskRunAttemptPrimaryKey = (u64, u64, String);
-type RuntimeExecutionPrimaryKey = (u64, String, String);
+type RuntimeExecutionPrimaryKey = (u64, u64, String, String);
 
 trait RecoveringRwLock<T> {
     fn recovering_read(&self) -> RwLockReadGuard<'_, T>;
@@ -905,6 +905,7 @@ fn runtime_execution_primary_key(
 ) -> RuntimeExecutionPrimaryKey {
     (
         record.tenant_id,
+        record.organization_id,
         record.agent_id.clone(),
         record.execution_id.clone(),
     )
@@ -5059,13 +5060,19 @@ impl AgentRepository for InMemoryAgentRepository {
     fn get_runtime_execution(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         agent_id: &str,
         execution_id: &str,
     ) -> KernelResult<Option<AgentRuntimeExecutionRecord>> {
         Ok(self
             .runtime_executions
             .recovering_read()
-            .get(&(tenant_id, agent_id.to_string(), execution_id.to_string()))
+            .get(&(
+                tenant_id,
+                organization_id,
+                agent_id.to_string(),
+                execution_id.to_string(),
+            ))
             .cloned())
     }
 
@@ -5077,8 +5084,10 @@ impl AgentRepository for InMemoryAgentRepository {
             .runtime_executions
             .recovering_read()
             .iter()
-            .filter(|((tenant_id, agent_id, _), _)| {
-                *tenant_id == query.tenant_id && agent_id == &query.agent_id
+            .filter(|((tenant_id, organization_id, agent_id, _), _)| {
+                *tenant_id == query.tenant_id
+                    && *organization_id == query.organization_id
+                    && agent_id == &query.agent_id
             })
             .filter(|(_, record)| {
                 query
@@ -5114,7 +5123,7 @@ impl AgentRepository for InMemoryAgentRepository {
             .runtime_executions
             .recovering_read()
             .iter()
-            .filter(|((record_tenant_id, _, _), record)| {
+            .filter(|((record_tenant_id, _, _, _), record)| {
                 *record_tenant_id == tenant_id
                     && matches!(
                         record.status,

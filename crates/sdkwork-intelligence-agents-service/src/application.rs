@@ -2101,6 +2101,7 @@ where
 
         let record = AgentRuntimeExecutionRecord {
             tenant_id: command.tenant_id,
+            organization_id: command.organization_id,
             agent_id: command.agent_id,
             execution_id: command.execution_id,
             operation: AgentRuntimeExecutionOperation::PreviewResponse,
@@ -2165,6 +2166,7 @@ where
 
         let record = AgentRuntimeExecutionRecord {
             tenant_id: command.tenant_id,
+            organization_id: command.organization_id,
             agent_id: command.agent_id,
             execution_id: command.execution_id,
             operation: AgentRuntimeExecutionOperation::PromptOptimization,
@@ -2269,6 +2271,7 @@ where
                 })?;
                 AgentRuntimeExecutionRecord {
                     tenant_id: command.tenant_id,
+                    organization_id: command.organization_id,
                     agent_id: command.agent_id.clone(),
                     execution_id: command.execution_id.clone(),
                     operation: AgentRuntimeExecutionOperation::AgentCall,
@@ -2306,6 +2309,7 @@ where
     pub fn execute_queued_agent_call(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         agent_id: &str,
         execution_id: &str,
         requested_by: PolicySubject,
@@ -2315,7 +2319,7 @@ where
         validate_standard_id(execution_id, "executionId", Some(ID_PREFIX_EXECUTION))?;
         let record = self
             .repository
-            .get_runtime_execution(tenant_id, agent_id, execution_id)?
+            .get_runtime_execution(tenant_id, organization_id, agent_id, execution_id)?
             .ok_or_else(|| KernelError::not_found("agent call not found"))?;
         if record.status != AgentRuntimeExecutionStatus::Queued {
             return Err(KernelError::conflict(format!(
@@ -2481,6 +2485,7 @@ where
     pub fn get_agent_call(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         agent_id: &str,
         execution_id: &str,
         requested_by: PolicySubject,
@@ -2494,7 +2499,7 @@ where
             "runtime.agent_call",
         )?;
         self.repository
-            .get_runtime_execution(tenant_id, agent_id, execution_id)?
+            .get_runtime_execution(tenant_id, organization_id, agent_id, execution_id)?
             .filter(|record| record.operation == AgentRuntimeExecutionOperation::AgentCall)
             .ok_or_else(|| KernelError::not_found("agent call not found"))
     }
@@ -2504,6 +2509,7 @@ where
     pub fn list_agent_calls(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         agent_id: &str,
         status: Option<String>,
         pagination: PaginationParams,
@@ -2531,6 +2537,7 @@ where
         let scope_fingerprint =
             crate::runtime_execution_cursor::runtime_execution_scope_fingerprint(
                 tenant_id,
+                organization_id,
                 agent_id,
                 status_code.as_deref(),
             );
@@ -2545,8 +2552,12 @@ where
                 ));
             }
         }
-        let mut query = crate::ports::RuntimeExecutionListQuery::for_agent(tenant_id, agent_id)
-            .with_pagination(pagination);
+        let mut query = crate::ports::RuntimeExecutionListQuery::for_agent(
+            tenant_id,
+            organization_id,
+            agent_id,
+        )
+        .with_pagination(pagination);
         if let Some(status_code) = status_code.as_deref() {
             query = query.with_status(status_code);
         }
@@ -15212,6 +15223,7 @@ mod agent_call_tests {
     fn call_command(mode: &str) -> AgentStructuredCallCommand {
         AgentStructuredCallCommand {
             tenant_id: 100001,
+            organization_id: 0,
             agent_id: "agent.call.demo".to_string(),
             execution_id: "execution.structuredcall.1".to_string(),
             mode: mode.to_string(),
@@ -15318,6 +15330,7 @@ mod agent_call_tests {
         let terminal = service
             .execute_queued_agent_call(
                 100001,
+                0,
                 "agent.call.demo",
                 "execution.structuredcall.async1",
                 sample_subject(),
@@ -15339,6 +15352,7 @@ mod agent_call_tests {
         let error = service
             .execute_queued_agent_call(
                 100001,
+                0,
                 "agent.call.demo",
                 "execution.structuredcall.async1",
                 sample_subject(),
@@ -15354,6 +15368,7 @@ mod agent_call_tests {
         let fetched = service
             .get_agent_call(
                 100001,
+                0,
                 "agent.call.demo",
                 "execution.structuredcall.async1",
                 sample_subject(),
@@ -15405,6 +15420,7 @@ mod agent_call_tests {
         let page = service
             .list_agent_calls(
                 100001,
+                0,
                 "agent.call.demo",
                 None,
                 crate::ports::PaginationParams {
@@ -15423,6 +15439,7 @@ mod agent_call_tests {
         let page_two = service
             .list_agent_calls(
                 100001,
+                0,
                 "agent.call.demo",
                 None,
                 crate::ports::PaginationParams {
@@ -15443,6 +15460,7 @@ mod agent_call_tests {
         let queued = service
             .list_agent_calls(
                 100001,
+                0,
                 "agent.call.demo",
                 Some("queued".to_string()),
                 crate::ports::PaginationParams::default(),
@@ -15451,6 +15469,138 @@ mod agent_call_tests {
             )
             .expect("status-filtered page");
         assert_eq!(queued.items.len(), 3);
+    }
+
+    #[test]
+    fn agent_call_identity_and_list_bind_organization_scope() {
+        let service = agent_call_service();
+        seed_agent(&service);
+
+        let mut command = call_command("prompt");
+        command.organization_id = 42;
+        command.execution_id = "execution.structuredcall.orgscope".to_string();
+        command.execution_mode = crate::domain::AgentCallExecutionMode::Async;
+        let queued = service
+            .create_agent_call(command.clone())
+            .expect("queued call must persist under the resolved organization");
+        assert_eq!(queued.organization_id, 42);
+
+        assert!(
+            service
+                .get_agent_call(
+                    100001,
+                    0,
+                    "agent.call.demo",
+                    "execution.structuredcall.orgscope",
+                    sample_subject(),
+                )
+                .is_err(),
+            "a sibling organization must not retrieve the queued call"
+        );
+        let other_org_page = service
+            .list_agent_calls(
+                100001,
+                0,
+                "agent.call.demo",
+                None,
+                crate::ports::PaginationParams::default(),
+                None,
+                sample_subject(),
+            )
+            .expect("sibling organization list must succeed");
+        assert!(other_org_page.items.is_empty());
+
+        let scoped = service
+            .get_agent_call(
+                100001,
+                42,
+                "agent.call.demo",
+                "execution.structuredcall.orgscope",
+                sample_subject(),
+            )
+            .expect("owning organization must retrieve the queued call");
+        assert_eq!(scoped.organization_id, 42);
+
+        let scoped_page = service
+            .list_agent_calls(
+                100001,
+                42,
+                "agent.call.demo",
+                None,
+                crate::ports::PaginationParams::default(),
+                None,
+                sample_subject(),
+            )
+            .expect("owning organization list must succeed");
+        assert_eq!(scoped_page.items.len(), 1);
+
+        // A cursor minted in one organization scope must not be replayed in
+        // another organization lane.
+        let mut second = command;
+        second.execution_id = "execution.structuredcall.orgscope2".to_string();
+        second.requested_at = "2026-09-06T00:00:01Z".to_string();
+        service
+            .create_agent_call(second)
+            .expect("second queued call must persist");
+        let first_page = service
+            .list_agent_calls(
+                100001,
+                42,
+                "agent.call.demo",
+                None,
+                crate::ports::PaginationParams {
+                    page_size: 1,
+                    ..crate::ports::PaginationParams::default()
+                },
+                None,
+                sample_subject(),
+            )
+            .expect("first org-scoped page");
+        let cursor = first_page
+            .next_page_token
+            .expect("second run requires a next-page cursor");
+        let error = service
+            .list_agent_calls(
+                100001,
+                0,
+                "agent.call.demo",
+                None,
+                crate::ports::PaginationParams {
+                    page_size: 1,
+                    ..crate::ports::PaginationParams::default()
+                },
+                Some(cursor),
+                sample_subject(),
+            )
+            .expect_err("cross-organization cursor replay must fail");
+        assert_eq!(
+            error.kind(),
+            sdkwork_agent_kernel::KernelErrorKind::ValidationError
+        );
+
+        assert!(
+            service
+                .execute_queued_agent_call(
+                    100001,
+                    0,
+                    "agent.call.demo",
+                    "execution.structuredcall.orgscope",
+                    sample_subject(),
+                    "2026-09-06T00:00:05Z".to_string(),
+                )
+                .is_err(),
+            "a sibling organization must not execute the queued call"
+        );
+        service
+            .execute_queued_agent_call(
+                100001,
+                42,
+                "agent.call.demo",
+                "execution.structuredcall.orgscope",
+                sample_subject(),
+                "2026-09-06T00:00:05Z".to_string(),
+            )
+            .expect("owning organization must execute the queued call");
     }
 
     #[test]
@@ -15551,6 +15701,7 @@ fn agent_call_command_from_payload(
         .unwrap_or_else(|| serde_json::json!({}));
     Ok(AgentStructuredCallCommand {
         tenant_id: record.tenant_id,
+        organization_id: record.organization_id,
         agent_id: record.agent_id.clone(),
         execution_id: record.execution_id.clone(),
         mode: payload
@@ -15644,6 +15795,7 @@ fn compose_agent_call_record(
     };
     AgentRuntimeExecutionRecord {
         tenant_id: command.tenant_id,
+        organization_id: command.organization_id,
         agent_id: command.agent_id.clone(),
         execution_id: command.execution_id.clone(),
         operation: AgentRuntimeExecutionOperation::AgentCall,

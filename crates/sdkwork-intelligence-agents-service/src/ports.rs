@@ -528,6 +528,7 @@ impl CompositionSlotListQuery {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuntimeExecutionListQuery {
     pub tenant_id: u64,
+    pub organization_id: u64,
     pub agent_id: String,
     pub status: Option<String>,
     pub pagination: PaginationParams,
@@ -535,9 +536,14 @@ pub struct RuntimeExecutionListQuery {
 }
 
 impl RuntimeExecutionListQuery {
-    pub fn for_agent(tenant_id: u64, agent_id: impl Into<String>) -> Self {
+    pub fn for_agent(
+        tenant_id: u64,
+        organization_id: u64,
+        agent_id: impl Into<String>,
+    ) -> Self {
         Self {
             tenant_id,
+            organization_id,
             agent_id: agent_id.into(),
             status: None,
             pagination: PaginationParams::default(),
@@ -2486,10 +2492,11 @@ pub trait AgentRepository: Send + Sync {
     fn get_runtime_execution(
         &self,
         tenant_id: u64,
+        organization_id: u64,
         agent_id: &str,
         execution_id: &str,
     ) -> KernelResult<Option<crate::domain::AgentRuntimeExecutionRecord>> {
-        let _ = (tenant_id, agent_id, execution_id);
+        let _ = (tenant_id, organization_id, agent_id, execution_id);
         Err(KernelError::Internal {
             message: "runtime execution persistence is not supported by this repository"
                 .to_string(),

@@ -192,6 +192,7 @@ pub struct ActivateAgentProviderBindingCommand {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentPreviewResponseCommand {
     pub tenant_id: u64,
+    pub organization_id: u64,
     pub agent_id: String,
     pub execution_id: String,
     pub content: String,
@@ -206,6 +207,7 @@ pub struct AgentPreviewResponseCommand {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentPromptOptimizationCommand {
     pub tenant_id: u64,
+    pub organization_id: u64,
     pub agent_id: String,
     pub execution_id: String,
     pub prompt: String,
@@ -222,6 +224,7 @@ pub struct AgentPromptOptimizationCommand {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentStructuredCallCommand {
     pub tenant_id: u64,
+    pub organization_id: u64,
     pub agent_id: String,
     pub execution_id: String,
     pub mode: String,

@@ -207,6 +207,7 @@ impl ActivateAgentProviderBindingRequestDto {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AgentPreviewResponseRequestDto {
     pub tenant_id: String,
+    pub organization_id: String,
     pub agent_id: String,
     pub execution_id: String,
     pub content: String,
@@ -225,6 +226,7 @@ impl AgentPreviewResponseRequestDto {
         validate_requested_at(&self.requested_at)?;
         Ok(AgentPreviewResponseCommand {
             tenant_id: parse_tenant_id(&self.tenant_id)?,
+            organization_id: parse_organization_id(&self.organization_id)?,
             agent_id: self.agent_id,
             execution_id: self.execution_id,
             content: self.content,
@@ -241,6 +243,7 @@ impl AgentPreviewResponseRequestDto {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentPromptOptimizationRequestDto {
     pub tenant_id: String,
+    pub organization_id: String,
     pub agent_id: String,
     pub execution_id: String,
     pub prompt: String,
@@ -256,6 +259,7 @@ impl AgentPromptOptimizationRequestDto {
         validate_requested_at(&self.requested_at)?;
         Ok(AgentPromptOptimizationCommand {
             tenant_id: parse_tenant_id(&self.tenant_id)?,
+            organization_id: parse_organization_id(&self.organization_id)?,
             agent_id: self.agent_id,
             execution_id: self.execution_id,
             prompt: self.prompt,
@@ -884,6 +888,7 @@ pub struct AgentCallPolicyDto {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateAgentCallRequestDto {
     pub tenant_id: String,
+    pub organization_id: String,
     pub agent_id: String,
     pub execution_id: String,
     pub mode: String,
@@ -906,6 +911,7 @@ impl CreateAgentCallRequestDto {
         let policy = self.policy.unwrap_or_default();
         Ok(AgentStructuredCallCommand {
             tenant_id: parse_tenant_id(&self.tenant_id)?,
+            organization_id: parse_organization_id(&self.organization_id)?,
             agent_id: self.agent_id,
             execution_id: self.execution_id,
             mode: self.mode,

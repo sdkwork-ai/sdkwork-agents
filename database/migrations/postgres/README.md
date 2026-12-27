@@ -88,6 +88,9 @@ them via `IF NOT EXISTS`:
   on source experts plus `public_market_source_organization_id` /
   `public_market_source_agent_id` on tenant-global clones) and a partial source
   index so an organization can publish and unpublish its own expert copies.
+- `0029` binds `ai_agent_runtime_execution` uniqueness and its list/timeline
+  keyset indexes to `organization_id`, matching the server-resolved execution
+  scope used by create, retrieve, update, list, and async cursor fingerprints.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

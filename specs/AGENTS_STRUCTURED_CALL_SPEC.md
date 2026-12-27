@@ -85,9 +85,10 @@ Business failure (`validation_failed`, `agent_failed`, `timeout`) is carried in
 | 4. List | `GET .../calls` (`agents.calls.list`) | Keyset-paginated by `(requestedAt, executionId)` descending, optional `status` filter |
 | 5. Recover | `recover_stale_agent_calls` (ops entry point) | Marks non-terminal records not updated since the cutoff as `failed` with an explicit recovery diagnostic; re-execution of terminal records is a conflict |
 
-Uniqueness: `(tenant_id, agent_id, execution_id)` is enforced by the durable
-store; a replayed `executionId` for a terminal call is a `409` conflict, never
-a silent re-execution.
+Uniqueness: `(tenant_id, organization_id, agent_id, execution_id)` is enforced
+by the durable store; a replayed `executionId` for a terminal call is a `409`
+conflict, never a silent re-execution. Retrieval, listing, async execution, and
+cursor fingerprints all bind the same server-resolved organization scope.
 
 ### 2.4 Usage Metering (`agents.usage.*`)
 
@@ -185,8 +186,8 @@ mechanics only.
 7. **Persistence** — the call is recorded as an
    `AgentRuntimeExecutionRecord` with operation `agent_call` in the durable
    `ai_agent_runtime_execution` store (unique per
-   `(tenant_id, agent_id, execution_id)`); input and output payloads are
-   persisted JSON for audit and async replay.
+   `(tenant_id, organization_id, agent_id, execution_id)`); input and output
+   payloads are persisted JSON for audit and async replay.
 
 ## 4. Agent-as-Tool
 
