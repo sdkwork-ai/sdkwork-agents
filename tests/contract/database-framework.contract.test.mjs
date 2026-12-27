@@ -416,6 +416,10 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0041_agent_version_detail.up.sql",
       "0042_model_configuration_profile_detail.down.sql",
       "0042_model_configuration_profile_detail.up.sql",
+      "0043_agents_reference_indexes.down.sql",
+      "0043_agents_reference_indexes.up.sql",
+      "0044_core_manifest_payload_bounds.down.sql",
+      "0044_core_manifest_payload_bounds.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -1047,6 +1051,8 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0040_tool_configuration_detail.up.sql",
       "0041_agent_version_detail.up.sql",
       "0042_model_configuration_profile_detail.up.sql",
+      "0043_agents_reference_indexes.up.sql",
+      "0044_core_manifest_payload_bounds.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );
@@ -1236,6 +1242,12 @@ test("remaining hot payload bounds and policy audit timestamp are enforced", () 
     "ck_ai_agent_turn_input_queue_entry_drive_refs_size",
     "ck_ai_agent_model_configuration_profile_configuration_size",
     "ck_ai_agent_model_configuration_profile_secret_bindings_size",
+    "ck_ai_agent_manifest_json_size",
+    "ck_ai_agent_default_intent_json_size",
+    "ck_ai_agent_version_manifest_size",
+    "ck_ai_agent_version_default_intent_size",
+    "ck_ai_agent_webhook_subscription_event_types_size",
+    "ck_ai_agent_tool_configuration_default_arguments_size",
   ]) {
     assert.match(
       baseline,
@@ -1254,6 +1266,39 @@ test("remaining hot payload bounds and policy audit timestamp are enforced", () 
   assert.match(upMigration, /ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP/u);
   assert.match(upMigration, /NOT VALID/u);
   assert.match(upMigration, /VALIDATE CONSTRAINT/u);
+});
+
+test("core manifest payload bounds attach and validate online in migration 0044", () => {
+  const upMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0044_core_manifest_payload_bounds.up.sql",
+    ),
+    "utf8",
+  );
+  assert.match(upMigration, /ADD CONSTRAINT %I CHECK \(%s\) NOT VALID/u);
+  assert.match(upMigration, /VALIDATE CONSTRAINT %I/u);
+  for (const constraint of [
+    "ck_ai_agent_manifest_json_size",
+    "ck_ai_agent_default_intent_json_size",
+    "ck_ai_agent_version_manifest_size",
+    "ck_ai_agent_version_default_intent_size",
+    "ck_ai_agent_webhook_subscription_event_types_size",
+    "ck_ai_agent_tool_configuration_default_arguments_size",
+  ]) {
+    assert.ok(
+      upMigration.includes(constraint),
+      `migration 0044 must attach and validate ${constraint}`,
+    );
+  }
+  const downMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0044_core_manifest_payload_bounds.down.sql",
+    ),
+    "utf8",
+  );
+  assert.match(downMigration, /DROP CONSTRAINT IF EXISTS ck_ai_agent_manifest_json_size/u);
 });
 
 test("baseline outbox dedupe is tenant and organization scoped", () => {

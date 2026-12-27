@@ -116,9 +116,16 @@ CREATE TABLE IF NOT EXISTS ai_agent (
     CONSTRAINT uk_ai_agent_tenant_code UNIQUE (tenant_id, code),
     CONSTRAINT uk_ai_agent_tenant_id UNIQUE (tenant_id, id),
     CONSTRAINT ck_ai_agent_manifest_json CHECK (jsonb_typeof(manifest_json) = 'object'),
+    CONSTRAINT ck_ai_agent_manifest_json_size CHECK (
+        octet_length(manifest_json::text) <= 1048576
+    ),
     CONSTRAINT ck_ai_agent_default_intent_json CHECK (
         default_code_task_intent_json IS NULL
         OR jsonb_typeof(default_code_task_intent_json) = 'object'
+    ),
+    CONSTRAINT ck_ai_agent_default_intent_json_size CHECK (
+        default_code_task_intent_json IS NULL
+        OR octet_length(default_code_task_intent_json::text) <= 262144
     ),
     CONSTRAINT ck_ai_agent_tags_json CHECK (jsonb_typeof(tags_json) = 'array'),
     CONSTRAINT ck_ai_agent_allowed_roles_json CHECK (jsonb_typeof(allowed_role_codes) = 'array'),
@@ -538,7 +545,14 @@ CREATE TABLE IF NOT EXISTS ai_agent_version (
     activated_at TIMESTAMPTZ,
     CONSTRAINT uk_ai_agent_version_id UNIQUE (tenant_id, organization_id, agent_id, version_id),
     CONSTRAINT uk_ai_agent_version_number UNIQUE (tenant_id, organization_id, agent_id, version_number),
-    CONSTRAINT ck_ai_agent_version_number CHECK (version_number >= 1)
+    CONSTRAINT ck_ai_agent_version_number CHECK (version_number >= 1),
+    CONSTRAINT ck_ai_agent_version_manifest_size CHECK (
+        octet_length(manifest_json::text) <= 1048576
+    ),
+    CONSTRAINT ck_ai_agent_version_default_intent_size CHECK (
+        default_code_task_intent_json IS NULL
+        OR octet_length(default_code_task_intent_json::text) <= 262144
+    )
 );
 
 -- Version history feed: newest first with keyset predicates.
@@ -593,7 +607,10 @@ CREATE TABLE IF NOT EXISTS ai_agent_webhook_subscription (
     created_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL,
     CONSTRAINT uk_ai_agent_webhook_subscription UNIQUE (tenant_id, organization_id, webhook_id),
-    CONSTRAINT ck_ai_agent_webhook_subscription_status CHECK (status IN (0, 1))
+    CONSTRAINT ck_ai_agent_webhook_subscription_status CHECK (status IN (0, 1)),
+    CONSTRAINT ck_ai_agent_webhook_subscription_event_types_size CHECK (
+        octet_length(event_types_json::text) <= 65536
+    )
 );
 
 -- Delivery ledger for webhook attempts (`agents.webhooks.test` and future
@@ -2633,7 +2650,10 @@ CREATE TABLE IF NOT EXISTS ai_agent_tool_configuration (
     CONSTRAINT uk_ai_agent_tool_configuration_scope UNIQUE (
         tenant_id, organization_id, tool_id
     ),
-    CONSTRAINT ck_ai_agent_tool_configuration_version CHECK (version >= 0)
+    CONSTRAINT ck_ai_agent_tool_configuration_version CHECK (version >= 0),
+    CONSTRAINT ck_ai_agent_tool_configuration_default_arguments_size CHECK (
+        octet_length(default_arguments_json) <= 262144
+    )
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_configuration_tenant

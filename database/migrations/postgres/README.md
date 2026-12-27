@@ -156,6 +156,12 @@ them via `IF NOT EXISTS`:
   foreign key, backfills existing profiles, dual-writes the profile upsert, and
   moves the scoped single-record profile read to the detail row while retaining
   legacy hot-row columns for compatibility.
+- `0043` adds leading supporting indexes for reference/foreign-key columns and
+  tenant-leading indexes for tenant-scoped tables without one, built with
+  `CONCURRENTLY` to avoid blocking reads or writes.
+- `0044` enforces UTF-8 byte budgets on the remaining core manifest, default
+  intent, webhook event-type, and tool default-argument columns, attaching
+  constraints `NOT VALID` and validating them online.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate
