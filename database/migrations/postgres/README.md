@@ -162,6 +162,9 @@ them via `IF NOT EXISTS`:
 - `0044` enforces UTF-8 byte budgets on the remaining core manifest, default
   intent, webhook event-type, and tool default-argument columns, attaching
   constraints `NOT VALID` and validating them online.
+- `0045` enforces UTF-8 byte budgets on expert team/category tags and examples,
+  expert persona/instructions text, and agent/category JSON payload columns,
+  attaching constraints `NOT VALID` and validating them online.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

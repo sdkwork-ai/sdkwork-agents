@@ -128,7 +128,13 @@ CREATE TABLE IF NOT EXISTS ai_agent (
         OR octet_length(default_code_task_intent_json::text) <= 262144
     ),
     CONSTRAINT ck_ai_agent_tags_json CHECK (jsonb_typeof(tags_json) = 'array'),
+    CONSTRAINT ck_ai_agent_tags_json_size CHECK (
+        octet_length(tags_json::text) <= 16384
+    ),
     CONSTRAINT ck_ai_agent_allowed_roles_json CHECK (jsonb_typeof(allowed_role_codes) = 'array'),
+    CONSTRAINT ck_ai_agent_allowed_role_codes_size CHECK (
+        octet_length(allowed_role_codes::text) <= 16384
+    ),
     CONSTRAINT ck_ai_agent_implementation_kind CHECK (
         implementation_kind IS NULL OR implementation_kind IN (
             'manifest-only', 'typed-local-provider', 'process-adapter', 'protocol-adapter'
@@ -2769,7 +2775,13 @@ CREATE TABLE IF NOT EXISTS ai_agent_category (
         sort_order >= 0 AND sort_order <= 9999
     ),
     CONSTRAINT ck_ai_agent_category_tags CHECK (jsonb_typeof(tags_json) = 'array'),
+    CONSTRAINT ck_ai_agent_category_tags_json_size CHECK (
+        octet_length(tags_json::text) <= 16384
+    ),
     CONSTRAINT ck_ai_agent_category_attributes CHECK (jsonb_typeof(attributes_json) = 'object'),
+    CONSTRAINT ck_ai_agent_category_attributes_json_size CHECK (
+        octet_length(attributes_json::text) <= 65536
+    ),
     CONSTRAINT ck_ai_agent_category_status CHECK (status IN (0, 1, 2, 3, 4)),
     CONSTRAINT ck_ai_agent_category_parent_self CHECK (
         parent_id IS NULL OR parent_id <> id
@@ -3489,9 +3501,21 @@ CREATE TABLE IF NOT EXISTS ai_expert_team (
         AND char_length(BTRIM(description_en)) > 0 AND char_length(description_en) <= 1000
     ),
     CONSTRAINT ck_ai_expert_team_tags_json CHECK (jsonb_typeof(tags_json) = 'array'),
+    CONSTRAINT ck_ai_expert_team_tags_json_size CHECK (
+        octet_length(tags_json::text) <= 16384
+    ),
     CONSTRAINT ck_ai_expert_team_tags_en_json CHECK (jsonb_typeof(tags_en_json) = 'array'),
+    CONSTRAINT ck_ai_expert_team_tags_en_json_size CHECK (
+        octet_length(tags_en_json::text) <= 16384
+    ),
     CONSTRAINT ck_ai_expert_team_examples_json CHECK (jsonb_typeof(examples_json) = 'array'),
+    CONSTRAINT ck_ai_expert_team_examples_json_size CHECK (
+        octet_length(examples_json::text) <= 65536
+    ),
     CONSTRAINT ck_ai_expert_team_examples_en_json CHECK (jsonb_typeof(examples_en_json) = 'array'),
+    CONSTRAINT ck_ai_expert_team_examples_en_json_size CHECK (
+        octet_length(examples_en_json::text) <= 65536
+    ),
     CONSTRAINT ck_ai_expert_team_goal CHECK (
         char_length(BTRIM(goal)) > 0 AND char_length(goal) <= 4000
         AND char_length(BTRIM(goal_en)) > 0 AND char_length(goal_en) <= 4000
@@ -3566,6 +3590,9 @@ CREATE TABLE IF NOT EXISTS ai_expert_team_member (
         char_length(BTRIM(instructions)) > 0 AND char_length(instructions) <= 8000
         AND char_length(BTRIM(instructions_en)) > 0 AND char_length(instructions_en) <= 8000
     ),
+    CONSTRAINT ck_ai_expert_team_member_instructions_size CHECK (
+        octet_length(instructions) <= 65536 AND octet_length(instructions_en) <= 65536
+    ),
     CONSTRAINT fk_ai_expert_team_member_team FOREIGN KEY (
         tenant_id, organization_id, team_id
     ) REFERENCES ai_expert_team (
@@ -3603,6 +3630,9 @@ CREATE TABLE IF NOT EXISTS ai_expert_persona (
     ),
     CONSTRAINT ck_ai_expert_persona_text CHECK (
         char_length(BTRIM(persona_text)) > 0 AND char_length(persona_text) <= 65536
+    ),
+    CONSTRAINT ck_ai_expert_persona_text_size CHECK (
+        octet_length(persona_text) <= 262144
     ),
     CONSTRAINT ck_ai_expert_persona_sha CHECK (
         content_sha256 ~ '^[0-9a-f]{64}$'
