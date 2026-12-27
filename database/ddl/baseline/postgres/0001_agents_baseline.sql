@@ -982,6 +982,11 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_execution_host_eligible
         tenant_id, organization_id, host_kind, status, max_concurrent_sessions DESC, id
     )
     WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_ai_agent_execution_host_scope_created
+    ON ai_agent_execution_host (
+        tenant_id, organization_id, created_at DESC, id DESC
+    )
+    WHERE deleted_at IS NULL;
 
 -- Durable execution placement for one agent session (`agents.execution-placement`
 -- binding plane). At most one current placement per session records where the
@@ -1784,6 +1789,18 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_task_session
     ON ai_agent_task (
         tenant_id, organization_id, session_id, status, updated_at DESC, id DESC
     );
+CREATE INDEX IF NOT EXISTS idx_ai_agent_task_tenant_created
+    ON ai_agent_task (
+        tenant_id, organization_id, created_at DESC, id DESC
+    );
+CREATE INDEX IF NOT EXISTS idx_ai_agent_task_tenant_agent_created
+    ON ai_agent_task (
+        tenant_id, organization_id, agent_id, created_at DESC, id DESC
+    );
+CREATE INDEX IF NOT EXISTS idx_ai_agent_task_tenant_owner_created
+    ON ai_agent_task (
+        tenant_id, organization_id, owner_user_id, created_at DESC, id DESC
+    );
 
 CREATE TABLE IF NOT EXISTS ai_agent_task_run (
     id BIGINT NOT NULL PRIMARY KEY,
@@ -2308,7 +2325,13 @@ CREATE TABLE IF NOT EXISTS ai_agent_tool_configuration (
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_configuration_tenant
-    ON ai_agent_tool_configuration (tenant_id, organization_id, tool_id);
+    ON ai_agent_tool_configuration (tenant_id, organization_id, tool_id)
+    WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_configuration_scope_updated
+    ON ai_agent_tool_configuration (
+        tenant_id, organization_id, updated_at DESC, id DESC
+    )
+    WHERE deleted_at IS NULL;
 
 -- Generated media assets persisted to Drive outside a session-item context
 -- (direct tool invocation with saveToDrive). Independent of session items so
@@ -2337,8 +2360,16 @@ CREATE TABLE IF NOT EXISTS ai_agent_tool_asset (
     )
 );
 
-CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_asset_tenant_user
-    ON ai_agent_tool_asset (tenant_id, organization_id, user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_asset_scope_created
+    ON ai_agent_tool_asset (
+        tenant_id, organization_id, created_at DESC, id DESC
+    )
+    WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_asset_user_created
+    ON ai_agent_tool_asset (
+        tenant_id, organization_id, user_id, created_at DESC, id DESC
+    )
+    WHERE deleted_at IS NULL;
 
 -- Managed agent taxonomy. Agents reference a category by `categoryCode` in
 -- their management profile (`categoryId`); this table is the administrative
@@ -2450,7 +2481,13 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_turn_response_item
 
 
 CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_configuration_tenant
-    ON ai_agent_tool_configuration (tenant_id, organization_id, tool_id);
+    ON ai_agent_tool_configuration (tenant_id, organization_id, tool_id)
+    WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_configuration_scope_updated
+    ON ai_agent_tool_configuration (
+        tenant_id, organization_id, updated_at DESC, id DESC
+    )
+    WHERE deleted_at IS NULL;
 
 -- Generated media assets persisted to Drive outside a session-item context
 -- (direct tool invocation with saveToDrive). Independent of session items so
@@ -2458,8 +2495,16 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_configuration_tenant
 -- turn; the drive asset centre (app /assets) remains the storage authority.
 
 
-CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_asset_tenant_user
-    ON ai_agent_tool_asset (tenant_id, organization_id, user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_asset_scope_created
+    ON ai_agent_tool_asset (
+        tenant_id, organization_id, created_at DESC, id DESC
+    )
+    WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_asset_user_created
+    ON ai_agent_tool_asset (
+        tenant_id, organization_id, user_id, created_at DESC, id DESC
+    )
+    WHERE deleted_at IS NULL;
 
 -- folded migration: migrations/postgres/0002_organization_id_not_null.up.sql
 -- sdkwork:migration
@@ -2642,6 +2687,11 @@ BEGIN;
 CREATE INDEX IF NOT EXISTS idx_ai_agent_execution_host_eligible
     ON ai_agent_execution_host (
         tenant_id, organization_id, host_kind, status, max_concurrent_sessions DESC, id
+    )
+    WHERE deleted_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_ai_agent_execution_host_scope_created
+    ON ai_agent_execution_host (
+        tenant_id, organization_id, created_at DESC, id DESC
     )
     WHERE deleted_at IS NULL;
 

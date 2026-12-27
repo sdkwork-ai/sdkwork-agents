@@ -91,6 +91,9 @@ them via `IF NOT EXISTS`:
 - `0029` binds `ai_agent_runtime_execution` uniqueness and its list/timeline
   keyset indexes to `organization_id`, matching the server-resolved execution
   scope used by create, retrieve, update, list, and async cursor fingerprints.
+- `0030` adds keyset list indexes for scheduled tasks, tool assets, execution
+  hosts, and tool configurations, and replaces the tool-asset user index with
+  partial scope/user orderings that match the list queries.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

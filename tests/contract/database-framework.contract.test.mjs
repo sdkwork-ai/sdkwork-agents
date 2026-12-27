@@ -390,6 +390,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0028_chat_list_keyset_indexes.up.sql",
       "0029_runtime_execution_organization_scope.down.sql",
       "0029_runtime_execution_organization_scope.up.sql",
+      "0030_agents_list_keyset_indexes.down.sql",
+      "0030_agents_list_keyset_indexes.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -472,6 +474,40 @@ test("runtime execution identity and list indexes bind organization scope", () =
   assert.match(downMigration, /UNIQUE \(tenant_id, agent_id, execution_id\)/u);
 });
 
+test("agent list keyset indexes cover task, tool asset, host, and tool configuration orderings", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  for (const indexName of [
+    "idx_ai_agent_task_tenant_created",
+    "idx_ai_agent_task_tenant_agent_created",
+    "idx_ai_agent_task_tenant_owner_created",
+    "idx_ai_agent_tool_asset_scope_created",
+    "idx_ai_agent_tool_asset_user_created",
+    "idx_ai_agent_execution_host_scope_created",
+    "idx_ai_agent_tool_configuration_scope_updated",
+  ]) {
+    assert.match(
+      baseline,
+      new RegExp(`CREATE INDEX IF NOT EXISTS ${indexName}\\b`, "u"),
+      `baseline must define ${indexName}`,
+    );
+  }
+  assert.doesNotMatch(baseline, /idx_ai_agent_tool_asset_tenant_user/u);
+  const upMigration = readFileSync(
+    path.join(repoRoot, "database/migrations/postgres/0030_agents_list_keyset_indexes.up.sql"),
+    "utf8",
+  );
+  assert.match(upMigration, /DROP INDEX IF EXISTS idx_ai_agent_tool_asset_tenant_user/u);
+  assert.match(upMigration, /idx_ai_agent_task_tenant_created/u);
+  const downMigration = readFileSync(
+    path.join(repoRoot, "database/migrations/postgres/0030_agents_list_keyset_indexes.down.sql"),
+    "utf8",
+  );
+  assert.match(downMigration, /CREATE INDEX IF NOT EXISTS idx_ai_agent_tool_asset_tenant_user/u);
+});
+
 test("folded PostgreSQL baseline defines every table exactly once", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
@@ -523,6 +559,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0027_model_configuration_profile_timestamptz.up.sql",
       "0028_chat_list_keyset_indexes.up.sql",
       "0029_runtime_execution_organization_scope.up.sql",
+      "0030_agents_list_keyset_indexes.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );

@@ -80,7 +80,8 @@ invariants, `0009` built-in chat agent tenant visibility, `0010` expert team and
  remaining hot payload bounds and policy audit timestamp, `0026` audit
  timestamp completion, `0027` model configuration profile timestamp
  standardization, `0028` chat list keyset indexes, `0029` runtime execution
- organization-scoped identity and list indexes),
+ organization-scoped identity and list indexes, `0030` agent list keyset
+ indexes),
  so shared
 development schemas converge on the baseline without replaying from an empty
 schema.
