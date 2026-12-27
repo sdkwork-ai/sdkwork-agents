@@ -9,7 +9,8 @@ use sdkwork_intelligence_agents_service::{
     SQL_INSERT_AUDIT_EVENT, SQL_INSERT_RUNTIME_EXECUTION,
     SQL_INSERT_RUNTIME_EXECUTION_DETAIL, SQL_LIST_AGENT,
     SQL_APPEND_TURN_STREAMING_CONTENT, SQL_CLEAR_TURN_STREAMING_CONTENT,
-    SQL_LIST_RECONCILABLE_AGENT_TURNS, SQL_SELECT_AGENT_TURN_FOR_UPDATE,
+    SQL_LIST_RECONCILABLE_AGENT_TURNS, SQL_LIST_TURN_INPUT_QUEUE_ENTRIES,
+    SQL_SELECT_AGENT_TURN_FOR_UPDATE, SQL_SELECT_TURN_INPUT_QUEUE_ENTRY,
     SQL_SELECT_TURN_STREAMING_CONTENT,
     SQL_LIST_RUNTIME_EXECUTIONS, SQL_LIST_STALE_RUNTIME_EXECUTIONS,
     SQL_SELECT_RUNTIME_EXECUTION, SQL_UPDATE_RUNTIME_EXECUTION,
@@ -120,6 +121,29 @@ fn runtime_execution_sql_binds_organization_scope() {
     assert!(SQL_UPSERT_RUNTIME_EXECUTION_DETAIL.contains(
         "ON CONFLICT (tenant_id, organization_id, agent_id, execution_id) DO UPDATE"
     ));
+}
+
+#[test]
+fn single_record_detail_reads_join_detail_while_lists_stay_hot_row() {
+    assert!(SQL_SELECT_RUNTIME_EXECUTION
+        .contains("INNER JOIN ai_agent_runtime_execution_detail AS d"));
+    assert!(SQL_SELECT_AGENT_SESSION_ITEM
+        .contains("INNER JOIN ai_agent_session_item_detail AS d"));
+    assert!(SQL_SELECT_TURN_INPUT_QUEUE_ENTRY
+        .contains("INNER JOIN ai_agent_turn_input_queue_entry_detail AS d"));
+    assert!(SQL_SELECT_AGENT_INTERACTION
+        .contains("INNER JOIN ai_agent_interaction_detail AS d"));
+    for sql in [
+        SQL_LIST_RUNTIME_EXECUTIONS,
+        SQL_LIST_AGENT_SESSION_ITEMS,
+        SQL_LIST_TURN_INPUT_QUEUE_ENTRIES,
+        SQL_LIST_AGENT_INTERACTIONS,
+    ] {
+        assert!(
+            !sql.contains("_detail"),
+            "list queries must not join 1:1 detail tables: {sql}"
+        );
+    }
 }
 
 #[test]
