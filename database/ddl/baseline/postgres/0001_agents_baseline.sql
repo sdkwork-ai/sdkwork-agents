@@ -533,6 +533,9 @@ CREATE TABLE IF NOT EXISTS ai_agent_webhook_delivery (
     CONSTRAINT uk_ai_agent_webhook_delivery UNIQUE (tenant_id, organization_id, webhook_id, delivery_id),
     CONSTRAINT ck_ai_agent_webhook_delivery_status CHECK (
         status IN ('queued', 'succeeded', 'failed')
+    ),
+    CONSTRAINT ck_ai_agent_webhook_delivery_payload_size CHECK (
+        octet_length(payload_json::text) <= 2097152
     )
 );
 
@@ -1233,6 +1236,12 @@ CREATE TABLE IF NOT EXISTS ai_agent_turn_input_queue_entry (
     CONSTRAINT ck_ai_agent_turn_input_queue_entry_mode CHECK (turn_mode IN (0, 1, 2, 3, 4)),
     CONSTRAINT ck_ai_agent_turn_input_queue_entry_content CHECK (
         octet_length(BTRIM(content)) > 0 AND octet_length(content) <= 262144
+    ),
+    CONSTRAINT ck_ai_agent_turn_input_queue_entry_attachments_size CHECK (
+        octet_length(attachment_names_json::text) <= 65536
+    ),
+    CONSTRAINT ck_ai_agent_turn_input_queue_entry_drive_refs_size CHECK (
+        octet_length(drive_refs_json::text) <= 65536
     ),
     CONSTRAINT ck_ai_agent_turn_input_queue_entry_position CHECK (position > 0),
     CONSTRAINT ck_ai_agent_turn_input_queue_entry_fencing CHECK (fencing_token >= 0),
@@ -2072,6 +2081,12 @@ CREATE TABLE IF NOT EXISTS ai_agent_outbox_event (
         jsonb_typeof(payload_json) = 'object'
         AND jsonb_typeof(headers_json) = 'object'
     ),
+    CONSTRAINT ck_ai_agent_outbox_event_payload_size CHECK (
+        octet_length(payload_json::text) <= 2097152
+    ),
+    CONSTRAINT ck_ai_agent_outbox_event_headers_size CHECK (
+        octet_length(headers_json::text) <= 65536
+    ),
     CONSTRAINT ck_ai_agent_outbox_event_lease CHECK (
         (lease_owner IS NULL AND lease_token IS NULL AND lease_expires_at IS NULL)
         OR (lease_owner IS NOT NULL AND lease_token IS NOT NULL AND lease_expires_at IS NOT NULL)
@@ -2219,6 +2234,12 @@ CREATE TABLE IF NOT EXISTS ai_agent_model_configuration_profile (
     CONSTRAINT ck_ai_agent_model_configuration_profile_version CHECK (version >= 0),
     CONSTRAINT ck_ai_agent_model_configuration_profile_status CHECK (
         status IN ('draft', 'active', 'archived')
+    ),
+    CONSTRAINT ck_ai_agent_model_configuration_profile_configuration_size CHECK (
+        octet_length(configuration_json) <= 1048576
+    ),
+    CONSTRAINT ck_ai_agent_model_configuration_profile_secret_bindings_size CHECK (
+        octet_length(secret_bindings_json) <= 262144
     )
 );
 
@@ -3940,6 +3961,7 @@ CREATE TABLE IF NOT EXISTS agent_visibility_policy (
     tenant_id                BIGINT NOT NULL PRIMARY KEY,
     role_restriction_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     version                  BIGINT NOT NULL DEFAULT 1,
+    created_at               TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at               TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_by               BIGINT NOT NULL DEFAULT 0,
     CONSTRAINT ck_agent_visibility_policy_version CHECK (version > 0)

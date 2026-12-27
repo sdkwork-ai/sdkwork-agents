@@ -76,7 +76,8 @@ invariants, `0009` built-in chat agent tenant visibility, `0010` expert team and
  translation tables and the team category association, `0019` expert catalog
  generated manifest projections and the per-expert translation index, `0020`
  durable turn department snapshot, `0021` expert team avatar URI, `0023`
- public-market publication provenance, `0024` chat payload byte bounds),
+ public-market publication provenance, `0024` chat payload byte bounds, `0025`
+ remaining hot payload bounds and policy audit timestamp),
  so shared
 development schemas converge on the baseline without replaying from an empty
 schema.

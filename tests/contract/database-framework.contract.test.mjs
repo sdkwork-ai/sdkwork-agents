@@ -380,6 +380,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0023_expert_public_market_publication.up.sql",
       "0024_chat_payload_size_bounds.down.sql",
       "0024_chat_payload_size_bounds.up.sql",
+      "0025_hot_payload_and_policy_audit_bounds.down.sql",
+      "0025_hot_payload_and_policy_audit_bounds.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -434,6 +436,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0022_agent_visibility_policy_organization_scope.up.sql",
       "0023_expert_public_market_publication.up.sql",
       "0024_chat_payload_size_bounds.up.sql",
+      "0025_hot_payload_and_policy_audit_bounds.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );
@@ -480,6 +483,39 @@ test("chat payload bounds are enforced in baseline and the catch-up migration", 
     "utf8",
   );
   assert.match(downMigration, /DROP CONSTRAINT IF EXISTS ck_ai_agent_turn_streaming_content_size/u);
+});
+
+test("remaining hot payload bounds and policy audit timestamp are enforced", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  for (const constraint of [
+    "ck_ai_agent_outbox_event_payload_size",
+    "ck_ai_agent_outbox_event_headers_size",
+    "ck_ai_agent_webhook_delivery_payload_size",
+    "ck_ai_agent_turn_input_queue_entry_attachments_size",
+    "ck_ai_agent_turn_input_queue_entry_drive_refs_size",
+    "ck_ai_agent_model_configuration_profile_configuration_size",
+    "ck_ai_agent_model_configuration_profile_secret_bindings_size",
+  ]) {
+    assert.match(
+      baseline,
+      new RegExp(`CONSTRAINT\\s+${constraint}\\s+CHECK`, "iu"),
+      `baseline must define ${constraint}`,
+    );
+  }
+  assert.match(
+    baseline,
+    /CREATE TABLE IF NOT EXISTS agent_visibility_policy \([\s\S]*?created_at\s+TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP/iu,
+  );
+  const upMigration = readFileSync(
+    path.join(repoRoot, "database/migrations/postgres/0025_hot_payload_and_policy_audit_bounds.up.sql"),
+    "utf8",
+  );
+  assert.match(upMigration, /ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP/u);
+  assert.match(upMigration, /NOT VALID/u);
+  assert.match(upMigration, /VALIDATE CONSTRAINT/u);
 });
 
 test("baseline outbox dedupe is tenant and organization scoped", () => {

@@ -47,7 +47,7 @@ tables:
     profile: tenant_entity
     lifecycle_status: active
     owner: agents-platform
-    description: Durable structured agent-call execution records (request payload, output payload, terminal status).
+    description: Durable structured agent-call execution records (request payload, output payload, terminal status). Both JSONB payloads are database-bounded to 1 MiB.
   - name: ai_agent_version
     profile: tenant_entity
     lifecycle_status: active
@@ -62,7 +62,7 @@ tables:
     profile: tenant_entity
     lifecycle_status: active
     owner: agents-platform
-    description: Per-attempt webhook delivery ledger (payload, signature, response code, terminal status).
+    description: Per-attempt webhook delivery ledger (payload, signature, response code, terminal status). The stored event payload is database-bounded to 2 MiB.
   - name: ai_agent_workspace
     profile: tenant_entity
     lifecycle_status: active
@@ -114,17 +114,17 @@ tables:
     profile: operational_state
     lifecycle_status: active
     owner: agents-platform
-    description: Idempotent turn execution, retry, lease, fencing, usage, and terminal state.
+    description: Idempotent turn execution, retry, lease, fencing, usage, terminal state, and a database-bounded 4 MiB streaming checkpoint.
   - name: ai_agent_turn_input_queue_entry
     profile: operational_state
     lifecycle_status: active
     owner: agents-platform
-    description: Durable owner-scoped FIFO input awaiting exactly-once Turn execution with lease and fencing controls.
+    description: Durable owner-scoped FIFO input awaiting exactly-once Turn execution with lease and fencing controls. Content, attachment metadata, and Drive refs are database byte-bounded.
   - name: ai_agent_session_item
     profile: tenant_entity
     lifecycle_status: active
     owner: agents-platform
-    description: Ordered typed transcript or execution item owned by a session.
+    description: Ordered typed transcript or execution item owned by a session. Content, tool payloads, and provider payloads are database byte-bounded.
   - name: ai_agent_item_drive_ref
     profile: relation_entity
     lifecycle_status: active
@@ -179,14 +179,15 @@ tables:
     profile: outbox_event
     lifecycle_status: active
     owner: agents-platform
-    description: Reliable Agents aggregate event publication.
+    description: Reliable Agents aggregate event publication with database-bounded event and header JSON payloads.
   - name: ai_agent_model_configuration_profile
     profile: agent_model_configuration
     lifecycle_status: active
     owner: agents-platform
     description: Owner-scoped applied model configuration profile persisted for
       the runtime facade (tenant/organization/owner columns enforced by DDL and
-      the scoped store surface).
+      the scoped store surface), with database-bounded configuration and secret
+      binding JSON.
   - name: ai_agent_tool_configuration
     profile: tenant_entity
     lifecycle_status: active
