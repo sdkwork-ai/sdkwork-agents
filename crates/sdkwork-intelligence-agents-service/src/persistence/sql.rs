@@ -130,7 +130,7 @@ pub const SQL_INSERT_RUNTIME_EXECUTION: &str =
     "INSERT INTO ai_agent_runtime_execution (id, tenant_id, agent_id, execution_id, operation, status, input_payload_json, output_payload_json, requested_at, completed_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9::timestamptz, $10::timestamptz)";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_UPDATE_RUNTIME_EXECUTION: &str =
-    "UPDATE ai_agent_runtime_execution SET status = $1, output_payload_json = $2::jsonb, completed_at = $3::timestamptz WHERE tenant_id = $4 AND agent_id = $5 AND execution_id = $6";
+    "UPDATE ai_agent_runtime_execution SET status = $1, output_payload_json = $2::jsonb, completed_at = $3::timestamptz, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = $4 AND agent_id = $5 AND execution_id = $6";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_SELECT_RUNTIME_EXECUTION: &str =
     "SELECT id, tenant_id, agent_id, execution_id, operation, status, input_payload_json::text AS input_payload_json, output_payload_json::text AS output_payload_json, requested_at::text AS requested_at, completed_at::text AS completed_at FROM ai_agent_runtime_execution WHERE tenant_id = $1 AND agent_id = $2 AND execution_id = $3 LIMIT 1";
@@ -217,7 +217,7 @@ pub const SQL_INSERT_WEBHOOK_DELIVERY: &str =
     "INSERT INTO ai_agent_webhook_delivery (id, tenant_id, organization_id, webhook_id, delivery_id, event_type, payload_json, signature, status, response_code, error_detail, created_at, completed_at) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12::timestamptz, $13::timestamptz)";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_COMPLETE_WEBHOOK_DELIVERY: &str =
-    "UPDATE ai_agent_webhook_delivery SET status = $4, response_code = $5, error_detail = $6, completed_at = $7::timestamptz WHERE tenant_id = $1 AND organization_id = $2 AND webhook_id = $3 AND delivery_id = $8";
+    "UPDATE ai_agent_webhook_delivery SET status = $4, response_code = $5, error_detail = $6, completed_at = $7::timestamptz, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = $1 AND organization_id = $2 AND webhook_id = $3 AND delivery_id = $8";
 #[cfg(feature = "postgres-sync")]
 pub const SQL_SELECT_WEBHOOK_DELIVERY: &str =
     "SELECT id, tenant_id, organization_id, webhook_id, delivery_id, event_type, payload_json::text AS payload_json, signature, status, response_code, error_detail, created_at::text AS created_at, completed_at::text AS completed_at FROM ai_agent_webhook_delivery WHERE tenant_id = $1 AND organization_id = $2 AND webhook_id = $3 AND delivery_id = $4 LIMIT 1";

@@ -434,6 +434,8 @@ CREATE TABLE IF NOT EXISTS ai_agent_runtime_execution (
     output_payload_json JSONB NOT NULL,
     requested_at TIMESTAMPTZ NOT NULL,
     completed_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uk_ai_agent_runtime_execution UNIQUE (tenant_id, agent_id, execution_id),
     CONSTRAINT ck_ai_agent_runtime_execution_operation CHECK (
         operation IN ('preview_response', 'prompt_optimization', 'agent_call')
@@ -480,6 +482,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_version (
     description VARCHAR(512),
     created_by BIGINT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     activated_at TIMESTAMPTZ,
     CONSTRAINT uk_ai_agent_version_id UNIQUE (tenant_id, organization_id, agent_id, version_id),
     CONSTRAINT uk_ai_agent_version_number UNIQUE (tenant_id, organization_id, agent_id, version_number),
@@ -529,6 +532,7 @@ CREATE TABLE IF NOT EXISTS ai_agent_webhook_delivery (
     response_code INTEGER,
     error_detail VARCHAR(512),
     created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     completed_at TIMESTAMPTZ,
     CONSTRAINT uk_ai_agent_webhook_delivery UNIQUE (tenant_id, organization_id, webhook_id, delivery_id),
     CONSTRAINT ck_ai_agent_webhook_delivery_status CHECK (

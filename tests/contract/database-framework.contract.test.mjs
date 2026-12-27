@@ -382,6 +382,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0024_chat_payload_size_bounds.up.sql",
       "0025_hot_payload_and_policy_audit_bounds.down.sql",
       "0025_hot_payload_and_policy_audit_bounds.up.sql",
+      "0026_agent_audit_timestamp_completion.down.sql",
+      "0026_agent_audit_timestamp_completion.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -451,6 +453,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0023_expert_public_market_publication.up.sql",
       "0024_chat_payload_size_bounds.up.sql",
       "0025_hot_payload_and_policy_audit_bounds.up.sql",
+      "0026_agent_audit_timestamp_completion.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );
@@ -497,6 +500,37 @@ test("chat payload bounds are enforced in baseline and the catch-up migration", 
     "utf8",
   );
   assert.match(downMigration, /DROP CONSTRAINT IF EXISTS ck_ai_agent_turn_streaming_content_size/u);
+});
+
+test("tenant audit tables carry complete created_at and updated_at columns", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  const tableBlock = (tableName) => {
+    const match = baseline.match(
+      new RegExp(`CREATE TABLE IF NOT EXISTS ${tableName} \\([\\s\\S]*?\\n\\);`, "u"),
+    );
+    assert.ok(match, `${tableName} must exist in the baseline`);
+    return match[0];
+  };
+  for (const tableName of [
+    "ai_agent_runtime_execution",
+    "ai_agent_version",
+    "ai_agent_webhook_delivery",
+    "agent_visibility_policy",
+  ]) {
+    const block = tableBlock(tableName);
+    assert.match(block, /\bcreated_at\s+TIMESTAMPTZ NOT NULL/u, `${tableName}.created_at`);
+    assert.match(block, /\bupdated_at\s+TIMESTAMPTZ NOT NULL/u, `${tableName}.updated_at`);
+  }
+  const migration = readFileSync(
+    path.join(repoRoot, "database/migrations/postgres/0026_agent_audit_timestamp_completion.up.sql"),
+    "utf8",
+  );
+  assert.match(migration, /COALESCE\(created_at, requested_at\)/u);
+  assert.match(migration, /COALESCE\(updated_at, created_at\)/u);
+  assert.match(migration, /COALESCE\(updated_at, completed_at, created_at\)/u);
 });
 
 test("remaining hot payload bounds and policy audit timestamp are enforced", () => {
