@@ -133,8 +133,9 @@ pub fn apply_category_template(
 ) -> KernelResult<CategoryTemplateApplyResult> {
     let english = parse_template_locale(locale)?;
     let template_code = template_code.trim();
-    let template = find_category_template(template_code)
-        .ok_or_else(|| KernelError::not_found(format!("expert category template {template_code}")))?;
+    let template = find_category_template(template_code).ok_or_else(|| {
+        KernelError::not_found(format!("expert category template {template_code}"))
+    })?;
     let existing_records = store.list(tenant_id, organization_id)?;
     let mut existing: HashMap<String, AgentCategoryRecord> = existing_records
         .into_iter()
@@ -238,7 +239,11 @@ mod tests {
             assert!(!template.description.trim().is_empty());
             assert!(!template.description_en.trim().is_empty());
             assert_eq!(template.node_count, template.nodes.len() as u32);
-            let codes: HashSet<&str> = template.nodes.iter().map(|node| node.code.as_str()).collect();
+            let codes: HashSet<&str> = template
+                .nodes
+                .iter()
+                .map(|node| node.code.as_str())
+                .collect();
             assert_eq!(codes.len(), template.nodes.len());
             for node in &template.nodes {
                 assert!(node.code.starts_with("expert-"));
@@ -269,15 +274,9 @@ mod tests {
     #[test]
     fn apply_is_idempotent_and_remaps_parents() {
         let store = InMemoryAgentCategoryStore::new();
-        let first = apply_category_template(
-            &store,
-            7,
-            42,
-            9,
-            "experts-internet-tech",
-            Some("en-US"),
-        )
-        .expect("template applies");
+        let first =
+            apply_category_template(&store, 7, 42, 9, "experts-internet-tech", Some("en-US"))
+                .expect("template applies");
         assert_eq!(first.created_count, first.total_count);
         assert_eq!(first.reused_count, 0);
         assert_eq!(first.total_count, 12);
@@ -285,10 +284,7 @@ mod tests {
             .items
             .iter()
             .all(|item| item.category_code.starts_with("expert-internet-tech-")));
-        assert!(first
-            .items
-            .iter()
-            .any(|item| item.name == "Engineering"));
+        assert!(first.items.iter().any(|item| item.name == "Engineering"));
         let child = first
             .items
             .iter()
@@ -307,6 +303,9 @@ mod tests {
         assert_eq!(second.reused_count, 12);
         assert_eq!(second.total_count, 12);
         assert!(apply_category_template(&store, 7, 42, 9, "missing-template", None).is_err());
-        assert!(apply_category_template(&store, 7, 42, 9, "experts-internet-tech", Some("fr-FR")).is_err());
+        assert!(
+            apply_category_template(&store, 7, 42, 9, "experts-internet-tech", Some("fr-FR"))
+                .is_err()
+        );
     }
 }

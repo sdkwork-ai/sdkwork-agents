@@ -19,8 +19,8 @@ use sdkwork_intelligence_agents_service::{
     AgentSessionRuntimeBindingRecord, AgentSessionRuntimeBindingStatus, AgentSessionStatus,
     AgentSessionTitleSource, DenyAllPolicyProvider, ExpertDivisionRecord, IamGatedPolicyProvider,
     InMemoryAgentAuditSink, InMemoryAgentRepository, InMemoryExpertCatalogStore,
-    TurnExecutionInput, TurnExecutionOutput, TurnExecutionStreamSink,
-    TurnExecutor, RUNTIME_MODE_INFERENCE_ERROR,
+    TurnExecutionInput, TurnExecutionOutput, TurnExecutionStreamSink, TurnExecutor,
+    RUNTIME_MODE_INFERENCE_ERROR,
 };
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -710,8 +710,8 @@ async fn expert_divisions_include_divisions_without_experts_yet() {
         InMemoryAgentAuditSink::default(),
         test_policy_provider(),
     )
-    .with_expert_catalog_store(Arc::new(
-        InMemoryExpertCatalogStore::new().with_divisions(vec![
+    .with_expert_catalog_store(Arc::new(InMemoryExpertCatalogStore::new().with_divisions(
+        vec![
             ExpertDivisionRecord {
                 code: "design".to_owned(),
                 name: "设计".to_owned(),
@@ -726,8 +726,8 @@ async fn expert_divisions_include_divisions_without_experts_yet() {
                 sort_order: 20,
                 expert_count: 2,
             },
-        ]),
-    ));
+        ],
+    )));
     let app = build_test_app(state);
 
     let request = Request::builder()

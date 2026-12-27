@@ -2045,9 +2045,10 @@ impl ExpertCatalogStore for InMemoryExpertCatalogStore {
                 .find(|expert| expert.slug == source_slug)
                 .cloned()
                 .ok_or_else(|| KernelError::not_found("expert not found"))?;
-            if experts.iter().any(|expert| {
-                expert.slug == target_slug || expert.agent_id == target_agent_id
-            }) {
+            if experts
+                .iter()
+                .any(|expert| expert.slug == target_slug || expert.agent_id == target_agent_id)
+            {
                 return Err(KernelError::conflict(format!(
                     "expert already exists in the public market: {source_slug}"
                 )));
@@ -4285,7 +4286,9 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         let source_agent_id: String = source.try_get("agent_id").map_err(row_error)?;
         let source_code: String = source.try_get("code").map_err(row_error)?;
         let source_manifest_text: String = source.try_get("manifest_json").map_err(row_error)?;
-        let existing_public_id: i64 = source.try_get("public_market_public_id").map_err(row_error)?;
+        let existing_public_id: i64 = source
+            .try_get("public_market_public_id")
+            .map_err(row_error)?;
         if existing_public_id != 0 {
             return Err(KernelError::conflict(format!(
                 "expert is already published to the public market: {source_slug}"
@@ -4294,8 +4297,8 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         let target_slug = public_publish_expert_slug(organization_id, source_slug);
         let target_agent_id = format!("agent.expert.{target_slug}");
         let target_code = format!("expert-{target_slug}");
-        let mut target_manifest: serde_json::Value =
-            serde_json::from_str(&source_manifest_text).map_err(|error| {
+        let mut target_manifest: serde_json::Value = serde_json::from_str(&source_manifest_text)
+            .map_err(|error| {
                 KernelError::provider_error(
                     "expert_catalog_store",
                     format!("decode expert manifest: {error}"),
@@ -4411,19 +4414,21 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         };
         let display_name: String = source.try_get("display_name").map_err(row_error)?;
         let description: Option<String> = source.try_get("description").map_err(row_error)?;
-        let manifest_schema_version: Option<String> =
-            source.try_get("manifest_schema_version").map_err(row_error)?;
+        let manifest_schema_version: Option<String> = source
+            .try_get("manifest_schema_version")
+            .map_err(row_error)?;
         let default_code_task_intent_json: Option<String> = source
             .try_get("default_code_task_intent_json")
             .map_err(row_error)?;
-        let implementation_provider_id: Option<String> =
-            source.try_get("implementation_provider_id").map_err(row_error)?;
+        let implementation_provider_id: Option<String> = source
+            .try_get("implementation_provider_id")
+            .map_err(row_error)?;
         let implementation_kind: Option<String> =
             source.try_get("implementation_kind").map_err(row_error)?;
-        let implementation_type: String = source.try_get("implementation_type").map_err(row_error)?;
+        let implementation_type: String =
+            source.try_get("implementation_type").map_err(row_error)?;
         let tags_json: String = source.try_get("tags_json").map_err(row_error)?;
-        let allowed_role_codes: String =
-            source.try_get("allowed_role_codes").map_err(row_error)?;
+        let allowed_role_codes: String = source.try_get("allowed_role_codes").map_err(row_error)?;
         let mut translation_plans = Vec::new();
         for (index, (row, new_id)) in translations.iter().zip(translation_ids).enumerate() {
             translation_plans.push((
@@ -4441,8 +4446,10 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
                 new_id,
                 format!("{agent_uuid}.pa.{index}"),
                 row.try_get::<String, _>("locale").map_err(row_error)?,
-                row.try_get::<String, _>("persona_text").map_err(row_error)?,
-                row.try_get::<String, _>("content_sha256").map_err(row_error)?,
+                row.try_get::<String, _>("persona_text")
+                    .map_err(row_error)?,
+                row.try_get::<String, _>("content_sha256")
+                    .map_err(row_error)?,
             ));
         }
         let profile_plan = match (profile.as_ref(), profile_id) {
@@ -4450,9 +4457,11 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
                 id,
                 format!("{agent_uuid}.pf"),
                 row.try_get::<i32, _>("usage_count").map_err(row_error)?,
-                row.try_get::<Option<String>, _>("badge_code").map_err(row_error)?,
+                row.try_get::<Option<String>, _>("badge_code")
+                    .map_err(row_error)?,
                 row.try_get::<i32, _>("sort_order").map_err(row_error)?,
-                row.try_get::<Option<String>, _>("published_at").map_err(row_error)?,
+                row.try_get::<Option<String>, _>("published_at")
+                    .map_err(row_error)?,
             )),
             _ => None,
         };
@@ -4703,7 +4712,9 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
         )?
         .ok_or_else(|| KernelError::not_found("expert not found"))?;
         let source_id: i64 = source.try_get("id").map_err(row_error)?;
-        let public_id: i64 = source.try_get("public_market_public_id").map_err(row_error)?;
+        let public_id: i64 = source
+            .try_get("public_market_public_id")
+            .map_err(row_error)?;
         if public_id == 0 {
             return Err(KernelError::not_found(format!(
                 "expert is not published to the public market: {source_slug}"
@@ -4723,9 +4734,11 @@ impl ExpertCatalogStore for PostgresExpertCatalogStore {
             organization_id as i64,
             source_id
         )?
-        .ok_or_else(|| KernelError::not_found(format!(
-            "expert is not published to the public market: {source_slug}"
-        )))?;
+        .ok_or_else(|| {
+            KernelError::not_found(format!(
+                "expert is not published to the public market: {source_slug}"
+            ))
+        })?;
         let public_agent_id: String = public_row.try_get("agent_id").map_err(row_error)?;
         let pool = self.pool.clone();
         let pg = pool.pool().clone();
@@ -6636,7 +6649,8 @@ mod tests {
         );
         assert_eq!(store.publications.lock().unwrap().len(), 1);
         let published = store
-            .publications.lock()
+            .publications
+            .lock()
             .unwrap()
             .first()
             .cloned()

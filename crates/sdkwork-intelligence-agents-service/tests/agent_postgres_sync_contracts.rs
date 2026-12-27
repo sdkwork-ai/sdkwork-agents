@@ -1,36 +1,33 @@
 #![cfg(feature = "postgres-sync")]
 
 use sdkwork_intelligence_agents_service::{
-    SQL_COMPLETE_AGENT_TURN_STATE, SQL_COUNT_AGENT, SQL_COUNT_AGENT_INTERACTIONS,
-    SQL_COUNT_AGENT_SESSIONS, SQL_COUNT_AGENT_SESSION_ITEMS, SQL_INSERT_AGENT,
-    SQL_INSERT_AGENT_COMPOSITION_SLOT, SQL_INSERT_AGENT_INTERACTION,
+    SQL_APPEND_TURN_STREAMING_CONTENT, SQL_CLAIM_PENDING_OUTBOX_EVENTS,
+    SQL_CLEAR_TURN_STREAMING_CONTENT, SQL_COMPLETE_AGENT_TURN_STATE, SQL_COUNT_AGENT,
+    SQL_COUNT_AGENT_INTERACTIONS, SQL_COUNT_AGENT_SESSIONS, SQL_COUNT_AGENT_SESSION_ITEMS,
+    SQL_INSERT_AGENT, SQL_INSERT_AGENT_COMPOSITION_SLOT, SQL_INSERT_AGENT_INTERACTION,
     SQL_INSERT_AGENT_PROVIDER_BINDING, SQL_INSERT_AGENT_SESSION, SQL_INSERT_AGENT_SESSION_ITEM,
     SQL_INSERT_AGENT_SESSION_RUNTIME_BINDING, SQL_INSERT_AGENT_TASK, SQL_INSERT_AGENT_TURN,
-    SQL_INSERT_AUDIT_EVENT, SQL_INSERT_RUNTIME_EXECUTION,
-    SQL_INSERT_RUNTIME_EXECUTION_DETAIL, SQL_INSERT_WEBHOOK_DELIVERY, SQL_LIST_AGENT,
-    SQL_SELECT_WEBHOOK_DELIVERY,
-    SQL_APPEND_TURN_STREAMING_CONTENT, SQL_CLEAR_TURN_STREAMING_CONTENT,
-    SQL_LIST_RECONCILABLE_AGENT_TURNS, SQL_LIST_TURN_INPUT_QUEUE_ENTRIES,
-    SQL_SELECT_AGENT_TURN_FOR_UPDATE, SQL_SELECT_TURN_INPUT_QUEUE_ENTRY,
-    SQL_SELECT_TURN_STREAMING_CONTENT,
-    SQL_LIST_RUNTIME_EXECUTIONS, SQL_LIST_STALE_RUNTIME_EXECUTIONS,
-    SQL_SELECT_RUNTIME_EXECUTION, SQL_UPDATE_RUNTIME_EXECUTION,
-    SQL_APPEND_TURN_STREAMING_CONTENT, SQL_CLAIM_PENDING_OUTBOX_EVENTS,
-    SQL_UPDATE_TURN_INPUT_QUEUE_ENTRY,
-    SQL_UPSERT_RUNTIME_EXECUTION_DETAIL, SQL_LIST_AGENT_COMPOSITION_SLOTS,
+    SQL_INSERT_AUDIT_EVENT, SQL_INSERT_RUNTIME_EXECUTION, SQL_INSERT_RUNTIME_EXECUTION_DETAIL,
+    SQL_INSERT_WEBHOOK_DELIVERY, SQL_LIST_AGENT, SQL_LIST_AGENT_COMPOSITION_SLOTS,
     SQL_LIST_AGENT_INTERACTIONS, SQL_LIST_AGENT_PROVIDER_BINDINGS, SQL_LIST_AGENT_SESSIONS,
     SQL_LIST_AGENT_SESSION_ACTIVITY_HEADS, SQL_LIST_AGENT_SESSION_ITEMS,
     SQL_LIST_AGENT_SESSION_ITEMS_CURSOR_ASC, SQL_LIST_AGENT_SESSION_ITEMS_CURSOR_DESC,
     SQL_LIST_AGENT_SESSION_ITEMS_DESC, SQL_LIST_AGENT_SESSION_ITEMS_RECENT_CONTEXT,
     SQL_LIST_AGENT_TASKS, SQL_LIST_AUDIT_EVENTS_BY_TENANT_AND_AGENT_ID,
+    SQL_LIST_RECONCILABLE_AGENT_TURNS, SQL_LIST_RUNTIME_EXECUTIONS,
+    SQL_LIST_STALE_RUNTIME_EXECUTIONS, SQL_LIST_TURN_INPUT_QUEUE_ENTRIES,
     SQL_RECORD_AGENT_SESSION_ITEM, SQL_SELECT_AGENT_BY_TENANT_AND_AGENT_ID,
     SQL_SELECT_AGENT_COMPOSITION_SLOT, SQL_SELECT_AGENT_INTERACTION,
     SQL_SELECT_AGENT_PROVIDER_BINDING, SQL_SELECT_AGENT_SESSION, SQL_SELECT_AGENT_SESSION_ITEM,
     SQL_SELECT_AGENT_SESSION_RUNTIME_BINDING, SQL_SELECT_AGENT_TASK,
-    SQL_SELECT_AGENT_TURN_BY_IDEMPOTENCY, SQL_SELECT_TASK_SCHEDULER_METRICS_SNAPSHOT,
-    SQL_SUMMARIZE_AGENT, SQL_UPDATE_AGENT, SQL_UPDATE_AGENT_COMPOSITION_SLOT,
-    SQL_UPDATE_AGENT_INTERACTION, SQL_UPDATE_AGENT_PROVIDER_BINDING, SQL_UPDATE_AGENT_SESSION,
-    SQL_UPDATE_AGENT_SESSION_ITEM, SQL_UPDATE_AGENT_TASK, TASK_SCHEDULER_METRICS_COUNT_CAP,
+    SQL_SELECT_AGENT_TURN_BY_IDEMPOTENCY, SQL_SELECT_AGENT_TURN_FOR_UPDATE,
+    SQL_SELECT_RUNTIME_EXECUTION, SQL_SELECT_TASK_SCHEDULER_METRICS_SNAPSHOT,
+    SQL_SELECT_TURN_INPUT_QUEUE_ENTRY, SQL_SELECT_TURN_STREAMING_CONTENT,
+    SQL_SELECT_WEBHOOK_DELIVERY, SQL_SUMMARIZE_AGENT, SQL_UPDATE_AGENT,
+    SQL_UPDATE_AGENT_COMPOSITION_SLOT, SQL_UPDATE_AGENT_INTERACTION,
+    SQL_UPDATE_AGENT_PROVIDER_BINDING, SQL_UPDATE_AGENT_SESSION, SQL_UPDATE_AGENT_SESSION_ITEM,
+    SQL_UPDATE_AGENT_TASK, SQL_UPDATE_RUNTIME_EXECUTION, SQL_UPDATE_TURN_INPUT_QUEUE_ENTRY,
+    SQL_UPSERT_RUNTIME_EXECUTION_DETAIL, TASK_SCHEDULER_METRICS_COUNT_CAP,
 };
 
 #[test]
@@ -111,18 +108,15 @@ fn runtime_execution_sql_binds_organization_scope() {
     assert!(SQL_SELECT_RUNTIME_EXECUTION.contains(
         "WHERE tenant_id = $1 AND organization_id = $2 AND agent_id = $3 AND execution_id = $4"
     ));
-    assert!(SQL_LIST_RUNTIME_EXECUTIONS.contains(
-        "WHERE tenant_id = $1 AND organization_id = $2 AND agent_id = $3"
-    ));
-    assert!(SQL_LIST_STALE_RUNTIME_EXECUTIONS.contains(
-        "WHERE tenant_id = $1 AND status IN ('queued', 'running')"
-    ));
+    assert!(SQL_LIST_RUNTIME_EXECUTIONS
+        .contains("WHERE tenant_id = $1 AND organization_id = $2 AND agent_id = $3"));
+    assert!(SQL_LIST_STALE_RUNTIME_EXECUTIONS
+        .contains("WHERE tenant_id = $1 AND status IN ('queued', 'running')"));
     assert!(SQL_INSERT_RUNTIME_EXECUTION_DETAIL.contains(
         "INSERT INTO ai_agent_runtime_execution_detail (tenant_id, organization_id, agent_id, execution_id, input_payload_json, output_payload_json)"
     ));
-    assert!(SQL_UPSERT_RUNTIME_EXECUTION_DETAIL.contains(
-        "ON CONFLICT (tenant_id, organization_id, agent_id, execution_id) DO UPDATE"
-    ));
+    assert!(SQL_UPSERT_RUNTIME_EXECUTION_DETAIL
+        .contains("ON CONFLICT (tenant_id, organization_id, agent_id, execution_id) DO UPDATE"));
 }
 
 #[test]
@@ -137,18 +131,14 @@ fn audit_insert_sql_dual_writes_payload_detail_row() {
 fn outbox_event_insert_sql_dual_writes_payload_detail_row() {
     let persistence = include_str!("../src/persistence.rs");
     assert!(persistence.contains("INSERT INTO ai_agent_outbox_event_detail"));
-    assert!(persistence
-        .contains("WHERE inserted.tenant_id = $3 AND inserted.organization_id = $4"));
+    assert!(persistence.contains("WHERE inserted.tenant_id = $3 AND inserted.organization_id = $4"));
 }
 
 #[test]
 fn outbox_event_claim_sql_reads_payload_and_headers_from_detail_row() {
-    assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS
-        .contains("FROM ai_agent_outbox_event_detail AS detail"));
-    assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS
-        .contains("detail.payload_json::text AS payload_json"));
-    assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS
-        .contains("detail.headers_json::text AS headers_json"));
+    assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS.contains("FROM ai_agent_outbox_event_detail AS detail"));
+    assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS.contains("detail.payload_json::text AS payload_json"));
+    assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS.contains("detail.headers_json::text AS headers_json"));
     assert!(SQL_CLAIM_PENDING_OUTBOX_EVENTS.contains(
         "detail.tenant_id = event.tenant_id AND detail.organization_id = event.organization_id AND detail.event_id = event.event_id"
     ));
@@ -158,8 +148,7 @@ fn outbox_event_claim_sql_reads_payload_and_headers_from_detail_row() {
 
 #[test]
 fn webhook_delivery_sql_dual_writes_detail_and_reads_detail() {
-    assert!(SQL_INSERT_WEBHOOK_DELIVERY
-        .contains("INSERT INTO ai_agent_webhook_delivery_detail"));
+    assert!(SQL_INSERT_WEBHOOK_DELIVERY.contains("INSERT INTO ai_agent_webhook_delivery_detail"));
     assert!(SQL_INSERT_WEBHOOK_DELIVERY.contains("FROM inserted"));
     assert!(SQL_SELECT_WEBHOOK_DELIVERY
         .contains("INNER JOIN ai_agent_webhook_delivery_detail AS detail"));
@@ -178,14 +167,13 @@ fn task_sql_dual_writes_detail_and_reads_single_record_detail() {
 
 #[test]
 fn single_record_detail_reads_join_detail_while_lists_stay_hot_row() {
-    assert!(SQL_SELECT_RUNTIME_EXECUTION
-        .contains("INNER JOIN ai_agent_runtime_execution_detail AS d"));
-    assert!(SQL_SELECT_AGENT_SESSION_ITEM
-        .contains("INNER JOIN ai_agent_session_item_detail AS d"));
+    assert!(
+        SQL_SELECT_RUNTIME_EXECUTION.contains("INNER JOIN ai_agent_runtime_execution_detail AS d")
+    );
+    assert!(SQL_SELECT_AGENT_SESSION_ITEM.contains("INNER JOIN ai_agent_session_item_detail AS d"));
     assert!(SQL_SELECT_TURN_INPUT_QUEUE_ENTRY
         .contains("INNER JOIN ai_agent_turn_input_queue_entry_detail AS d"));
-    assert!(SQL_SELECT_AGENT_INTERACTION
-        .contains("INNER JOIN ai_agent_interaction_detail AS d"));
+    assert!(SQL_SELECT_AGENT_INTERACTION.contains("INNER JOIN ai_agent_interaction_detail AS d"));
     for sql in [
         SQL_LIST_RUNTIME_EXECUTIONS,
         SQL_LIST_AGENT_SESSION_ITEMS,
@@ -204,8 +192,9 @@ fn interaction_sql_dual_writes_payload_detail_row() {
     assert!(SQL_INSERT_AGENT_INTERACTION.contains("INSERT INTO ai_agent_interaction_detail"));
     assert!(SQL_INSERT_AGENT_INTERACTION.contains("FROM inserted"));
     assert!(SQL_UPDATE_AGENT_INTERACTION.contains("INSERT INTO ai_agent_interaction_detail"));
-    assert!(SQL_UPDATE_AGENT_INTERACTION
-        .contains("ON CONFLICT (tenant_id, organization_id, session_id, interaction_id) DO UPDATE"));
+    assert!(SQL_UPDATE_AGENT_INTERACTION.contains(
+        "ON CONFLICT (tenant_id, organization_id, session_id, interaction_id) DO UPDATE"
+    ));
     assert!(SQL_UPDATE_AGENT_INTERACTION.contains("FROM updated"));
 }
 
@@ -213,20 +202,20 @@ fn interaction_sql_dual_writes_payload_detail_row() {
 fn turn_input_queue_sql_dual_writes_payload_detail_row() {
     assert!(SQL_UPDATE_TURN_INPUT_QUEUE_ENTRY
         .contains("INSERT INTO ai_agent_turn_input_queue_entry_detail"));
-    assert!(SQL_UPDATE_TURN_INPUT_QUEUE_ENTRY
-        .contains("ON CONFLICT (tenant_id, organization_id, session_id, queue_entry_id) DO UPDATE"));
+    assert!(SQL_UPDATE_TURN_INPUT_QUEUE_ENTRY.contains(
+        "ON CONFLICT (tenant_id, organization_id, session_id, queue_entry_id) DO UPDATE"
+    ));
     let persistence = include_str!("../src/persistence.rs");
     assert!(persistence.contains("INSERT INTO ai_agent_turn_input_queue_entry_detail"));
-    assert!(persistence.contains("FROM inserted WHERE inserted.tenant_id = $3 AND inserted.organization_id = $4"));
+    assert!(persistence
+        .contains("FROM inserted WHERE inserted.tenant_id = $3 AND inserted.organization_id = $4"));
 }
 
 #[test]
 fn session_item_sql_dual_writes_payload_detail_row() {
-    assert!(SQL_INSERT_AGENT_SESSION_ITEM
-        .contains("INSERT INTO ai_agent_session_item_detail"));
+    assert!(SQL_INSERT_AGENT_SESSION_ITEM.contains("INSERT INTO ai_agent_session_item_detail"));
     assert!(SQL_INSERT_AGENT_SESSION_ITEM.contains("FROM inserted"));
-    assert!(SQL_UPDATE_AGENT_SESSION_ITEM
-        .contains("INSERT INTO ai_agent_session_item_detail"));
+    assert!(SQL_UPDATE_AGENT_SESSION_ITEM.contains("INSERT INTO ai_agent_session_item_detail"));
     assert!(SQL_UPDATE_AGENT_SESSION_ITEM
         .contains("ON CONFLICT (tenant_id, organization_id, item_id) DO UPDATE"));
     assert!(SQL_UPDATE_AGENT_SESSION_ITEM.contains("FROM updated"));
@@ -239,8 +228,7 @@ fn turn_streaming_sql_dual_writes_detail_and_reads_detail() {
         .contains("ON CONFLICT (tenant_id, organization_id, turn_id) DO UPDATE"));
     assert!(SQL_CLEAR_TURN_STREAMING_CONTENT.contains("UPDATE ai_agent_turn_detail AS d"));
     assert!(SQL_SELECT_TURN_STREAMING_CONTENT.contains("FROM ai_agent_turn_detail"));
-    assert!(SQL_SELECT_AGENT_TURN_FOR_UPDATE
-        .contains("LEFT JOIN ai_agent_turn_detail AS d"));
+    assert!(SQL_SELECT_AGENT_TURN_FOR_UPDATE.contains("LEFT JOIN ai_agent_turn_detail AS d"));
     assert!(SQL_SELECT_AGENT_TURN_FOR_UPDATE.contains("FOR UPDATE OF t"));
     assert!(!SQL_LIST_RECONCILABLE_AGENT_TURNS.contains(", streaming_content"));
 }
@@ -550,8 +538,7 @@ fn admin_list_queries_default_to_newest_created_rows() {
     assert!(SQL_LIST_AGENT.contains("ORDER BY created_at DESC, id DESC LIMIT $7 OFFSET $8"));
     assert!(SQL_LIST_AGENT_PROVIDER_BINDINGS
         .contains("ORDER BY active DESC, created_at DESC, id DESC LIMIT $3 OFFSET $4"));
-    assert!(SQL_LIST_AGENT_SESSIONS
-        .contains("ORDER BY s.created_at DESC, s.id DESC LIMIT $11"));
+    assert!(SQL_LIST_AGENT_SESSIONS.contains("ORDER BY s.created_at DESC, s.id DESC LIMIT $11"));
 }
 
 #[test]

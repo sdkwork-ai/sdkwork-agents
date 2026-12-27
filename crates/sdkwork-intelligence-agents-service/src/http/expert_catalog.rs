@@ -788,7 +788,10 @@ async fn list_public_expert_publications(
     State(state): State<AgentHttpState>,
     Extension(context): Extension<AgentRequestContext>,
     Extension(web_ctx): Extension<WebRequestContext>,
-    query: Result<Query<PublicExpertPublicationListQuery>, axum::extract::rejection::QueryRejection>,
+    query: Result<
+        Query<PublicExpertPublicationListQuery>,
+        axum::extract::rejection::QueryRejection,
+    >,
 ) -> Response {
     let result: ApiResult<PageData<ExpertPublicMarketPublicationRecord>> = async {
         let Query(query) = query.map_err(ApiProblem::from_query_rejection)?;

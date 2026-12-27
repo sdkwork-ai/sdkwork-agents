@@ -8124,14 +8124,7 @@ async fn app_add_provider_binding(
         let scope = RequestScope::from_context(context);
         let organization_id = scope.organization_id_u64()?;
         ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
-        execute_add_provider_binding(
-            state,
-            scope,
-            path.agent_id,
-            body,
-            Some(organization_id),
-        )
-        .await
+        execute_add_provider_binding(state, scope, path.agent_id, body, Some(organization_id)).await
     }
     .await;
     match result {
@@ -8177,14 +8170,7 @@ async fn app_activate_provider_binding(
         let scope = RequestScope::from_context(context);
         let organization_id = scope.organization_id_u64()?;
         ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
-        execute_activate_provider_binding(
-            state,
-            scope,
-            path,
-            body,
-            Some(organization_id),
-        )
-        .await
+        execute_activate_provider_binding(state, scope, path, body, Some(organization_id)).await
     }
     .await;
     finish_api_json(&web_ctx, result)
@@ -9341,13 +9327,7 @@ async fn app_create_composition_slot(
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
         let scope = RequestScope::from_context(context);
         ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
-        execute_create_composition_slot(
-            state,
-            scope,
-            path.agent_id,
-            body,
-        )
-        .await
+        execute_create_composition_slot(state, scope, path.agent_id, body).await
     }
     .await;
     match result {
@@ -9385,14 +9365,7 @@ async fn app_update_composition_slot(
         let Json(body) = body.map_err(ApiProblem::from_json_rejection)?;
         let scope = RequestScope::from_context(context);
         ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
-        execute_update_composition_slot(
-            state,
-            scope,
-            path.agent_id,
-            path.slot_id,
-            body,
-        )
-        .await
+        execute_update_composition_slot(state, scope, path.agent_id, path.slot_id, body).await
     }
     .await;
     finish_api_json(&web_ctx, result)
@@ -9408,13 +9381,7 @@ async fn app_delete_composition_slot(
         let Path(path) = path.map_err(ApiProblem::from_path_rejection)?;
         let scope = RequestScope::from_context(context);
         ensure_agent_in_request_organization(&state, &scope, &path.agent_id).await?;
-        execute_delete_composition_slot(
-            state,
-            scope,
-            path.agent_id,
-            path.slot_id,
-        )
-        .await
+        execute_delete_composition_slot(state, scope, path.agent_id, path.slot_id).await
     }
     .await;
     match result {
@@ -22177,7 +22144,8 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn backend_organization_session_list_scopes_members_keyword_and_requires_organization_login() {
+    async fn backend_organization_session_list_scopes_members_keyword_and_requires_organization_login(
+    ) {
         let state = AgentHttpState::new(
             InMemoryAgentRepository::new(),
             InMemoryAgentAuditSink::default(),
@@ -22241,8 +22209,8 @@ mod tests {
                 let bytes = to_bytes(response.into_body(), usize::MAX)
                     .await
                     .expect("organization session list body should read");
-                let body: Value =
-                    serde_json::from_slice(&bytes).expect("organization session list body should be JSON");
+                let body: Value = serde_json::from_slice(&bytes)
+                    .expect("organization session list body should be JSON");
                 (status, body)
             }
         };
@@ -22275,7 +22243,8 @@ mod tests {
         assert_eq!(items[0]["sessionId"], "session.org.beta");
         assert_eq!(items[0]["ownerUserId"], "102");
 
-        let (status, body) = get_page("/backend/v3/api/ai/sessions?page_size=20&agent_id=agent.org.sessions").await;
+        let (status, body) =
+            get_page("/backend/v3/api/ai/sessions?page_size=20&agent_id=agent.org.sessions").await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert_eq!(
             body["data"]["items"]
@@ -22393,8 +22362,8 @@ mod expert_catalog_http_tests {
     use crate::expert_catalog::{
         ExpertCatalogStore, ExpertCollectionItemRow, ExpertCollectionRow, ExpertDivisionRecord,
         ExpertFeaturedShelfCommand, ExpertFeaturedShelfRecord, ExpertPageFilter, ExpertPageRecord,
-        ExpertPersonaRecord, ExpertPublicMarketPublicationRecord, ExpertRecord, ExpertSummaryRecord,
-        ExpertTeamMemberRow, ExpertTeamRow, InMemoryExpertCatalogStore,
+        ExpertPersonaRecord, ExpertPublicMarketPublicationRecord, ExpertRecord,
+        ExpertSummaryRecord, ExpertTeamMemberRow, ExpertTeamRow, InMemoryExpertCatalogStore,
     };
     use crate::infrastructure::{
         IamGatedPolicyProvider, InMemoryAgentAuditSink, InMemoryAgentRepository,

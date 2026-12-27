@@ -579,9 +579,7 @@ pub fn render_usage_records_csv(records: &[AgentUsageRecord]) -> String {
         "turn_id,session_id,agent_id,application_id,user_id,department_id,status,model_id,provider_id,input_tokens,output_tokens,cached_tokens,total_tokens,created_at,completed_at\n",
     );
     for record in records {
-        let total_tokens = record
-            .input_tokens
-            .saturating_add(record.output_tokens);
+        let total_tokens = record.input_tokens.saturating_add(record.output_tokens);
         let fields: [String; 15] = [
             record.turn_id.clone(),
             record.session_id.clone(),

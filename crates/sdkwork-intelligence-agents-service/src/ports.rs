@@ -536,11 +536,7 @@ pub struct RuntimeExecutionListQuery {
 }
 
 impl RuntimeExecutionListQuery {
-    pub fn for_agent(
-        tenant_id: u64,
-        organization_id: u64,
-        agent_id: impl Into<String>,
-    ) -> Self {
+    pub fn for_agent(tenant_id: u64, organization_id: u64, agent_id: impl Into<String>) -> Self {
         Self {
             tenant_id,
             organization_id,
