@@ -112,6 +112,11 @@ them via `IF NOT EXISTS`:
   metadata, Drive refs; cascade delete; byte bounds), backfills existing queue
   entries, and dual-writes queue insert/update SQL while retaining legacy
   hot-row columns for compatibility.
+- `0035` expands `ai_agent_interaction` with the 1:1 scoped
+  `ai_agent_interaction_detail` payload table (prompt, options array,
+  request/resolution objects; cascade delete; byte bounds), backfills existing
+  interactions, and dual-writes interaction insert/update SQL while retaining
+  legacy hot-row columns for compatibility.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

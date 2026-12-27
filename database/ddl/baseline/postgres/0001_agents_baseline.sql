@@ -1727,6 +1727,44 @@ CREATE INDEX IF NOT EXISTS idx_ai_agent_interaction_session_kind_activity
 CREATE INDEX IF NOT EXISTS idx_ai_agent_interaction_claim
     ON ai_agent_interaction (status, claim_expires_at, id) WHERE status = 0;
 
+-- One cohesive 1:1 payload detail row for an interaction. The hot row keeps
+-- kind/status, claim fencing, version, and timeline columns; prompt and typed
+-- options/request/resolution payloads are dual-written here and read from this
+-- scoped detail row.
+CREATE TABLE IF NOT EXISTS ai_agent_interaction_detail (
+    tenant_id BIGINT NOT NULL,
+    organization_id BIGINT NOT NULL DEFAULT 0,
+    session_id VARCHAR(128) NOT NULL,
+    interaction_id VARCHAR(128) NOT NULL,
+    prompt TEXT NOT NULL,
+    options_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    request_json JSONB,
+    resolution_json JSONB,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_ai_agent_interaction_detail
+        PRIMARY KEY (tenant_id, organization_id, session_id, interaction_id),
+    CONSTRAINT fk_ai_agent_interaction_detail_interaction
+        FOREIGN KEY (tenant_id, organization_id, session_id, interaction_id)
+        REFERENCES ai_agent_interaction (
+            tenant_id, organization_id, session_id, interaction_id
+        ) ON DELETE CASCADE,
+    CONSTRAINT ck_ai_agent_interaction_detail_prompt_size CHECK (
+        octet_length(prompt) <= 262144
+    ),
+    CONSTRAINT ck_ai_agent_interaction_detail_options CHECK (
+        jsonb_typeof(options_json) = 'array' AND octet_length(options_json::text) <= 65536
+    ),
+    CONSTRAINT ck_ai_agent_interaction_detail_request CHECK (
+        request_json IS NULL
+        OR (jsonb_typeof(request_json) = 'object' AND octet_length(request_json::text) <= 65536)
+    ),
+    CONSTRAINT ck_ai_agent_interaction_detail_resolution CHECK (
+        resolution_json IS NULL
+        OR (jsonb_typeof(resolution_json) = 'object' AND octet_length(resolution_json::text) <= 65536)
+    )
+);
+
 CREATE TABLE IF NOT EXISTS ai_agent_session_checkpoint (
     id BIGINT NOT NULL PRIMARY KEY,
     uuid VARCHAR(96) NOT NULL,

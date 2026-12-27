@@ -123,6 +123,16 @@ fn runtime_execution_sql_binds_organization_scope() {
 }
 
 #[test]
+fn interaction_sql_dual_writes_payload_detail_row() {
+    assert!(SQL_INSERT_AGENT_INTERACTION.contains("INSERT INTO ai_agent_interaction_detail"));
+    assert!(SQL_INSERT_AGENT_INTERACTION.contains("FROM inserted"));
+    assert!(SQL_UPDATE_AGENT_INTERACTION.contains("INSERT INTO ai_agent_interaction_detail"));
+    assert!(SQL_UPDATE_AGENT_INTERACTION
+        .contains("ON CONFLICT (tenant_id, organization_id, session_id, interaction_id) DO UPDATE"));
+    assert!(SQL_UPDATE_AGENT_INTERACTION.contains("FROM updated"));
+}
+
+#[test]
 fn turn_input_queue_sql_dual_writes_payload_detail_row() {
     assert!(SQL_UPDATE_TURN_INPUT_QUEUE_ENTRY
         .contains("INSERT INTO ai_agent_turn_input_queue_entry_detail"));

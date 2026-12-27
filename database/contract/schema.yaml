@@ -159,7 +159,12 @@ tables:
     profile: operational_state
     lifecycle_status: active
     owner: agents-platform
-    description: Typed approval, user-question, elicitation, or setup pause point with claim fencing and a bounded provider-neutral request envelope.
+    description: Typed approval, user-question, elicitation, or setup pause point with claim fencing and a bounded provider-neutral request envelope; legacy prompt/options/request/resolution columns remain during the detail expand window.
+  - name: ai_agent_interaction_detail
+    profile: operational_state
+    lifecycle_status: active
+    owner: agents-platform
+    description: One-to-one scoped payload detail row for ai_agent_interaction (prompt, options array, request/resolution objects), bounded, dual-written transactionally and cascade-deleted with the parent.
   - name: ai_agent_session_checkpoint
     profile: operational_state
     lifecycle_status: active
