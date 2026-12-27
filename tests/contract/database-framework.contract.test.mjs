@@ -72,7 +72,7 @@ test("agents database contract is materialized without placeholders", () => {
     /ddl_authority: ddl\/baseline\/postgres\/0001_agents_baseline\.sql/u,
   );
   assert.equal((schema.match(/lifecycle_status: expanding/gu) ?? []).length, 0);
-  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 45);
+  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 46);
   assert.equal(
     (schema.match(/- \[document, documents\]/gu) ?? []).length,
     2,
@@ -88,14 +88,14 @@ test("agents database contract is materialized without placeholders", () => {
     readFileSync(path.join(repoRoot, "database/contract/table-registry.json"), "utf8"),
   );
   assert.equal(registry.contractVersion, "7.10.0");
-  assert.equal(registry.tables.length, 45);
+  assert.equal(registry.tables.length, 46);
   assert.ok(
     registry.tables.every((entry) => entry.lifecycle_status === "active"),
     "every current Agents table must be active in the contract registry",
   );
 });
 
-test("PostgreSQL baseline plus ordered migrations exactly match the 45-table contract registry", () => {
+test("PostgreSQL baseline plus ordered migrations exactly match the 46-table contract registry", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
     "utf8",
@@ -398,6 +398,8 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0032_turn_streaming_detail.up.sql",
       "0033_session_item_detail.down.sql",
       "0033_session_item_detail.up.sql",
+      "0034_turn_input_queue_entry_detail.down.sql",
+      "0034_turn_input_queue_entry_detail.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -610,6 +612,44 @@ test("session item payload detail row is scoped, bounded, cascaded, and backfill
   assert.match(downMigration, /DROP TABLE IF EXISTS ai_agent_session_item_detail/u);
 });
 
+test("turn input queue entry detail row is scoped, bounded, cascaded, and backfilled", () => {
+  const baseline = readFileSync(
+    path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
+    "utf8",
+  );
+  const block = baseline.match(
+    /CREATE TABLE IF NOT EXISTS ai_agent_turn_input_queue_entry_detail \([\s\S]*?\n\);/u,
+  );
+  assert.ok(block, "turn input queue entry detail table must exist in the baseline");
+  assert.match(
+    block[0],
+    /PRIMARY KEY \(tenant_id, organization_id, session_id, queue_entry_id\)/u,
+  );
+  assert.match(
+    block[0],
+    /FOREIGN KEY \(tenant_id, organization_id, session_id, queue_entry_id\)\s*REFERENCES ai_agent_turn_input_queue_entry \([\s\S]*?\) ON DELETE CASCADE/u,
+  );
+  assert.match(block[0], /octet_length\(content\) <= 262144/u);
+  assert.match(block[0], /octet_length\(attachment_names_json::text\) <= 65536/u);
+  assert.match(block[0], /octet_length\(drive_refs_json::text\) <= 65536/u);
+  const upMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0034_turn_input_queue_entry_detail.up.sql",
+    ),
+    "utf8",
+  );
+  assert.match(upMigration, /FROM ai_agent_turn_input_queue_entry AS entry/u);
+  const downMigration = readFileSync(
+    path.join(
+      repoRoot,
+      "database/migrations/postgres/0034_turn_input_queue_entry_detail.down.sql",
+    ),
+    "utf8",
+  );
+  assert.match(downMigration, /DROP TABLE IF EXISTS ai_agent_turn_input_queue_entry_detail/u);
+});
+
 test("folded PostgreSQL baseline defines every table exactly once", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
@@ -665,6 +705,7 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0031_runtime_execution_detail.up.sql",
       "0032_turn_streaming_detail.up.sql",
       "0033_session_item_detail.up.sql",
+      "0034_turn_input_queue_entry_detail.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );

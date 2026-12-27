@@ -1333,6 +1333,38 @@ CREATE UNIQUE INDEX IF NOT EXISTS uk_ai_agent_turn_input_queue_executing_session
     ON ai_agent_turn_input_queue_entry (tenant_id, organization_id, session_id)
     WHERE status = 1;
 
+-- One cohesive 1:1 payload detail row for a queued Turn input entry. The hot
+-- queue row keeps scope, owner, position, status, claim/lease, and timeline
+-- columns; content, attachment metadata, and Drive references are
+-- dual-written here and read from this scoped detail row.
+CREATE TABLE IF NOT EXISTS ai_agent_turn_input_queue_entry_detail (
+    tenant_id BIGINT NOT NULL,
+    organization_id BIGINT NOT NULL DEFAULT 0,
+    session_id VARCHAR(128) NOT NULL,
+    queue_entry_id VARCHAR(128) NOT NULL,
+    content TEXT NOT NULL,
+    attachment_names_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    drive_refs_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pk_ai_agent_turn_input_queue_entry_detail
+        PRIMARY KEY (tenant_id, organization_id, session_id, queue_entry_id),
+    CONSTRAINT fk_ai_agent_turn_input_queue_entry_detail_entry
+        FOREIGN KEY (tenant_id, organization_id, session_id, queue_entry_id)
+        REFERENCES ai_agent_turn_input_queue_entry (
+            tenant_id, organization_id, session_id, queue_entry_id
+        ) ON DELETE CASCADE,
+    CONSTRAINT ck_ai_agent_turn_input_queue_entry_detail_content CHECK (
+        octet_length(BTRIM(content)) > 0 AND octet_length(content) <= 262144
+    ),
+    CONSTRAINT ck_ai_agent_turn_input_queue_entry_detail_attachments_size CHECK (
+        octet_length(attachment_names_json::text) <= 65536
+    ),
+    CONSTRAINT ck_ai_agent_turn_input_queue_entry_detail_drive_refs_size CHECK (
+        octet_length(drive_refs_json::text) <= 65536
+    )
+);
+
 CREATE TABLE IF NOT EXISTS ai_agent_session_item (
     id BIGINT NOT NULL PRIMARY KEY,
     uuid VARCHAR(96) NOT NULL,

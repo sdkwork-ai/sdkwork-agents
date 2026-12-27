@@ -129,7 +129,12 @@ tables:
     profile: operational_state
     lifecycle_status: active
     owner: agents-platform
-    description: Durable owner-scoped FIFO input awaiting exactly-once Turn execution with lease and fencing controls. Content, attachment metadata, and Drive refs are database byte-bounded.
+    description: Durable owner-scoped FIFO input awaiting exactly-once Turn execution with lease and fencing controls. Legacy content and attachment/Drive columns remain during the detail expand window.
+  - name: ai_agent_turn_input_queue_entry_detail
+    profile: operational_state
+    lifecycle_status: active
+    owner: agents-platform
+    description: One-to-one scoped payload detail row for ai_agent_turn_input_queue_entry (content, attachment metadata, Drive references), dual-written transactionally and cascade-deleted with the parent.
   - name: ai_agent_session_item
     profile: tenant_entity
     lifecycle_status: active

@@ -107,6 +107,11 @@ them via `IF NOT EXISTS`:
   provider payload; cascade delete; per-column byte bounds), backfills existing
   items, and dual-writes item payload rows through the item insert/update SQL
   while retaining legacy hot-row columns for compatibility.
+- `0034` expands `ai_agent_turn_input_queue_entry` with the 1:1 scoped
+  `ai_agent_turn_input_queue_entry_detail` payload table (content, attachment
+  metadata, Drive refs; cascade delete; byte bounds), backfills existing queue
+  entries, and dual-writes queue insert/update SQL while retaining legacy
+  hot-row columns for compatibility.
 
 The lifecycle orchestrator applies the baseline once on an empty schema
 (`baseline-plus-migrations`, `lifecycle.autoMigrate=false`). The drift gate

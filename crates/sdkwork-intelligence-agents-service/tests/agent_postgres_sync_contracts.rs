@@ -13,6 +13,7 @@ use sdkwork_intelligence_agents_service::{
     SQL_SELECT_TURN_STREAMING_CONTENT,
     SQL_LIST_RUNTIME_EXECUTIONS, SQL_LIST_STALE_RUNTIME_EXECUTIONS,
     SQL_SELECT_RUNTIME_EXECUTION, SQL_UPDATE_RUNTIME_EXECUTION,
+    SQL_UPDATE_TURN_INPUT_QUEUE_ENTRY,
     SQL_UPSERT_RUNTIME_EXECUTION_DETAIL, SQL_LIST_AGENT_COMPOSITION_SLOTS,
     SQL_LIST_AGENT_INTERACTIONS, SQL_LIST_AGENT_PROVIDER_BINDINGS, SQL_LIST_AGENT_SESSIONS,
     SQL_LIST_AGENT_SESSION_ACTIVITY_HEADS, SQL_LIST_AGENT_SESSION_ITEMS,
@@ -119,6 +120,17 @@ fn runtime_execution_sql_binds_organization_scope() {
     assert!(SQL_UPSERT_RUNTIME_EXECUTION_DETAIL.contains(
         "ON CONFLICT (tenant_id, organization_id, agent_id, execution_id) DO UPDATE"
     ));
+}
+
+#[test]
+fn turn_input_queue_sql_dual_writes_payload_detail_row() {
+    assert!(SQL_UPDATE_TURN_INPUT_QUEUE_ENTRY
+        .contains("INSERT INTO ai_agent_turn_input_queue_entry_detail"));
+    assert!(SQL_UPDATE_TURN_INPUT_QUEUE_ENTRY
+        .contains("ON CONFLICT (tenant_id, organization_id, session_id, queue_entry_id) DO UPDATE"));
+    let persistence = include_str!("../src/persistence.rs");
+    assert!(persistence.contains("INSERT INTO ai_agent_turn_input_queue_entry_detail"));
+    assert!(persistence.contains("FROM inserted WHERE inserted.tenant_id = $3 AND inserted.organization_id = $4"));
 }
 
 #[test]
