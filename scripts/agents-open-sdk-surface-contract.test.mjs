@@ -49,10 +49,10 @@ const serviceHttp = fs.readFileSync(
   'utf8',
 );
 
-assert.equal(countAgentOpenApiOperations(openOpenApi), 56);
+assert.equal(countAgentOpenApiOperations(openOpenApi), 58);
 assert.equal(openSdkGeneratorManifest.sdk?.sdkType, 'custom');
 assert.equal(openSdkGeneratorManifest.sdk?.name, 'sdkwork-agents-sdk');
-assert.equal((openSdkAi.match(/async \w+\(/g) ?? []).length, 56);
+assert.equal((openSdkAi.match(/async \w+\(/g) ?? []).length, 58);
 assert.doesNotMatch(openOpenApi, /\/agent\/v3\/api\/ai\/agents\/\{agentId\}\/restore:/);
 assert.doesNotMatch(openOpenApi, /\/agent\/v3\/api\/ai\/agent_engines:/);
 assert.doesNotMatch(openOpenApi, /\/agent\/v3\/api\/ai\/mcp_servers:/);
@@ -104,9 +104,9 @@ assert.doesNotMatch(
 );
 
 const openApiContracts = [
-  ['app', 'agents-app-api.openapi.yaml', 134],
+  ['app', 'agents-app-api.openapi.yaml', 136],
   ['backend', 'agents-backend-api.openapi.yaml', 101],
-  ['open', 'agents-open-api.openapi.yaml', 56],
+  ['open', 'agents-open-api.openapi.yaml', 58],
 ];
 const forbiddenScopeFields = new Set(['tenantId', 'organizationId', 'ownerUserId']);
 const forbiddenScopeParameters = new Set([

@@ -52,7 +52,7 @@
     },
     {
       "path": "src/api/ai.ts",
-      "sha256": "9294f40907832f393374bb1d0fbf14457f32d857e20504b8a5c64cd99e2be028"
+      "sha256": "ebbbef086b186aba53cd45632dba97fd7e53d404e6ec8a12c7a50438a043b08c"
     },
     {
       "path": "src/api/base.ts",
@@ -72,7 +72,7 @@
     },
     {
       "path": "src/http/client.ts",
-      "sha256": "b8676ea00512ec8e38fe35ea5df9c3783cd7232d0b207ad75e7c12872702e14f"
+      "sha256": "2f752d32c2f80826c9ced6de4f7cc51102a1bfca4e818ee118c6daa658a683f8"
     },
     {
       "path": "src/http/index.ts",
@@ -109,6 +109,26 @@
     {
       "path": "src/types/agent-composition-target-module.ts",
       "sha256": "8a18aea05ad6f9ceb98f2eb0714e7b93dfb23c86c18e980129d0181ed80e8e41"
+    },
+    {
+      "path": "src/types/agent-growth-interaction-request.ts",
+      "sha256": "6a9a7e76572202a22daf73c9f88826bf93e20b0b02ab689c6c747d6a5595bf4c"
+    },
+    {
+      "path": "src/types/agent-growth-interaction-response.ts",
+      "sha256": "b1acae5697382749ba93f5ca7250ed0430fe2bfaee9232d659a9824126c6f72a"
+    },
+    {
+      "path": "src/types/agent-growth-stage.ts",
+      "sha256": "85acd77c141f3b52951f21703874736e7824912cce72f31ca2085ddd71d3ad51"
+    },
+    {
+      "path": "src/types/agent-growth-state-response.ts",
+      "sha256": "580cf4742569504b673b0a4c7e5350c898943259787a56ca1fcfb1f17372ae14"
+    },
+    {
+      "path": "src/types/agent-growth-state.ts",
+      "sha256": "eb8aa296ba5890d1e6f57a5b086f9c0b61e8971176d45ba37bd90b0995abe0a9"
     },
     {
       "path": "src/types/agent-implementation-kind.ts",
@@ -464,7 +484,7 @@
     },
     {
       "path": "src/types/index.ts",
-      "sha256": "b3373fa8c40ead4d51fe85c52a2ff253d15af42d25978530bf2b3a5ad008158a"
+      "sha256": "2aaba90fe533fd00f94f068e5c58c5d912a2a9b190512a66bcc3c21a2da235d1"
     },
     {
       "path": "src/types/int64-string.ts",

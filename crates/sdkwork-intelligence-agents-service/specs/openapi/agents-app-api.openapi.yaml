@@ -746,6 +746,119 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/ProblemDetail'
+  /app/v3/api/ai/agents/{agentId}/growth:
+    get:
+      tags:
+      - ai
+      summary: Retrieve per-agent growth (pet-raising) state
+      description: Returns the shared per-agent growth snapshot owned by sdkwork-agents,
+        keyed by tenant, organization, and agentId. Device ids are never part of the
+        growth identity; electronic pets, simulated characters, assistants, and
+        hardware-bound agents reuse the same state.
+      operationId: agents.growth.retrieve
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agents.growth
+      x-sdkwork-permission: ai.agents.read
+      x-sdkwork-tenant-scope: tenant
+      x-sdkwork-audit-event: agent.business.retrieved
+      parameters:
+      - $ref: '#/components/parameters/AgentIdPath'
+      responses:
+        '200':
+          description: Per-agent growth state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentGrowthStateResponse'
+        '400':
+          description: Problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          description: Problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /app/v3/api/ai/agents/{agentId}/growth/interactions:
+    post:
+      tags:
+      - ai
+      summary: Apply a pet-raising interaction to per-agent growth
+      description: Applies one care, play, training, or dialogue interaction to the
+        agent's growth state and returns the updated snapshot. Offline decay is applied
+        before the interaction and is bounded by the growth policy.
+      operationId: agents.growth.interactions.create
+      security:
+      - AuthToken: []
+        AccessToken: []
+      x-sdkwork-domain: ai
+      x-sdkwork-resource: agents.growth
+      x-sdkwork-permission: ai.agents.use
+      x-sdkwork-tenant-scope: tenant
+      x-sdkwork-audit-event: agent.business.runtime.executed
+      parameters:
+      - $ref: '#/components/parameters/AgentIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentGrowthInteractionRequest'
+      responses:
+        '201':
+          description: Applied growth interaction outcome
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentGrowthInteractionResponse'
+        '400':
+          description: Problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '403':
+          description: Problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '404':
+          description: Problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: Problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        default:
+          description: Problem detail response
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
   /app/v3/api/ai/agents/{agentId}/calls:
     get:
       tags:
@@ -5536,6 +5649,203 @@ components:
         maxLength: 128
         pattern: ^binding\.[a-z0-9_-]+(\.[a-z0-9_-]+)*$
   schemas:
+    AgentGrowthStage:
+      type: string
+      enum:
+      - egg
+      - hatchling
+      - juvenile
+      - adult
+      - elder
+    AgentGrowthState:
+      type: object
+      additionalProperties: false
+      required:
+      - tenantId
+      - organizationId
+      - agentId
+      - stage
+      - level
+      - experiencePoints
+      - satiety
+      - energy
+      - mood
+      - hygiene
+      - health
+      - affection
+      - traits
+      - lastInteractionAt
+      - evolvedAt
+      - createdAt
+      - updatedAt
+      - version
+      properties:
+        tenantId:
+          $ref: '#/components/schemas/Int64String'
+        organizationId:
+          $ref: '#/components/schemas/Int64String'
+        agentId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        stage:
+          $ref: '#/components/schemas/AgentGrowthStage'
+        level:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 999
+        experiencePoints:
+          $ref: '#/components/schemas/Int64String'
+        satiety:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        energy:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        mood:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        hygiene:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        health:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        affection:
+          type: integer
+          format: int32
+          minimum: 0
+          maximum: 100
+        traits:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+        lastInteractionAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        evolvedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        version:
+          $ref: '#/components/schemas/Int64String'
+    AgentGrowthStateResponse:
+      description: Single per-agent growth state response following SdkWorkApiResponse envelope.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  $ref: '#/components/schemas/AgentGrowthState'
+    AgentGrowthInteractionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - kind
+      properties:
+        kind:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Pet-raising interaction kind. Canonical values are feed, groom,
+            play, train, rest, chat, heal, task_complete; documented aliases include
+            talk, clean, sleep, and treat.
+        idempotencyKey:
+          type: string
+          maxLength: 128
+        source:
+          type: string
+          maxLength: 128
+          description: Calling product identifier such as aiot_dialogue or pet_app.
+        traits:
+          type: array
+          maxItems: 32
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+    AgentGrowthInteractionResponse:
+      description: Per-agent growth interaction outcome with the updated state snapshot.
+      allOf:
+      - $ref: '#/components/schemas/SdkWorkApiResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            allOf:
+            - $ref: '#/components/schemas/SdkWorkResourceData'
+            - type: object
+              required:
+              - item
+              properties:
+                item:
+                  type: object
+                  additionalProperties: false
+                  required:
+                  - state
+                  - kind
+                  - experienceGained
+                  - stageBefore
+                  - stageAfter
+                  - levelBefore
+                  - levelAfter
+                  - evolved
+                  - decayApplied
+                  - lowCarePenalty
+                  properties:
+                    state:
+                      $ref: '#/components/schemas/AgentGrowthState'
+                    kind:
+                      type: string
+                    experienceGained:
+                      $ref: '#/components/schemas/Int64String'
+                    stageBefore:
+                      $ref: '#/components/schemas/AgentGrowthStage'
+                    stageAfter:
+                      $ref: '#/components/schemas/AgentGrowthStage'
+                    levelBefore:
+                      $ref: '#/components/schemas/Int64String'
+                    levelAfter:
+                      $ref: '#/components/schemas/Int64String'
+                    evolved:
+                      type: boolean
+                    decayApplied:
+                      $ref: '#/components/schemas/Int64String'
+                    lowCarePenalty:
+                      type: boolean
     MediaToolDirectoryResponse:
       description: Media tool directory following SdkWorkApiResponse envelope; the
         directory is returned as a bare array under data.

@@ -1,7 +1,7 @@
 import { customApiPath } from './paths';
 import type { ApiRequestOptions, HttpClient } from '../http/client';
 
-import type { ActivateAgentProviderBindingRequest, AgentCompositionSlotRecord, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentRuntimeExecutionRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentPreviewResponseRequest, CreateAgentPromptOptimizationRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, Int64String, InvalidateAgentSessionCheckpointRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest } from '../types';
+import type { ActivateAgentProviderBindingRequest, AgentCompositionSlotRecord, AgentGrowthInteractionRequest, AgentGrowthStage, AgentGrowthState, AgentInteractionKind, AgentInteractionRecord, AgentInteractionStatus, AgentProviderBindingRecord, AgentRecord, AgentRuntimeExecutionRecord, AgentSessionCheckpointRecord, AgentSessionItemKind, AgentSessionItemRecord, AgentSessionItemStatus, AgentSessionRecord, AgentSessionRuntimeBindingRecord, AgentTaskRecord, AgentTaskRunAttemptRecord, AgentTaskRunRecord, AgentTaskStateChangeRequest, AgentTurnRecord, AgentTurnStreamEvent, AnswerAgentInteractionRequest, ApproveAgentInteractionRequest, CancelAgentTaskRequest, CancelAgentTaskRunRequest, CancelAgentTurnRequest, ChangeAgentSessionRuntimeBindingStatusRequest, ClaimAgentInteractionRequest, CloseAgentSessionRequest, CreateAgentCompositionSlotRequest, CreateAgentInteractionRequest, CreateAgentPreviewResponseRequest, CreateAgentPromptOptimizationRequest, CreateAgentProviderBindingRequest, CreateAgentRequest, CreateAgentSessionCheckpointRequest, CreateAgentSessionRequest, CreateAgentSessionRuntimeBindingRequest, CreateAgentTaskRequest, CreateAgentTurnRequest, ExecuteAgentTaskRequest, Int64String, InvalidateAgentSessionCheckpointRequest, ReplaceAgentTaskRequest, ResolveAgentInteractionRequest, RestoreAgentSessionCheckpointRequest, RetryAgentTaskRunRequest, SdkWorkPageData, UpdateAgentCompositionSlotRequest, UpdateAgentRequest, UpdateAgentSessionRuntimeBindingRequest } from '../types';
 
 
 export class AiAgentsCompositionSlotsApi {
@@ -430,6 +430,36 @@ export class AiAgentsSessionsApi {
   }
 }
 
+export class AiAgentsGrowthInteractionsApi {
+  private client: HttpClient;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+  }
+
+
+/** Apply a pet-raising interaction to per-agent growth */
+  async create(agentId: string, body: AgentGrowthInteractionRequest, requestOptions?: ApiRequestOptions): Promise<{ state: AgentGrowthState; kind: string; experienceGained: Int64String; stageBefore: AgentGrowthStage; stageAfter: AgentGrowthStage; levelBefore: Int64String; levelAfter: Int64String; evolved: boolean; decayApplied: Int64String; lowCarePenalty: boolean; }> {
+    return this.client.request<{ state: AgentGrowthState; kind: string; experienceGained: Int64String; stageBefore: AgentGrowthStage; stageAfter: AgentGrowthStage; levelBefore: Int64String; levelAfter: Int64String; evolved: boolean; decayApplied: Int64String; lowCarePenalty: boolean; }>(customApiPath(`/ai/agents/${serializePathParameter(agentId, { name: 'agentId', style: 'simple', explode: false })}/growth/interactions`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'POST' as any, body, contentType: 'application/json', sdkworkUnwrapKind: 'item' });
+  }
+}
+
+export class AiAgentsGrowthApi {
+  private client: HttpClient;
+  public readonly interactions: AiAgentsGrowthInteractionsApi;
+
+  constructor(client: HttpClient) {
+    this.client = client;
+    this.interactions = new AiAgentsGrowthInteractionsApi(client);
+  }
+
+
+/** Retrieve per-agent growth (pet-raising) state */
+  async retrieve(agentId: string, requestOptions?: ApiRequestOptions): Promise<AgentGrowthState> {
+    return this.client.request<AgentGrowthState>(customApiPath(`/ai/agents/${serializePathParameter(agentId, { name: 'agentId', style: 'simple', explode: false })}/growth`), { ...(requestOptions?.signal !== undefined ? { signal: requestOptions.signal } : {}), ...(requestOptions?.timeout !== undefined ? { timeout: requestOptions.timeout } : {}), method: 'GET' as any, sdkworkUnwrapKind: 'item' });
+  }
+}
+
 export class AiAgentsPromptOptimizationsApi {
   private client: HttpClient;
 
@@ -505,6 +535,7 @@ export class AiAgentsApi {
   public readonly providerBindings: AiAgentsProviderBindingsApi;
   public readonly previewResponses: AiAgentsPreviewResponsesApi;
   public readonly promptOptimizations: AiAgentsPromptOptimizationsApi;
+  public readonly growth: AiAgentsGrowthApi;
   public readonly sessions: AiAgentsSessionsApi;
   public readonly sessionItems: AiAgentsSessionItemsApi;
   public readonly turns: AiAgentsTurnsApi;
@@ -521,6 +552,7 @@ export class AiAgentsApi {
     this.providerBindings = new AiAgentsProviderBindingsApi(client);
     this.previewResponses = new AiAgentsPreviewResponsesApi(client);
     this.promptOptimizations = new AiAgentsPromptOptimizationsApi(client);
+    this.growth = new AiAgentsGrowthApi(client);
     this.sessions = new AiAgentsSessionsApi(client);
     this.sessionItems = new AiAgentsSessionItemsApi(client);
     this.turns = new AiAgentsTurnsApi(client);

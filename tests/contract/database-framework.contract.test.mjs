@@ -34,7 +34,7 @@ test("agents database manifest declares one canonical PostgreSQL engine", () => 
   assert.deepEqual(manifest.engines, ["postgres"]);
   assert.equal(manifest.defaultEngine, "postgres");
   assert.deepEqual(manifest.tablePrefixes, ["ai_", "agent_"]);
-  assert.equal(manifest.contractVersion, "7.10.0");
+  assert.equal(manifest.contractVersion, "7.11.0");
   assert.equal(manifest.baselineStrategy, "baseline-plus-migrations");
   assert.equal(
     manifest.lifecycle.autoMigrate,
@@ -66,13 +66,13 @@ test("agents database contract is materialized without placeholders", () => {
   const schema = readFileSync(schemaPath, "utf8");
   assert.doesNotMatch(schema, /<module-id>/);
   assert.match(schema, /table_prefix: ai_/u);
-  assert.match(schema, /contract_version: 7\.10\.0/u);
+  assert.match(schema, /contract_version: 7\.11\.0/u);
   assert.match(
     schema,
     /ddl_authority: ddl\/baseline\/postgres\/0001_agents_baseline\.sql/u,
   );
   assert.equal((schema.match(/lifecycle_status: expanding/gu) ?? []).length, 0);
-  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 54);
+  assert.equal((schema.match(/lifecycle_status: active/gu) ?? []).length, 58);
   assert.equal(
     (schema.match(/- \[document, documents\]/gu) ?? []).length,
     2,
@@ -87,15 +87,15 @@ test("agents database contract is materialized without placeholders", () => {
   const registry = JSON.parse(
     readFileSync(path.join(repoRoot, "database/contract/table-registry.json"), "utf8"),
   );
-  assert.equal(registry.contractVersion, "7.10.0");
-  assert.equal(registry.tables.length, 54);
+  assert.equal(registry.contractVersion, "7.11.0");
+  assert.equal(registry.tables.length, 58);
   assert.ok(
     registry.tables.every((entry) => entry.lifecycle_status === "active"),
     "every current Agents table must be active in the contract registry",
   );
 });
 
-test("PostgreSQL baseline plus ordered migrations exactly match the 54-table contract registry", () => {
+test("PostgreSQL baseline plus ordered migrations exactly match the 58-table contract registry", () => {
   const baseline = readFileSync(
     path.join(repoRoot, "database/ddl/baseline/postgres/0001_agents_baseline.sql"),
     "utf8",
@@ -424,6 +424,10 @@ test("pre-launch PostgreSQL contract is consolidated on the folded baseline", ()
       "0045_expert_catalog_payload_bounds.up.sql",
       "0046_runtime_and_host_capabilities_bounds.down.sql",
       "0046_runtime_and_host_capabilities_bounds.up.sql",
+      "0047_agent_growth.down.sql",
+      "0047_agent_growth.up.sql",
+      "0048_agent_automation.down.sql",
+      "0048_agent_automation.up.sql",
     ],
     "pre-launch agents schema must be installed from the folded baseline plus the documented catch-up set",
   );
@@ -1059,6 +1063,8 @@ test("pre-launch PostgreSQL up-migrations stay limited to the documented catch-u
       "0044_core_manifest_payload_bounds.up.sql",
       "0045_expert_catalog_payload_bounds.up.sql",
       "0046_runtime_and_host_capabilities_bounds.up.sql",
+      "0047_agent_growth.up.sql",
+      "0048_agent_automation.up.sql",
     ],
     "pre-launch agents schema must not carry post-baseline migrations beyond the documented catch-up and catalog set; fold new schema into the baseline",
   );

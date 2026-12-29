@@ -6,13 +6,13 @@ Updated: 2026-12-27
 
 ## Current Contract
 
-- Contract version: `7.10.0`
+- Contract version: `7.11.0`
 - Managed engine: PostgreSQL
 - Physical authority: `database/ddl/baseline/postgres/0001_agents_baseline.sql`
 - Lifecycle strategy: `baseline-plus-migrations`
-- Development migrations: catch-up set `0001`..`0046` aligning
+- Development migrations: catch-up set `0001`..`0048` aligning
   previously initialized shared development schemas with the folded baseline
-- Active tables: 54
+- Active tables: 57
 
 The full current schema is installed from one baseline on an empty schema and
 tracked in `ops_database_installation_state`. The original pre-launch forward

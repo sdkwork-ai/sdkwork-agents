@@ -1,4 +1,9 @@
 export * from './common';
+export type { AgentGrowthStage } from './agent-growth-stage';
+export type { AgentGrowthState } from './agent-growth-state';
+export type { AgentGrowthStateResponse } from './agent-growth-state-response';
+export type { AgentGrowthInteractionRequest } from './agent-growth-interaction-request';
+export type { AgentGrowthInteractionResponse } from './agent-growth-interaction-response';
 export type { SdkWorkApiResponse } from './sdk-work-api-response';
 export type { SdkWorkResourceData } from './sdk-work-resource-data';
 export type { SdkWorkPageData } from './sdk-work-page-data';

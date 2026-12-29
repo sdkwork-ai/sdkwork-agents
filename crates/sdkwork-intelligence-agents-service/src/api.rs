@@ -73,6 +73,18 @@ pub const AGENT_OPEN_API_OPERATIONS: &[ApiOperation] = &[
     },
     ApiOperation {
         method: "GET",
+        path: "/agent/v3/api/ai/agents/{agentId}/growth",
+        tag: "ai",
+        operation_id: "agents.growth.retrieve",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/agent/v3/api/ai/agents/{agentId}/growth/interactions",
+        tag: "ai",
+        operation_id: "agents.growth.interactions.create",
+    },
+    ApiOperation {
+        method: "GET",
         path: "/agent/v3/api/ai/agents/{agentId}/sessions",
         tag: "ai",
         operation_id: "agents.sessions.list",
@@ -421,6 +433,18 @@ pub const AGENT_APP_API_OPERATIONS: &[ApiOperation] = &[
         path: "/app/v3/api/ai/agents/{agentId}/prompt_optimizations",
         tag: "ai",
         operation_id: "agents.promptOptimizations.create",
+    },
+    ApiOperation {
+        method: "GET",
+        path: "/app/v3/api/ai/agents/{agentId}/growth",
+        tag: "ai",
+        operation_id: "agents.growth.retrieve",
+    },
+    ApiOperation {
+        method: "POST",
+        path: "/app/v3/api/ai/agents/{agentId}/growth/interactions",
+        tag: "ai",
+        operation_id: "agents.growth.interactions.create",
     },
     ApiOperation {
         method: "POST",
@@ -1928,6 +1952,27 @@ mod tests {
     }
 
     #[test]
+    fn agent_growth_operations_are_registered_on_open_and_app_surfaces() {
+        for (operations, prefix) in [
+            (AGENT_OPEN_API_OPERATIONS, AGENT_OPEN_API_PREFIX),
+            (AGENT_APP_API_OPERATIONS, AGENT_APP_API_PREFIX),
+        ] {
+            assert_operation(
+                operations,
+                "GET",
+                &format!("{prefix}/ai/agents/{{agentId}}/growth"),
+                "agents.growth.retrieve",
+            );
+            assert_operation(
+                operations,
+                "POST",
+                &format!("{prefix}/ai/agents/{{agentId}}/growth/interactions"),
+                "agents.growth.interactions.create",
+            );
+        }
+    }
+
+    #[test]
     fn composition_slot_operations_are_registered_for_all_api_boundaries() {
         for (operations, prefix) in [
             (AGENT_OPEN_API_OPERATIONS, AGENT_OPEN_API_PREFIX),
@@ -2303,8 +2348,8 @@ mod tests {
         let app_openapi = include_str!("../specs/openapi/agents-app-api.openapi.yaml");
         let backend_openapi = include_str!("../specs/openapi/agents-backend-api.openapi.yaml");
 
-        assert_eq!(AGENT_OPEN_API_OPERATIONS.len(), 56);
-        assert_eq!(AGENT_APP_API_OPERATIONS.len(), 134);
+        assert_eq!(AGENT_OPEN_API_OPERATIONS.len(), 58);
+        assert_eq!(AGENT_APP_API_OPERATIONS.len(), 136);
         assert_eq!(AGENT_BACKEND_API_OPERATIONS.len(), 101);
 
         assert_eq!(

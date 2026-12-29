@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use sdkwork_agents_remote_transport::{
-    issue_device_for_session, DeviceDescriptor, DeviceRegistry, DeviceRole, RegistryLimits,
-    RemoteTransportError, SessionPrincipal,
+    issue_device_for_session, DeviceDescriptor, DevicePrincipal, DeviceRegistry, DeviceRole,
+    RegistryLimits, RemoteTransportError, SessionPrincipal,
 };
 
 fn fixed_clock(start: i64) -> Arc<dyn Fn() -> i64 + Send + Sync> {
@@ -98,6 +98,31 @@ fn a_device_cannot_be_moved_to_another_person() {
         issue_device_for_session(&mut registry, &intruder, descriptor("dev-1")),
         Err(RemoteTransportError::IdentityMismatch)
     );
+}
+
+#[test]
+fn a_new_login_session_keeps_ownership_of_the_device() {
+    let mut registry = registry(1_000);
+    let first = issue_device_for_session(&mut registry, &session(), descriptor("dev-1")).unwrap();
+    let next_login = SessionPrincipal {
+        session_id: Some("session-2".to_owned()),
+        ..session()
+    };
+    let renewed = issue_device_for_session(&mut registry, &next_login, descriptor("dev-1")).unwrap();
+    assert_ne!(first.access_token, renewed.access_token);
+    let device = registry.authenticate(&renewed.access_token).unwrap();
+    let third_login = DevicePrincipal {
+        tenant_id: "100001".to_owned(),
+        organization_id: None,
+        user_id: "user-1".to_owned(),
+        session_id: Some("session-3".to_owned()),
+    };
+    assert!(device.principal.same_owner(&third_login));
+    let other_org = DevicePrincipal {
+        organization_id: Some("org-2".to_owned()),
+        ..third_login
+    };
+    assert!(!device.principal.same_owner(&other_org));
 }
 
 #[test]

@@ -1,0 +1,19 @@
+[package]
+name = "sdkwork-agents-growth"
+rust-version.workspace = true
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Reusable per-agent pet-raising growth domain for SDKWork Agents"
+
+[lib]
+name = "sdkwork_agents_growth"
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sdkwork-utils-rust.workspace = true
+time = { workspace = true, features = ["formatting"] }

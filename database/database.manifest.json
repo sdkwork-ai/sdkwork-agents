@@ -14,7 +14,7 @@
     "ai_",
     "agent_"
   ],
-  "contractVersion": "7.10.0",
+  "contractVersion": "7.11.0",
   "baselineStrategy": "baseline-plus-migrations",
   "baselineAnchorTable": "ai_agent_category",
   "modules": [],

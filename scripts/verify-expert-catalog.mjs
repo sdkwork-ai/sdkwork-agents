@@ -75,8 +75,9 @@ function verifyManifest(manifest, files) {
     assert(set.files.includes(relative), `${locale} locale set does not list ${relative}`)
     const hash = createHash('sha256')
     for (const name of set.files) {
-      const content = byRelative.get(name) ?? readFileSync(path.join(SEEDS_ROOT, name))
-      hash.update(content)
+      const content = (byRelative.get(name) ?? readFileSync(path.join(SEEDS_ROOT, name), 'utf8'))
+        .replaceAll('\r\n', '\n')
+      hash.update(content, 'utf8')
     }
     assert(
       set.checksum === `sha256:${hash.digest('hex')}`,

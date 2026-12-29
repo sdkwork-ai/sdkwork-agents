@@ -47,6 +47,10 @@ fn test_state() -> AgentHttpState {
 /// The projection the Web Framework installs after verifying a dual-token IAM
 /// session.
 fn verified_session_context(user_id: &str) -> WebRequestContext {
+    verified_session_context_with_session(user_id, &format!("session.{user_id}"))
+}
+
+fn verified_session_context_with_session(user_id: &str, session_id: &str) -> WebRequestContext {
     let mut context = test_web_context();
     context.auth_mode = WebAuthMode::DualToken;
     context.principal = Some(
@@ -54,7 +58,7 @@ fn verified_session_context(user_id: &str) -> WebRequestContext {
             .tenant_id("100001")
             .organization_id(Some("0".to_owned()))
             .user_id(user_id)
-            .session_id(Some(format!("session.{user_id}")))
+            .session_id(Some(session_id.to_owned()))
             .app_id("sdkwork-agents")
             .build(),
     );
@@ -258,6 +262,38 @@ async fn refreshing_rotates_the_device_pair_and_retires_the_old_token() {
     .await;
     assert_eq!(StatusCode::UNAUTHORIZED, access_status);
     assert_dsh_error(&access_body, "AUTH_INVALID", false);
+}
+
+#[tokio::test]
+async fn a_new_login_session_of_the_same_user_keeps_device_access() {
+    let state = test_state();
+    let first_login = app_with_context(
+        state.clone(),
+        verified_session_context_with_session("user-1", "session.1"),
+    );
+    let next_login = app_with_context(
+        state,
+        verified_session_context_with_session("user-1", "session.2"),
+    );
+    register(&first_login, "device.host.1", "host", "ownerKeyAAAAAAAAAAAAAA").await;
+
+    let (status, body) = send(&next_login, "GET", LIST_PATH, None).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let items = body["items"].as_array().expect("items must be an array");
+    assert_eq!(1, items.len());
+    assert_eq!("device.host.1", items[0]["deviceId"].as_str().unwrap_or_default());
+
+    let detail_path = device_path("device.host.1");
+    let (status, body) = send(&next_login, "GET", &detail_path, None).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert_eq!(
+        "ownerKeyAAAAAAAAAAAAAA",
+        body["identityKey"].as_str().unwrap_or_default()
+    );
+
+    let (status, body) = send(&next_login, "DELETE", &detail_path, None).await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert_eq!("revoked", body["status"].as_str().unwrap_or_default());
 }
 
 #[tokio::test]

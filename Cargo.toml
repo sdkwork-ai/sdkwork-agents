@@ -12,6 +12,8 @@ members = [
     "crates/sdkwork-agents-kernel-bridge",
     "crates/sdkwork-agents-knowledgebase-bridge",
     "crates/sdkwork-agents-memory-bridge",
+    "crates/sdkwork-agents-growth",
+    "crates/sdkwork-agents-automation",
     "crates/sdkwork-agents-database-host",
     "crates/sdkwork-api-agents-standalone-gateway",
     "crates/sdkwork-intelligence-agents-worker",
@@ -144,6 +146,8 @@ sdkwork-memory-app-sdk-generated-rust = { package = "sdkwork-memory-app-sdk", pa
 sdkwork-memory-inprocess = { path = "../sdkwork-memory/crates/sdkwork-memory-inprocess" }
 sdkwork-memory-contract = { path = "../sdkwork-memory/crates/sdkwork-memory-contract" }
 sdkwork-agents-memory-bridge = { path = "crates/sdkwork-agents-memory-bridge" }
+sdkwork-agents-growth = { path = "crates/sdkwork-agents-growth" }
+sdkwork-agents-automation = { path = "crates/sdkwork-agents-automation" }
 sdkwork-agents-database-host = { path = "crates/sdkwork-agents-database-host" }
 sdkwork-api-agents-assembly = { path = "crates/sdkwork-api-agents-assembly" }
 sdkwork-api-agents-standalone-gateway = { path = "crates/sdkwork-api-agents-standalone-gateway" }

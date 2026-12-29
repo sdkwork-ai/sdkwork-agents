@@ -19,7 +19,7 @@ const surfaces = [
     name: 'App API',
     key: 'app',
     prefix: '/app/v3/api',
-    expectedCount: 134,
+    expectedCount: 136,
     auth: '`Authorization` and `Access-Token` through the global app session',
     sdk: '`@sdkwork/agents-app-sdk` and `sdkwork_agents_app_sdk`',
     source:
@@ -39,7 +39,7 @@ const surfaces = [
     name: 'Open API',
     key: 'open',
     prefix: '/agent/v3/api',
-    expectedCount: 56,
+    expectedCount: 58,
     auth: '`X-API-Key`',
     sdk: '`@sdkwork/agents-sdk`',
     source:

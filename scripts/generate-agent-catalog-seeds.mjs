@@ -1216,12 +1216,11 @@ function sha256File(filePath) {
 }
 
 function localeChecksum(seedsRoot, files) {
-  if (files.length === 0) {
-    return `sha256:${createHash("sha256").update("[]").digest("hex")}`;
-  }
   const hash = createHash("sha256");
   for (const relative of files) {
-    hash.update(readFileSync(path.join(seedsRoot, relative)));
+    const content = readFileSync(path.join(seedsRoot, relative), "utf8")
+      .replaceAll("\r\n", "\n");
+    hash.update(content, "utf8");
   }
   return `sha256:${hash.digest("hex")}`;
 }

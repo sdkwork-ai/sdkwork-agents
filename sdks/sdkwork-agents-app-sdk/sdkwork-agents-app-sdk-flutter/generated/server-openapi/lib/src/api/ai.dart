@@ -134,6 +134,25 @@ class AiApi {
     })();
   }
 
+  /// Retrieve per-agent growth (pet-raising) state
+  Future<AgentGrowthStateResponse?> agentsGrowthRetrieve(String agentId) async {
+    final response = await _client.get(ApiPaths.appPath('/ai/agents/${serializePathParameter(agentId, const PathParameterSpec('agentId', 'simple', false))}/growth'));
+    return (() {
+      final map = sdkworkResponseAsMap(response);
+      return map == null ? null : AgentGrowthStateResponse.fromJson(map);
+    })();
+  }
+
+  /// Apply a pet-raising interaction to per-agent growth
+  Future<AgentGrowthInteractionResponse?> agentsGrowthInteractionsCreate(String agentId, AgentGrowthInteractionRequest body) async {
+    final payload = body.toJson();
+    final response = await _client.post(ApiPaths.appPath('/ai/agents/${serializePathParameter(agentId, const PathParameterSpec('agentId', 'simple', false))}/growth/interactions'), body: payload, contentType: 'application/json');
+    return (() {
+      final map = sdkworkResponseAsMap(response);
+      return map == null ? null : AgentGrowthInteractionResponse.fromJson(map);
+    })();
+  }
+
   /// List structured agent calls
   Future<AgentCallListResponse?> agentsCallsList(String agentId, [String? status, String? cursor, int? pageSize]) async {
     final query = buildQueryString([

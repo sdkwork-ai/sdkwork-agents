@@ -36,6 +36,23 @@ impl DevicePrincipal {
             _ => format!("tenant:{}", self.tenant_id),
         }
     }
+
+    /// Whether both principals own the same tenant/organization/user scope.
+    ///
+    /// The IAM session id proves the login session of each request, but a
+    /// device survives re-login: ownership is the person and organization,
+    /// never the login session.
+    pub fn same_owner(&self, other: &Self) -> bool {
+        self.tenant_id == other.tenant_id
+            && self.user_id == other.user_id
+            && owner_organization(&self.organization_id) == owner_organization(&other.organization_id)
+    }
+}
+
+fn owner_organization(value: &Option<String>) -> Option<&str> {
+    value
+        .as_deref()
+        .filter(|organization| !organization.is_empty() && *organization != "0")
 }
 
 /// A registered device as the authority remembers it.
@@ -153,16 +170,16 @@ impl DeviceRegistry {
             {
                 return Err(RemoteTransportError::IdentityMismatch);
             }
-            if existing.principal != principal {
-                // A device cannot be moved to another person by re-registering
-                // the same id.
+            if !existing.principal.same_owner(&principal) {
+                // A device cannot be moved to another person/organization by
+                // re-registering the same id.
                 return Err(RemoteTransportError::IdentityMismatch);
             }
         } else {
             let owned = self
                 .devices
                 .values()
-                .filter(|device| !device.revoked && device.principal == principal)
+                .filter(|device| !device.revoked && device.principal.same_owner(&principal))
                 .count();
             if owned >= self.limits.max_devices {
                 return Err(RemoteTransportError::RateLimited);

@@ -1,4 +1,9 @@
 export * from './common';
+export type { AgentGrowthStage } from './agent-growth-stage';
+export type { AgentGrowthState } from './agent-growth-state';
+export type { AgentGrowthStateResponse } from './agent-growth-state-response';
+export type { AgentGrowthInteractionRequest } from './agent-growth-interaction-request';
+export type { AgentGrowthInteractionResponse } from './agent-growth-interaction-response';
 export type { MediaToolDirectoryResponse } from './media-tool-directory-response';
 export type { MediaToolInvokeApiResponse } from './media-tool-invoke-api-response';
 export type { ToolAssetListResponse } from './tool-asset-list-response';

@@ -1,30 +1,21 @@
 {
   "schemaVersion": 1,
   "kind": "sdkwork.database.table-registry",
-  "contractVersion": "7.10.0",
+  "contractVersion": "7.11.0",
   "moduleId": "agents",
   "tables": [
     {
+      "table_name": "agent_visibility_policy",
+      "profile": "tenant_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
       "table_name": "ai_agent",
       "profile": "tenant_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_runtime_binding",
-      "profile": "tenant_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_composition_slot",
-      "profile": "relation_entity",
       "owner": "agents-platform",
       "write_owner": "sdkwork-intelligence-agents-service",
       "system_of_record": true,
@@ -50,12 +41,147 @@
       "lifecycle_status": "active"
     },
     {
-      "table_name": "ai_agent_workspace",
+      "table_name": "ai_agent_automation_run",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_automation_run_attempt",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_automation_task",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_category",
       "profile": "tenant_entity",
       "owner": "agents-platform",
       "write_owner": "sdkwork-intelligence-agents-service",
       "system_of_record": true,
       "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_category_translation",
+      "profile": "localized_reference_data",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_composition_slot",
+      "profile": "relation_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_execution_host",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_growth_state",
+      "profile": "tenant_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_interaction",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_interaction_detail",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_item_drive_ref",
+      "profile": "relation_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_item_feedback",
+      "profile": "user_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_model_configuration_profile",
+      "profile": "agent_model_configuration",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L3",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_model_configuration_profile_detail",
+      "profile": "agent_model_configuration",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L3",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_outbox_event",
+      "profile": "outbox_event",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L3",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_outbox_event_detail",
+      "profile": "outbox_event",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L3",
       "lifecycle_status": "active"
     },
     {
@@ -77,7 +203,88 @@
       "lifecycle_status": "active"
     },
     {
+      "table_name": "ai_agent_project_member",
+      "profile": "relation_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_resource_user_state",
+      "profile": "user_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_runtime_binding",
+      "profile": "tenant_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_runtime_execution",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_runtime_execution_detail",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
       "table_name": "ai_agent_session",
+      "profile": "tenant_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_session_checkpoint",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_session_execution_placement",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_session_item",
+      "profile": "tenant_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_session_item_detail",
       "profile": "tenant_entity",
       "owner": "agents-platform",
       "write_owner": "sdkwork-intelligence-agents-service",
@@ -95,7 +302,16 @@
       "lifecycle_status": "active"
     },
     {
-      "table_name": "ai_agent_execution_host",
+      "table_name": "ai_agent_share_link",
+      "profile": "tenant_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L3",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_task",
       "profile": "operational_state",
       "owner": "agents-platform",
       "write_owner": "sdkwork-intelligence-agents-service",
@@ -104,8 +320,53 @@
       "lifecycle_status": "active"
     },
     {
-      "table_name": "ai_agent_session_execution_placement",
+      "table_name": "ai_agent_task_detail",
       "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_task_run",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_task_run_attempt",
+      "profile": "operational_state",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_tool_asset",
+      "profile": "user_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_tool_configuration",
+      "profile": "tenant_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_agent_tool_configuration_detail",
+      "profile": "tenant_entity",
       "owner": "agents-platform",
       "write_owner": "sdkwork-intelligence-agents-service",
       "system_of_record": true,
@@ -149,204 +410,6 @@
       "lifecycle_status": "active"
     },
     {
-      "table_name": "ai_agent_session_item",
-      "profile": "tenant_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_session_item_detail",
-      "profile": "tenant_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_item_drive_ref",
-      "profile": "relation_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_item_feedback",
-      "profile": "user_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_interaction",
-      "profile": "operational_state",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_interaction_detail",
-      "profile": "operational_state",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_session_checkpoint",
-      "profile": "operational_state",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_task",
-      "profile": "operational_state",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_task_detail",
-      "profile": "operational_state",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_task_run",
-      "profile": "operational_state",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_task_run_attempt",
-      "profile": "operational_state",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_resource_user_state",
-      "profile": "user_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_project_member",
-      "profile": "relation_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_share_link",
-      "profile": "tenant_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L3",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_outbox_event",
-      "profile": "outbox_event",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L3",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_outbox_event_detail",
-      "profile": "outbox_event",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L3",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_model_configuration_profile",
-      "profile": "agent_model_configuration",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L3",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_model_configuration_profile_detail",
-      "profile": "agent_model_configuration",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L3",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_tool_configuration",
-      "profile": "tenant_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_tool_configuration_detail",
-      "profile": "tenant_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_runtime_execution",
-      "profile": "operational_state",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_runtime_execution_detail",
-      "profile": "operational_state",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
       "table_name": "ai_agent_version",
       "profile": "operational_state",
       "owner": "agents-platform",
@@ -362,15 +425,6 @@
       "write_owner": "sdkwork-intelligence-agents-service",
       "system_of_record": true,
       "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_webhook_subscription",
-      "profile": "tenant_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L3",
       "lifecycle_status": "active"
     },
     {
@@ -392,70 +446,16 @@
       "lifecycle_status": "active"
     },
     {
-      "table_name": "ai_agent_tool_asset",
-      "profile": "user_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_agent_category",
+      "table_name": "ai_agent_webhook_subscription",
       "profile": "tenant_entity",
       "owner": "agents-platform",
       "write_owner": "sdkwork-intelligence-agents-service",
       "system_of_record": true,
-      "compliance_level": "L2",
+      "compliance_level": "L3",
       "lifecycle_status": "active"
     },
     {
-      "table_name": "ai_agent_category_translation",
-      "profile": "localized_reference_data",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_expert_team",
-      "profile": "tenant_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_expert_team_member",
-      "profile": "relation_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_expert_persona",
-      "profile": "tenant_entity",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_expert_translation",
-      "profile": "localized_reference_data",
-      "owner": "agents-platform",
-      "write_owner": "sdkwork-intelligence-agents-service",
-      "system_of_record": true,
-      "compliance_level": "L2",
-      "lifecycle_status": "active"
-    },
-    {
-      "table_name": "ai_expert_profile",
+      "table_name": "ai_agent_workspace",
       "profile": "tenant_entity",
       "owner": "agents-platform",
       "write_owner": "sdkwork-intelligence-agents-service",
@@ -482,8 +482,44 @@
       "lifecycle_status": "active"
     },
     {
-      "table_name": "agent_visibility_policy",
+      "table_name": "ai_expert_persona",
       "profile": "tenant_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_expert_profile",
+      "profile": "tenant_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_expert_team",
+      "profile": "tenant_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_expert_team_member",
+      "profile": "relation_entity",
+      "owner": "agents-platform",
+      "write_owner": "sdkwork-intelligence-agents-service",
+      "system_of_record": true,
+      "compliance_level": "L2",
+      "lifecycle_status": "active"
+    },
+    {
+      "table_name": "ai_expert_translation",
+      "profile": "localized_reference_data",
       "owner": "agents-platform",
       "write_owner": "sdkwork-intelligence-agents-service",
       "system_of_record": true,

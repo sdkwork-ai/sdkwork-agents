@@ -1,0 +1,20 @@
+[package]
+name = "sdkwork-agents-automation"
+rust-version.workspace = true
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Client-compatible automation scheduling domain for SDKWork Agents"
+
+[lib]
+name = "sdkwork_agents_automation"
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+chrono-tz.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sdkwork-utils-rust.workspace = true

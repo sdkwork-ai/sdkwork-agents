@@ -2,7 +2,7 @@
 
 Owner: `agents-platform`
 
-Canonical contract: `database/contract/schema.yaml` (`7.10.0`)
+Canonical contract: `database/contract/schema.yaml` (`7.11.0`)
 
 Physical authority: `database/ddl/baseline/postgres/0001_agents_baseline.sql`
 
@@ -57,9 +57,9 @@ authored division rather than by a member intersection.
 
 ## Engine And Lifecycle
 
-PostgreSQL is the only managed-store engine. The `7.10.0` greenfield baseline
-contains the complete 54-table Session execution, Task scheduling,
-execution-placement and expert catalog model. It is the only database state
+PostgreSQL is the only managed-store engine. The `7.11.0` greenfield baseline
+contains the complete 57-table Session execution, Task scheduling,
+execution-placement, expert catalog, and per-agent growth model. It is the only database state
 supported before the first release. `baseline-plus-migrations` remains the
 lifecycle strategy. New installations use the complete baseline; the
 post-baseline migration set brings already-initialized shared development

@@ -1,4 +1,18 @@
 mod agent_category;
+#[cfg(feature = "postgres-sync")]
+mod agent_automation_postgres;
+#[cfg(feature = "postgres-sync")]
+pub use agent_automation_postgres::PostgresAgentAutomationStore;
+pub use sdkwork_agents_automation as automation;
+#[cfg(feature = "postgres-sync")]
+mod agent_growth_postgres;
+#[cfg(feature = "postgres-sync")]
+pub use agent_growth_postgres::PostgresAgentGrowthStore;
+pub use sdkwork_agents_growth::{
+    AgentGrowthError, AgentGrowthInteractionCommand, AgentGrowthInteractionKind,
+    AgentGrowthInteractionOutcome, AgentGrowthKey, AgentGrowthPolicy, AgentGrowthService,
+    AgentGrowthStage, AgentGrowthState, AgentGrowthStore, InMemoryAgentGrowthStore,
+};
 mod agent_engine_catalog;
 mod agent_turn;
 mod agent_turn_input_queue;

@@ -2,7 +2,7 @@
 
 Status: active
 
-Contract: `7.10.0`
+Contract: `7.11.0`
 
 Managed engine: PostgreSQL
 

@@ -4,7 +4,7 @@
 
 - Version: `6.0.0`
 - Status: active
-- Total operations: 294
+- Total operations: 298
 - Domain model: `AgentWorkspace -> AgentProject -> AgentSession -> AgentTurn -> AgentSessionItem -> AgentInteraction`
 
 ## 1. Authorities
@@ -14,9 +14,9 @@ deterministic inventory and must be regenerated after an authority change.
 
 | Surface | Prefix | Operations | Authentication | Consumer SDK |
 | --- | --- | ---: | --- | --- |
-| App API | `/app/v3/api` | 134 | `Authorization` and `Access-Token` through the global app session | `@sdkwork/agents-app-sdk` and `sdkwork_agents_app_sdk` |
+| App API | `/app/v3/api` | 136 | `Authorization` and `Access-Token` through the global app session | `@sdkwork/agents-app-sdk` and `sdkwork_agents_app_sdk` |
 | Backend API | `/backend/v3/api` | 104 | `Authorization` and `Access-Token` for operator context | `@sdkwork/agents-backend-sdk` |
-| Open API | `/agent/v3/api` | 56 | `X-API-Key` | `@sdkwork/agents-sdk` |
+| Open API | `/agent/v3/api` | 58 | `X-API-Key` | `@sdkwork/agents-sdk` |
 
 ## 2. Common Contract
 
@@ -63,128 +63,130 @@ Authority: [agents-app-api.openapi.yaml](../../../crates/sdkwork-intelligence-ag
 | 10 | POST | `/app/v3/api/ai/agents/{agentId}/provider_bindings/{bindingId}/activate` | `agents.providerBindings.activate` | Activate one managed agent provider binding |
 | 11 | POST | `/app/v3/api/ai/agents/{agentId}/preview_responses` | `agents.previewResponses.create` | Create a preview response for one managed agent |
 | 12 | POST | `/app/v3/api/ai/agents/{agentId}/prompt_optimizations` | `agents.promptOptimizations.create` | Create a prompt optimization for one managed agent |
-| 13 | GET | `/app/v3/api/ai/agents/{agentId}/calls` | `agents.calls.list` | List structured agent calls |
-| 14 | POST | `/app/v3/api/ai/agents/{agentId}/calls` | `agents.calls.create` | Execute one structured agent call |
-| 15 | GET | `/app/v3/api/ai/agents/{agentId}/calls/{executionId}` | `agents.calls.retrieve` | Retrieve one structured agent call |
-| 16 | GET | `/app/v3/api/ai/agents/{agentId}/versions` | `agents.versions.list` | List agent versions |
-| 17 | POST | `/app/v3/api/ai/agents/{agentId}/versions` | `agents.versions.create` | Snapshot the current agent definition as a version |
-| 18 | GET | `/app/v3/api/ai/agents/{agentId}/versions/{versionId}` | `agents.versions.retrieve` | Retrieve one agent version |
-| 19 | POST | `/app/v3/api/ai/agents/{agentId}/versions/{versionId}/activate` | `agents.versions.activate` | Activate an agent version |
-| 20 | GET | `/app/v3/api/ai/usage/summary` | `agents.usage.summary.retrieve` | Aggregate usage totals |
-| 21 | GET | `/app/v3/api/ai/usage/records` | `agents.usage.records.list` | List usage records |
-| 22 | GET | `/app/v3/api/ai/webhooks` | `agents.webhooks.list` | List webhook subscriptions |
-| 23 | POST | `/app/v3/api/ai/webhooks` | `agents.webhooks.create` | Register a webhook subscription |
-| 24 | GET | `/app/v3/api/ai/webhooks/{webhookId}` | `agents.webhooks.retrieve` | Retrieve one webhook subscription |
-| 25 | DELETE | `/app/v3/api/ai/webhooks/{webhookId}` | `agents.webhooks.delete` | Delete a webhook subscription |
-| 26 | POST | `/app/v3/api/ai/webhooks/{webhookId}/test` | `agents.webhooks.test` | Send a signed test delivery |
-| 27 | GET | `/app/v3/api/ai/workspaces` | `agents.workspaces.list` | List Workspaces for the current user |
-| 28 | POST | `/app/v3/api/ai/workspaces` | `agents.workspaces.create` | Create a Workspace for the current user |
-| 29 | POST | `/app/v3/api/ai/workspaces/default` | `agents.workspaces.default` | Ensure the current user has a default Workspace |
-| 30 | GET | `/app/v3/api/ai/workspaces/{workspaceId}` | `agents.workspaces.retrieve` | Retrieve a Workspace owned by the current user |
-| 31 | PATCH | `/app/v3/api/ai/workspaces/{workspaceId}` | `agents.workspaces.update` | Update a Workspace owned by the current user |
-| 32 | DELETE | `/app/v3/api/ai/workspaces/{workspaceId}` | `agents.workspaces.delete` | Soft-delete an empty, non-default Workspace |
-| 33 | POST | `/app/v3/api/ai/workspaces/{workspaceId}/archive` | `agents.workspaces.archive` | Archive an empty, non-default Workspace |
-| 34 | GET | `/app/v3/api/ai/projects` | `agents.projects.list` | List agent projects for the current user |
-| 35 | POST | `/app/v3/api/ai/projects` | `agents.projects.create` | Create an agent project |
-| 36 | POST | `/app/v3/api/ai/projects/import` | `agents.projects.import` | Import or reopen a Workspace-scoped Drive sandbox project |
-| 37 | GET | `/app/v3/api/ai/projects/{projectId}` | `agents.projects.retrieve` | Retrieve an agent project |
-| 38 | PATCH | `/app/v3/api/ai/projects/{projectId}` | `agents.projects.update` | Update an agent project |
-| 39 | DELETE | `/app/v3/api/ai/projects/{projectId}` | `agents.projects.delete` | Soft-delete an agent project |
-| 40 | POST | `/app/v3/api/ai/projects/{projectId}/archive` | `agents.projects.archive` | Archive an agent project |
-| 41 | GET | `/app/v3/api/ai/projects/{projectId}/composition_slots` | `agents.projectCompositionSlots.list` | List composition slots for an agent project |
-| 42 | POST | `/app/v3/api/ai/projects/{projectId}/composition_slots` | `agents.projectCompositionSlots.create` | Add a composition slot to an agent project |
-| 43 | GET | `/app/v3/api/ai/projects/{projectId}/composition_slots/{slotId}` | `agents.projectCompositionSlots.retrieve` | Retrieve a project composition slot |
-| 44 | PATCH | `/app/v3/api/ai/projects/{projectId}/composition_slots/{slotId}` | `agents.projectCompositionSlots.update` | Update a project composition slot |
-| 45 | DELETE | `/app/v3/api/ai/projects/{projectId}/composition_slots/{slotId}` | `agents.projectCompositionSlots.delete` | Soft-delete a project composition slot |
-| 46 | GET | `/app/v3/api/ai/workspaces/{workspaceId}/sessions` | `agents.workspaceSessions.list` | List agent sessions for one workspace |
-| 47 | GET | `/app/v3/api/ai/projects/{projectId}/sessions` | `agents.projectSessions.list` | List agent sessions for one project |
-| 48 | POST | `/app/v3/api/ai/projects/{projectId}/sessions` | `agents.projectSessions.create` | Create an agent session in one project |
-| 49 | POST | `/app/v3/api/ai/projects/{projectId}/sessions/synchronize` | `agents.projectSessions.synchronize` | Synchronize provider Session inventory for one project |
-| 50 | GET | `/app/v3/api/ai/projects/{projectId}/sessions/{sessionId}` | `agents.projectSessions.retrieve` | Retrieve one project-scoped agent Session |
-| 51 | GET | `/app/v3/api/ai/session_activity_summaries` | `agents.sessionActivitySummaries.list` | List the authenticated owner's current Session activity snapshot |
-| 52 | GET | `/app/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.list` | List agent sessions for one managed agent |
-| 53 | POST | `/app/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.create` | Create a agent session for one managed agent |
-| 54 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/user_states` | `agents.sessionUserStates.list` | List per-user state for agent sessions owned by the authenticated user |
-| 55 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}` | `agents.sessions.retrieve` | Retrieve one agent session |
-| 56 | PATCH | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}` | `agents.sessions.update` | Rename or move one agent session |
-| 57 | DELETE | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}` | `agents.sessions.delete` | Soft delete one agent session |
-| 58 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/close` | `agents.sessions.close` | Close one agent session |
-| 59 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/user_state` | `agents.sessionUserStates.retrieve` | Retrieve the authenticated user's state for one agent session |
-| 60 | PATCH | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/user_state` | `agents.sessionUserStates.update` | Update the authenticated user's state for one agent session |
-| 61 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/item_feedback` | `agents.itemFeedback.list` | List item feedback for one agent session |
-| 62 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items` | `agents.sessionItems.list` | List ordered items for one agent session |
-| 63 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/synchronize` | `agents.sessionItems.synchronize` | Synchronize provider Session history for one Session |
-| 64 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}` | `agents.sessionItems.retrieve` | Retrieve one agent session item |
-| 65 | PATCH | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}/feedback` | `agents.itemFeedback.update` | Create, update, or clear feedback for one agent session item |
-| 66 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.list` | List durable turns for one agent session |
-| 67 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.stream` | Create one idempotent agent turn |
-| 68 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}` | `agents.turns.retrieve` | Retrieve one durable agent turn |
-| 69 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}/cancel` | `agents.turns.cancel` | Request cancellation of one agent turn |
-| 70 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue` | `agents.turnInputQueueEntries.list` | List durable queued Turn inputs for one Session |
-| 71 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue` | `agents.turnInputQueueEntries.create` | Persist one user input in the Session Turn queue |
-| 72 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/clear` | `agents.turnInputQueueEntries.clear` | Remove all non-executing inputs from the Session Turn queue |
-| 73 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/reorder` | `agents.turnInputQueueEntries.reorder` | Atomically reorder all non-executing inputs in the Session Turn queue |
-| 74 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/claim_next` | `agents.turnInputQueueEntries.claimNext` | Reconcile and lease the FIFO head when the Session has no active Turn |
-| 75 | PATCH | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}` | `agents.turnInputQueueEntries.update` | Update one non-executing queued Turn input |
-| 76 | DELETE | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}` | `agents.turnInputQueueEntries.delete` | Delete one non-executing queued Turn input |
-| 77 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}/fail` | `agents.turnInputQueueEntries.fail` | Mark one claimed queue entry failed and pause automatic execution |
-| 78 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}/retry` | `agents.turnInputQueueEntries.retry` | Reset one failed queued Turn input for an explicit retry |
-| 79 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.list` | List durable interactions for one agent session |
-| 80 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.create` | Create one durable typed or legacy agent interaction |
-| 81 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}` | `agents.interactions.retrieve` | Retrieve one durable agent interaction |
-| 82 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/claim` | `agents.interactions.claim` | Claim one pending agent interaction for exclusive resolution |
-| 83 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/approve` | `agents.interactions.approve` | Approve or reject one approval interaction |
-| 84 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/answer` | `agents.interactions.answer` | Answer or reject one user-question interaction |
-| 85 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/resolve` | `agents.interactions.resolve` | Resolve one typed agent interaction |
-| 86 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.list` | List resumable checkpoints for one agent session |
-| 87 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.create` | Create one bounded agent session checkpoint |
-| 88 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}` | `agents.checkpoints.retrieve` | Retrieve one agent session checkpoint |
-| 89 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/restore` | `agents.checkpoints.restore` | Restore one resumable agent session checkpoint |
-| 90 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/invalidate` | `agents.checkpoints.invalidate` | Invalidate one agent session checkpoint |
-| 91 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.list` | List runtime bindings for one agent session |
-| 92 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.create` | Create the current runtime binding for one agent session |
-| 93 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.retrieve` | Retrieve one agent session runtime binding |
-| 94 | PATCH | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.update` | Update one agent session runtime binding |
-| 95 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/activate` | `agents.sessionRuntimeBindings.activate` | Activate one agent session runtime binding as current |
-| 96 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/deactivate` | `agents.sessionRuntimeBindings.deactivate` | Deactivate one agent session runtime binding |
-| 97 | GET | `/app/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.list` | List scheduled tasks for one managed agent |
-| 98 | POST | `/app/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.create` | Create a scheduled task for one managed agent |
-| 99 | GET | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.retrieve` | Retrieve one scheduled task |
-| 100 | PUT | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.update` | Replace one scheduled task definition and execution policy |
-| 101 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/pause` | `agents.tasks.pause` | Pause future materialization for one scheduled task |
-| 102 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/resume` | `agents.tasks.resume` | Resume future materialization for one paused scheduled task |
-| 103 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/cancel` | `agents.tasks.cancel` | Cancel one scheduled task |
-| 104 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/execute` | `agents.tasks.execute` | Materialize one idempotent manual Run for an active scheduled task |
-| 105 | GET | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs` | `agents.taskRuns.list` | List Runs for one scheduled task using opaque keyset pagination |
-| 106 | GET | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}` | `agents.taskRuns.retrieve` | Retrieve one scheduled task Run |
-| 107 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/retry` | `agents.taskRuns.retry` | Create an idempotent business retry Run from a terminal Run |
-| 108 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/cancel` | `agents.taskRuns.cancel` | Cancel a pending Run or request cancellation and reconciliation for an active Run |
-| 109 | GET | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/attempts` | `agents.taskRunAttempts.list` | List execution Attempts for one scheduled task Run |
-| 110 | GET | `/app/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.list` | List composition slots for one managed agent |
-| 111 | POST | `/app/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.create` | Create a composition slot for one managed agent |
-| 112 | GET | `/app/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.retrieve` | Retrieve one managed agent composition slot |
-| 113 | PATCH | `/app/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.update` | Update one managed agent composition slot |
-| 114 | DELETE | `/app/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.delete` | Delete one managed agent composition slot |
-| 115 | GET | `/app/v3/api/ai/agent_engines` | `agents.agentEngines.list` | List canonical agent-engine catalog |
-| 116 | POST | `/app/v3/api/ai/model_configurations/apply` | `agents.modelConfigurations.apply` | Apply one unified model configuration to an Agent provider |
-| 117 | POST | `/app/v3/api/ai/model_selections/apply` | `agents.modelSelections.apply` | Apply a catalog or saved custom model selection to an Agent provider |
-| 118 | GET | `/app/v3/api/ai/model_configurations` | `agents.modelConfigurations.list` | List applied model configuration profiles |
-| 119 | GET | `/app/v3/api/ai/model_configurations/{engineId}/{profileId}` | `agents.modelConfigurations.retrieve` | Get one applied model configuration profile |
-| 120 | GET | `/app/v3/api/ai/model_configurations/{engineId}/config_file` | `agents.modelConfigurations.list` | Read the provider-native configuration file with credentials masked |
-| 121 | GET | `/app/v3/api/ai/model_configurations/{engineId}/{profileId}/status` | `agents.modelConfigurations.retrieve` | Read back the provider-native config state and detect drift |
-| 122 | POST | `/app/v3/api/ai/model_configurations/{engineId}/{profileId}/archive` | `agents.modelConfigurations.archive` | Archive a model configuration profile and dematerialize the provider config |
-| 123 | POST | `/app/v3/api/ai/model_configurations/migrate` | `agents.modelConfigurations.migrate` | Plan and execute a model configuration profile upgrade |
-| 124 | GET | `/app/v3/api/ai/mcp_servers` | `agents.mcpServers.list` | List MCP marketplace entries from agent composition slots |
-| 125 | GET | `/app/v3/api/ai/tools` | `agents.tools.list` | List media tool directory with effective tenant configuration |
-| 126 | POST | `/app/v3/api/ai/tools/{toolId}/invoke` | `agents.tools.invoke` | Invoke one media tool (optional saveToDrive persistence) |
-| 127 | GET | `/app/v3/api/ai/assets` | `agents.assets.list` | List generated media assets persisted to Drive |
-| 128 | GET | `/app/v3/api/ai/expert_divisions` | `experts.divisions.list` | List expert divisions |
-| 129 | GET | `/app/v3/api/ai/experts` | `experts.list` | List experts |
-| 130 | GET | `/app/v3/api/ai/experts/{slug}` | `experts.retrieve` | Retrieve one expert |
-| 131 | GET | `/app/v3/api/ai/expert_teams` | `expertTeams.list` | List expert teams |
-| 132 | GET | `/app/v3/api/ai/expert_teams/{teamId}` | `expertTeams.retrieve` | Retrieve one expert team |
-| 133 | GET | `/app/v3/api/ai/expert_personas` | `expertPersonas.list` | List expert personas for one locale |
-| 134 | GET | `/app/v3/api/ai/expert_collections` | `expertCollections.list` | List expert collections |
+| 13 | GET | `/app/v3/api/ai/agents/{agentId}/growth` | `agents.growth.retrieve` | Retrieve per-agent growth (pet-raising) state |
+| 14 | POST | `/app/v3/api/ai/agents/{agentId}/growth/interactions` | `agents.growth.interactions.create` | Apply a pet-raising interaction to per-agent growth |
+| 15 | GET | `/app/v3/api/ai/agents/{agentId}/calls` | `agents.calls.list` | List structured agent calls |
+| 16 | POST | `/app/v3/api/ai/agents/{agentId}/calls` | `agents.calls.create` | Execute one structured agent call |
+| 17 | GET | `/app/v3/api/ai/agents/{agentId}/calls/{executionId}` | `agents.calls.retrieve` | Retrieve one structured agent call |
+| 18 | GET | `/app/v3/api/ai/agents/{agentId}/versions` | `agents.versions.list` | List agent versions |
+| 19 | POST | `/app/v3/api/ai/agents/{agentId}/versions` | `agents.versions.create` | Snapshot the current agent definition as a version |
+| 20 | GET | `/app/v3/api/ai/agents/{agentId}/versions/{versionId}` | `agents.versions.retrieve` | Retrieve one agent version |
+| 21 | POST | `/app/v3/api/ai/agents/{agentId}/versions/{versionId}/activate` | `agents.versions.activate` | Activate an agent version |
+| 22 | GET | `/app/v3/api/ai/usage/summary` | `agents.usage.summary.retrieve` | Aggregate usage totals |
+| 23 | GET | `/app/v3/api/ai/usage/records` | `agents.usage.records.list` | List usage records |
+| 24 | GET | `/app/v3/api/ai/webhooks` | `agents.webhooks.list` | List webhook subscriptions |
+| 25 | POST | `/app/v3/api/ai/webhooks` | `agents.webhooks.create` | Register a webhook subscription |
+| 26 | GET | `/app/v3/api/ai/webhooks/{webhookId}` | `agents.webhooks.retrieve` | Retrieve one webhook subscription |
+| 27 | DELETE | `/app/v3/api/ai/webhooks/{webhookId}` | `agents.webhooks.delete` | Delete a webhook subscription |
+| 28 | POST | `/app/v3/api/ai/webhooks/{webhookId}/test` | `agents.webhooks.test` | Send a signed test delivery |
+| 29 | GET | `/app/v3/api/ai/workspaces` | `agents.workspaces.list` | List Workspaces for the current user |
+| 30 | POST | `/app/v3/api/ai/workspaces` | `agents.workspaces.create` | Create a Workspace for the current user |
+| 31 | POST | `/app/v3/api/ai/workspaces/default` | `agents.workspaces.default` | Ensure the current user has a default Workspace |
+| 32 | GET | `/app/v3/api/ai/workspaces/{workspaceId}` | `agents.workspaces.retrieve` | Retrieve a Workspace owned by the current user |
+| 33 | PATCH | `/app/v3/api/ai/workspaces/{workspaceId}` | `agents.workspaces.update` | Update a Workspace owned by the current user |
+| 34 | DELETE | `/app/v3/api/ai/workspaces/{workspaceId}` | `agents.workspaces.delete` | Soft-delete an empty, non-default Workspace |
+| 35 | POST | `/app/v3/api/ai/workspaces/{workspaceId}/archive` | `agents.workspaces.archive` | Archive an empty, non-default Workspace |
+| 36 | GET | `/app/v3/api/ai/projects` | `agents.projects.list` | List agent projects for the current user |
+| 37 | POST | `/app/v3/api/ai/projects` | `agents.projects.create` | Create an agent project |
+| 38 | POST | `/app/v3/api/ai/projects/import` | `agents.projects.import` | Import or reopen a Workspace-scoped Drive sandbox project |
+| 39 | GET | `/app/v3/api/ai/projects/{projectId}` | `agents.projects.retrieve` | Retrieve an agent project |
+| 40 | PATCH | `/app/v3/api/ai/projects/{projectId}` | `agents.projects.update` | Update an agent project |
+| 41 | DELETE | `/app/v3/api/ai/projects/{projectId}` | `agents.projects.delete` | Soft-delete an agent project |
+| 42 | POST | `/app/v3/api/ai/projects/{projectId}/archive` | `agents.projects.archive` | Archive an agent project |
+| 43 | GET | `/app/v3/api/ai/projects/{projectId}/composition_slots` | `agents.projectCompositionSlots.list` | List composition slots for an agent project |
+| 44 | POST | `/app/v3/api/ai/projects/{projectId}/composition_slots` | `agents.projectCompositionSlots.create` | Add a composition slot to an agent project |
+| 45 | GET | `/app/v3/api/ai/projects/{projectId}/composition_slots/{slotId}` | `agents.projectCompositionSlots.retrieve` | Retrieve a project composition slot |
+| 46 | PATCH | `/app/v3/api/ai/projects/{projectId}/composition_slots/{slotId}` | `agents.projectCompositionSlots.update` | Update a project composition slot |
+| 47 | DELETE | `/app/v3/api/ai/projects/{projectId}/composition_slots/{slotId}` | `agents.projectCompositionSlots.delete` | Soft-delete a project composition slot |
+| 48 | GET | `/app/v3/api/ai/workspaces/{workspaceId}/sessions` | `agents.workspaceSessions.list` | List agent sessions for one workspace |
+| 49 | GET | `/app/v3/api/ai/projects/{projectId}/sessions` | `agents.projectSessions.list` | List agent sessions for one project |
+| 50 | POST | `/app/v3/api/ai/projects/{projectId}/sessions` | `agents.projectSessions.create` | Create an agent session in one project |
+| 51 | POST | `/app/v3/api/ai/projects/{projectId}/sessions/synchronize` | `agents.projectSessions.synchronize` | Synchronize provider Session inventory for one project |
+| 52 | GET | `/app/v3/api/ai/projects/{projectId}/sessions/{sessionId}` | `agents.projectSessions.retrieve` | Retrieve one project-scoped agent Session |
+| 53 | GET | `/app/v3/api/ai/session_activity_summaries` | `agents.sessionActivitySummaries.list` | List the authenticated owner's current Session activity snapshot |
+| 54 | GET | `/app/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.list` | List agent sessions for one managed agent |
+| 55 | POST | `/app/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.create` | Create a agent session for one managed agent |
+| 56 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/user_states` | `agents.sessionUserStates.list` | List per-user state for agent sessions owned by the authenticated user |
+| 57 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}` | `agents.sessions.retrieve` | Retrieve one agent session |
+| 58 | PATCH | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}` | `agents.sessions.update` | Rename or move one agent session |
+| 59 | DELETE | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}` | `agents.sessions.delete` | Soft delete one agent session |
+| 60 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/close` | `agents.sessions.close` | Close one agent session |
+| 61 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/user_state` | `agents.sessionUserStates.retrieve` | Retrieve the authenticated user's state for one agent session |
+| 62 | PATCH | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/user_state` | `agents.sessionUserStates.update` | Update the authenticated user's state for one agent session |
+| 63 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/item_feedback` | `agents.itemFeedback.list` | List item feedback for one agent session |
+| 64 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items` | `agents.sessionItems.list` | List ordered items for one agent session |
+| 65 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/synchronize` | `agents.sessionItems.synchronize` | Synchronize provider Session history for one Session |
+| 66 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}` | `agents.sessionItems.retrieve` | Retrieve one agent session item |
+| 67 | PATCH | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}/feedback` | `agents.itemFeedback.update` | Create, update, or clear feedback for one agent session item |
+| 68 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.list` | List durable turns for one agent session |
+| 69 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.stream` | Create one idempotent agent turn |
+| 70 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}` | `agents.turns.retrieve` | Retrieve one durable agent turn |
+| 71 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}/cancel` | `agents.turns.cancel` | Request cancellation of one agent turn |
+| 72 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue` | `agents.turnInputQueueEntries.list` | List durable queued Turn inputs for one Session |
+| 73 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue` | `agents.turnInputQueueEntries.create` | Persist one user input in the Session Turn queue |
+| 74 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/clear` | `agents.turnInputQueueEntries.clear` | Remove all non-executing inputs from the Session Turn queue |
+| 75 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/reorder` | `agents.turnInputQueueEntries.reorder` | Atomically reorder all non-executing inputs in the Session Turn queue |
+| 76 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/claim_next` | `agents.turnInputQueueEntries.claimNext` | Reconcile and lease the FIFO head when the Session has no active Turn |
+| 77 | PATCH | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}` | `agents.turnInputQueueEntries.update` | Update one non-executing queued Turn input |
+| 78 | DELETE | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}` | `agents.turnInputQueueEntries.delete` | Delete one non-executing queued Turn input |
+| 79 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}/fail` | `agents.turnInputQueueEntries.fail` | Mark one claimed queue entry failed and pause automatic execution |
+| 80 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}/retry` | `agents.turnInputQueueEntries.retry` | Reset one failed queued Turn input for an explicit retry |
+| 81 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.list` | List durable interactions for one agent session |
+| 82 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.create` | Create one durable typed or legacy agent interaction |
+| 83 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}` | `agents.interactions.retrieve` | Retrieve one durable agent interaction |
+| 84 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/claim` | `agents.interactions.claim` | Claim one pending agent interaction for exclusive resolution |
+| 85 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/approve` | `agents.interactions.approve` | Approve or reject one approval interaction |
+| 86 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/answer` | `agents.interactions.answer` | Answer or reject one user-question interaction |
+| 87 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/resolve` | `agents.interactions.resolve` | Resolve one typed agent interaction |
+| 88 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.list` | List resumable checkpoints for one agent session |
+| 89 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.create` | Create one bounded agent session checkpoint |
+| 90 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}` | `agents.checkpoints.retrieve` | Retrieve one agent session checkpoint |
+| 91 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/restore` | `agents.checkpoints.restore` | Restore one resumable agent session checkpoint |
+| 92 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/invalidate` | `agents.checkpoints.invalidate` | Invalidate one agent session checkpoint |
+| 93 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.list` | List runtime bindings for one agent session |
+| 94 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.create` | Create the current runtime binding for one agent session |
+| 95 | GET | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.retrieve` | Retrieve one agent session runtime binding |
+| 96 | PATCH | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.update` | Update one agent session runtime binding |
+| 97 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/activate` | `agents.sessionRuntimeBindings.activate` | Activate one agent session runtime binding as current |
+| 98 | POST | `/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/deactivate` | `agents.sessionRuntimeBindings.deactivate` | Deactivate one agent session runtime binding |
+| 99 | GET | `/app/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.list` | List scheduled tasks for one managed agent |
+| 100 | POST | `/app/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.create` | Create a scheduled task for one managed agent |
+| 101 | GET | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.retrieve` | Retrieve one scheduled task |
+| 102 | PUT | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.update` | Replace one scheduled task definition and execution policy |
+| 103 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/pause` | `agents.tasks.pause` | Pause future materialization for one scheduled task |
+| 104 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/resume` | `agents.tasks.resume` | Resume future materialization for one paused scheduled task |
+| 105 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/cancel` | `agents.tasks.cancel` | Cancel one scheduled task |
+| 106 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/execute` | `agents.tasks.execute` | Materialize one idempotent manual Run for an active scheduled task |
+| 107 | GET | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs` | `agents.taskRuns.list` | List Runs for one scheduled task using opaque keyset pagination |
+| 108 | GET | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}` | `agents.taskRuns.retrieve` | Retrieve one scheduled task Run |
+| 109 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/retry` | `agents.taskRuns.retry` | Create an idempotent business retry Run from a terminal Run |
+| 110 | POST | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/cancel` | `agents.taskRuns.cancel` | Cancel a pending Run or request cancellation and reconciliation for an active Run |
+| 111 | GET | `/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/attempts` | `agents.taskRunAttempts.list` | List execution Attempts for one scheduled task Run |
+| 112 | GET | `/app/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.list` | List composition slots for one managed agent |
+| 113 | POST | `/app/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.create` | Create a composition slot for one managed agent |
+| 114 | GET | `/app/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.retrieve` | Retrieve one managed agent composition slot |
+| 115 | PATCH | `/app/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.update` | Update one managed agent composition slot |
+| 116 | DELETE | `/app/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.delete` | Delete one managed agent composition slot |
+| 117 | GET | `/app/v3/api/ai/agent_engines` | `agents.agentEngines.list` | List canonical agent-engine catalog |
+| 118 | POST | `/app/v3/api/ai/model_configurations/apply` | `agents.modelConfigurations.apply` | Apply one unified model configuration to an Agent provider |
+| 119 | POST | `/app/v3/api/ai/model_selections/apply` | `agents.modelSelections.apply` | Apply a catalog or saved custom model selection to an Agent provider |
+| 120 | GET | `/app/v3/api/ai/model_configurations` | `agents.modelConfigurations.list` | List applied model configuration profiles |
+| 121 | GET | `/app/v3/api/ai/model_configurations/{engineId}/{profileId}` | `agents.modelConfigurations.retrieve` | Get one applied model configuration profile |
+| 122 | GET | `/app/v3/api/ai/model_configurations/{engineId}/config_file` | `agents.modelConfigurations.list` | Read the provider-native configuration file with credentials masked |
+| 123 | GET | `/app/v3/api/ai/model_configurations/{engineId}/{profileId}/status` | `agents.modelConfigurations.retrieve` | Read back the provider-native config state and detect drift |
+| 124 | POST | `/app/v3/api/ai/model_configurations/{engineId}/{profileId}/archive` | `agents.modelConfigurations.archive` | Archive a model configuration profile and dematerialize the provider config |
+| 125 | POST | `/app/v3/api/ai/model_configurations/migrate` | `agents.modelConfigurations.migrate` | Plan and execute a model configuration profile upgrade |
+| 126 | GET | `/app/v3/api/ai/mcp_servers` | `agents.mcpServers.list` | List MCP marketplace entries from agent composition slots |
+| 127 | GET | `/app/v3/api/ai/tools` | `agents.tools.list` | List media tool directory with effective tenant configuration |
+| 128 | POST | `/app/v3/api/ai/tools/{toolId}/invoke` | `agents.tools.invoke` | Invoke one media tool (optional saveToDrive persistence) |
+| 129 | GET | `/app/v3/api/ai/assets` | `agents.assets.list` | List generated media assets persisted to Drive |
+| 130 | GET | `/app/v3/api/ai/expert_divisions` | `experts.divisions.list` | List expert divisions |
+| 131 | GET | `/app/v3/api/ai/experts` | `experts.list` | List experts |
+| 132 | GET | `/app/v3/api/ai/experts/{slug}` | `experts.retrieve` | Retrieve one expert |
+| 133 | GET | `/app/v3/api/ai/expert_teams` | `expertTeams.list` | List expert teams |
+| 134 | GET | `/app/v3/api/ai/expert_teams/{teamId}` | `expertTeams.retrieve` | Retrieve one expert team |
+| 135 | GET | `/app/v3/api/ai/expert_personas` | `expertPersonas.list` | List expert personas for one locale |
+| 136 | GET | `/app/v3/api/ai/expert_collections` | `expertCollections.list` | List expert collections |
 
 ### 4.2 Backend API
 
@@ -313,52 +315,54 @@ Authority: [agents-open-api.openapi.yaml](../../../crates/sdkwork-intelligence-a
 | 8 | POST | `/agent/v3/api/ai/agents/{agentId}/provider_bindings/{bindingId}/activate` | `agents.providerBindings.activate` | Activate one managed agent provider binding |
 | 9 | POST | `/agent/v3/api/ai/agents/{agentId}/preview_responses` | `agents.previewResponses.create` | Create a preview response for one managed agent |
 | 10 | POST | `/agent/v3/api/ai/agents/{agentId}/prompt_optimizations` | `agents.promptOptimizations.create` | Create a prompt optimization for one managed agent |
-| 11 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.list` | List agent sessions for one managed agent |
-| 12 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.create` | Create a agent session for one managed agent |
-| 13 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}` | `agents.sessions.retrieve` | Retrieve one agent session |
-| 14 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/close` | `agents.sessions.close` | Close one agent session |
-| 15 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items` | `agents.sessionItems.list` | List ordered items for one agent session |
-| 16 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}` | `agents.sessionItems.retrieve` | Retrieve one agent session item |
-| 17 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.list` | List durable turns for one agent session |
-| 18 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.stream` | Create one idempotent agent turn |
-| 19 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}` | `agents.turns.retrieve` | Retrieve one durable agent turn |
-| 20 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}/cancel` | `agents.turns.cancel` | Request cancellation of one agent turn |
-| 21 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.list` | List durable interactions for one agent session |
-| 22 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.create` | Create one durable typed or legacy agent interaction |
-| 23 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}` | `agents.interactions.retrieve` | Retrieve one durable agent interaction |
-| 24 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/claim` | `agents.interactions.claim` | Claim one pending agent interaction for exclusive resolution |
-| 25 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/approve` | `agents.interactions.approve` | Approve or reject one approval interaction |
-| 26 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/answer` | `agents.interactions.answer` | Answer or reject one user-question interaction |
-| 27 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/resolve` | `agents.interactions.resolve` | Resolve one typed agent interaction |
-| 28 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.list` | List resumable checkpoints for one agent session |
-| 29 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.create` | Create one bounded agent session checkpoint |
-| 30 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}` | `agents.checkpoints.retrieve` | Retrieve one agent session checkpoint |
-| 31 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/restore` | `agents.checkpoints.restore` | Restore one resumable agent session checkpoint |
-| 32 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/invalidate` | `agents.checkpoints.invalidate` | Invalidate one agent session checkpoint |
-| 33 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.list` | List runtime bindings for one agent session |
-| 34 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.create` | Create the current runtime binding for one agent session |
-| 35 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.retrieve` | Retrieve one agent session runtime binding |
-| 36 | PATCH | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.update` | Update one agent session runtime binding |
-| 37 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/activate` | `agents.sessionRuntimeBindings.activate` | Activate one agent session runtime binding as current |
-| 38 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/deactivate` | `agents.sessionRuntimeBindings.deactivate` | Deactivate one agent session runtime binding |
-| 39 | GET | `/agent/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.list` | List scheduled tasks for one managed agent |
-| 40 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.create` | Create a scheduled task for one managed agent |
-| 41 | GET | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.retrieve` | Retrieve one scheduled task |
-| 42 | PUT | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.update` | Replace one scheduled task definition and execution policy |
-| 43 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/pause` | `agents.tasks.pause` | Pause future materialization for one scheduled task |
-| 44 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/resume` | `agents.tasks.resume` | Resume future materialization for one paused scheduled task |
-| 45 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/cancel` | `agents.tasks.cancel` | Cancel one scheduled task |
-| 46 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/execute` | `agents.tasks.execute` | Materialize one idempotent manual Run for an active scheduled task |
-| 47 | GET | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs` | `agents.taskRuns.list` | List Runs for one scheduled task using opaque keyset pagination |
-| 48 | GET | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}` | `agents.taskRuns.retrieve` | Retrieve one scheduled task Run |
-| 49 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/retry` | `agents.taskRuns.retry` | Create an idempotent business retry Run from a terminal Run |
-| 50 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/cancel` | `agents.taskRuns.cancel` | Cancel a pending Run or request cancellation and reconciliation for an active Run |
-| 51 | GET | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/attempts` | `agents.taskRunAttempts.list` | List execution Attempts for one scheduled task Run |
-| 52 | GET | `/agent/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.list` | List composition slots for one managed agent |
-| 53 | POST | `/agent/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.create` | Create a composition slot for one managed agent |
-| 54 | GET | `/agent/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.retrieve` | Retrieve one managed agent composition slot |
-| 55 | PATCH | `/agent/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.update` | Update one managed agent composition slot |
-| 56 | DELETE | `/agent/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.delete` | Delete one managed agent composition slot |
+| 11 | GET | `/agent/v3/api/ai/agents/{agentId}/growth` | `agents.growth.retrieve` | Retrieve per-agent growth (pet-raising) state |
+| 12 | POST | `/agent/v3/api/ai/agents/{agentId}/growth/interactions` | `agents.growth.interactions.create` | Apply a pet-raising interaction to per-agent growth |
+| 13 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.list` | List agent sessions for one managed agent |
+| 14 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions` | `agents.sessions.create` | Create a agent session for one managed agent |
+| 15 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}` | `agents.sessions.retrieve` | Retrieve one agent session |
+| 16 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/close` | `agents.sessions.close` | Close one agent session |
+| 17 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items` | `agents.sessionItems.list` | List ordered items for one agent session |
+| 18 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}` | `agents.sessionItems.retrieve` | Retrieve one agent session item |
+| 19 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.list` | List durable turns for one agent session |
+| 20 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns` | `agents.turns.stream` | Create one idempotent agent turn |
+| 21 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}` | `agents.turns.retrieve` | Retrieve one durable agent turn |
+| 22 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}/cancel` | `agents.turns.cancel` | Request cancellation of one agent turn |
+| 23 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.list` | List durable interactions for one agent session |
+| 24 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions` | `agents.interactions.create` | Create one durable typed or legacy agent interaction |
+| 25 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}` | `agents.interactions.retrieve` | Retrieve one durable agent interaction |
+| 26 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/claim` | `agents.interactions.claim` | Claim one pending agent interaction for exclusive resolution |
+| 27 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/approve` | `agents.interactions.approve` | Approve or reject one approval interaction |
+| 28 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/answer` | `agents.interactions.answer` | Answer or reject one user-question interaction |
+| 29 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/resolve` | `agents.interactions.resolve` | Resolve one typed agent interaction |
+| 30 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.list` | List resumable checkpoints for one agent session |
+| 31 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints` | `agents.checkpoints.create` | Create one bounded agent session checkpoint |
+| 32 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}` | `agents.checkpoints.retrieve` | Retrieve one agent session checkpoint |
+| 33 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/restore` | `agents.checkpoints.restore` | Restore one resumable agent session checkpoint |
+| 34 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/invalidate` | `agents.checkpoints.invalidate` | Invalidate one agent session checkpoint |
+| 35 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.list` | List runtime bindings for one agent session |
+| 36 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings` | `agents.sessionRuntimeBindings.create` | Create the current runtime binding for one agent session |
+| 37 | GET | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.retrieve` | Retrieve one agent session runtime binding |
+| 38 | PATCH | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}` | `agents.sessionRuntimeBindings.update` | Update one agent session runtime binding |
+| 39 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/activate` | `agents.sessionRuntimeBindings.activate` | Activate one agent session runtime binding as current |
+| 40 | POST | `/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/deactivate` | `agents.sessionRuntimeBindings.deactivate` | Deactivate one agent session runtime binding |
+| 41 | GET | `/agent/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.list` | List scheduled tasks for one managed agent |
+| 42 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks` | `agents.tasks.create` | Create a scheduled task for one managed agent |
+| 43 | GET | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.retrieve` | Retrieve one scheduled task |
+| 44 | PUT | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}` | `agents.tasks.update` | Replace one scheduled task definition and execution policy |
+| 45 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/pause` | `agents.tasks.pause` | Pause future materialization for one scheduled task |
+| 46 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/resume` | `agents.tasks.resume` | Resume future materialization for one paused scheduled task |
+| 47 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/cancel` | `agents.tasks.cancel` | Cancel one scheduled task |
+| 48 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/execute` | `agents.tasks.execute` | Materialize one idempotent manual Run for an active scheduled task |
+| 49 | GET | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs` | `agents.taskRuns.list` | List Runs for one scheduled task using opaque keyset pagination |
+| 50 | GET | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}` | `agents.taskRuns.retrieve` | Retrieve one scheduled task Run |
+| 51 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/retry` | `agents.taskRuns.retry` | Create an idempotent business retry Run from a terminal Run |
+| 52 | POST | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/cancel` | `agents.taskRuns.cancel` | Cancel a pending Run or request cancellation and reconciliation for an active Run |
+| 53 | GET | `/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/attempts` | `agents.taskRunAttempts.list` | List execution Attempts for one scheduled task Run |
+| 54 | GET | `/agent/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.list` | List composition slots for one managed agent |
+| 55 | POST | `/agent/v3/api/ai/agents/{agentId}/composition_slots` | `agents.compositionSlots.create` | Create a composition slot for one managed agent |
+| 56 | GET | `/agent/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.retrieve` | Retrieve one managed agent composition slot |
+| 57 | PATCH | `/agent/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.update` | Update one managed agent composition slot |
+| 58 | DELETE | `/agent/v3/api/ai/agents/{agentId}/composition_slots/{slotId}` | `agents.compositionSlots.delete` | Delete one managed agent composition slot |
 
 ## 5. Verification
 

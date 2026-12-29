@@ -11,9 +11,9 @@ use sdkwork_intelligence_agents_service::{
     AgentHttpState, AllowAllPolicyProvider, CloudRouterFirstTurnExecutor, ExternalMcpToolExecutor,
     GenerationsApiClient, GenerationsToolExecutor, IamGatedPolicyProvider, InMemoryAgentAuditSink,
     InMemoryAgentRepository, MediaToolExecutor, MediaToolInvocationService, MediaToolRegistry,
-    PostgresAgentCategoryStore, PostgresAgentConfigurationStore, PostgresExpertCatalogStore,
-    RoutedTurnExecutor, RuntimeFacadeTurnExecutor, SqlAgentAuditSink, SqlAgentRepository,
-    SyncPostgresAdapter, TurnToolDispatcher, TurnToolkitConfig,
+    PostgresAgentCategoryStore, PostgresAgentConfigurationStore, PostgresAgentGrowthStore,
+    PostgresExpertCatalogStore, RoutedTurnExecutor, RuntimeFacadeTurnExecutor, SqlAgentAuditSink,
+    SqlAgentRepository, SyncPostgresAdapter, TurnToolDispatcher, TurnToolkitConfig,
 };
 use std::sync::Arc;
 
@@ -198,10 +198,10 @@ fn memory_grounding_resolver(
             }
         }
         GroundingTransport::Http => {
-            let resolver =
-                sdkwork_agents_memory_bridge::MemoryGroundingResolverAdapter::from_env().map_err(
-                    |message| anyhow::anyhow!("agents memory grounding bootstrap failed: {message}"),
-                )?;
+            let resolver = sdkwork_agents_memory_bridge::MemoryGroundingResolverAdapter::from_env()
+                .map_err(|message| {
+                    anyhow::anyhow!("agents memory grounding bootstrap failed: {message}")
+                })?;
             tracing::info!(
                 mode = mode.as_str(),
                 env = sdkwork_agents_memory_bridge::MEMORY_BASE_URL_ENV,
@@ -392,6 +392,13 @@ fn production_postgres_agent_http_state(
     let agent_category_store = PostgresAgentCategoryStore::from_pool(configuration_pool.clone())
         .context("build agents category catalog store")?;
     state = state.with_agent_category_store(Arc::new(agent_category_store));
+
+    // Per-agent growth (pet-raising) state: tenant + organization + agent
+    // scoped in the canonical Agents database. AIoT and other consumers read
+    // and evolve it through the Agents growth API only.
+    let agent_growth_store = PostgresAgentGrowthStore::from_pool(configuration_pool.clone())
+        .context("build agents growth store")?;
+    state = state.with_agent_growth_store(Arc::new(agent_growth_store));
 
     // Expert catalog read model: the same canonical Agents database carries the
     // expert agents, divisions, teams and personas. The whole published catalog

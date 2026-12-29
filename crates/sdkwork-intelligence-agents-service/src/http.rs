@@ -1,5 +1,6 @@
 mod admin;
 mod agent_categories;
+mod agent_growth;
 mod context;
 mod expert_catalog;
 mod expert_data_templates;
@@ -1766,6 +1767,10 @@ pub struct AgentHttpState {
     /// store is installed by the kernel bridge for server-authoritative
     /// deployments.
     pub(crate) agent_category_store: Arc<dyn crate::agent_category::AgentCategoryStore>,
+    /// Per-agent growth (pet-raising) store owned by Agents. Local development
+    /// and contract tests use the bounded in-memory fallback; server
+    /// deployments install the authoritative store through this state.
+    pub(crate) agent_growth_store: Arc<dyn crate::AgentGrowthStore>,
     /// Expert catalog read model (expert agents, divisions, teams, personas).
     /// The in-memory store keeps local development and contract tests
     /// self-contained; the PostgreSQL-backed store is installed by the kernel
@@ -1834,6 +1839,7 @@ impl AgentHttpState {
             provider_session_cwd_resolver: None,
             media_tool_invocation: None,
             agent_category_store: Arc::new(crate::agent_category::InMemoryAgentCategoryStore::new()),
+            agent_growth_store: Arc::new(crate::InMemoryAgentGrowthStore::new()),
             expert_catalog_store: Arc::new(crate::expert_catalog::InMemoryExpertCatalogStore::new()),
             #[cfg(feature = "postgres-sync")]
             expert_catalog_refresher: None,
@@ -1903,6 +1909,15 @@ impl AgentHttpState {
         store: Arc<dyn crate::agent_category::AgentCategoryStore>,
     ) -> Self {
         self.agent_category_store = store;
+        self
+    }
+
+    /// Installs the per-agent growth store.
+    pub fn with_agent_growth_store(
+        mut self,
+        store: Arc<dyn crate::AgentGrowthStore>,
+    ) -> Self {
+        self.agent_growth_store = store;
         self
     }
 
@@ -3351,7 +3366,7 @@ async fn remote_list_devices(
         .list()
         .into_iter()
         .filter(|device| {
-            device.principal == caller
+            device.principal.same_owner(&caller)
                 && device.descriptor.role == sdkwork_agents_remote_transport::DeviceRole::Host
         })
         .map(|device| {
@@ -3402,7 +3417,7 @@ async fn remote_get_device(
         registry
             .get(&device_id)
             .ok()
-            .filter(|device| device.principal == caller)
+            .filter(|device| device.principal.same_owner(&caller))
     };
     let Some(device) = device else {
         return remote_device_absent();
@@ -3440,7 +3455,7 @@ async fn remote_delete_device(
     // A device registered to another principal is reported as absent so the
     // endpoint cannot be used to probe for foreign device ids.
     match registry.get(&device_id) {
-        Ok(device) if device.principal == caller => {}
+        Ok(device) if device.principal.same_owner(&caller) => {}
         Ok(_) => return remote_device_absent(),
         Err(error) => return remote_transport_error_response(error),
     }
@@ -3862,6 +3877,7 @@ pub fn build_app_routes() -> Router<AgentHttpState> {
             get(app_list_tool_assets),
         )
         .merge(expert_catalog::routes())
+        .merge(agent_growth::app_routes())
         .layer(axum::middleware::from_fn(
             middleware::reject_client_scope_selectors,
         ))
@@ -3896,6 +3912,7 @@ pub fn build_open_routes() -> Router<AgentHttpState> {
             "/agent/v3/api/ai/agents/{agentId}/prompt_optimizations",
             post(open_create_prompt_optimization),
         )
+        .merge(agent_growth::open_routes())
         .route(
             "/agent/v3/api/ai/agents/{agentId}/composition_slots",
             get(backend_list_composition_slots).post(backend_create_composition_slot),

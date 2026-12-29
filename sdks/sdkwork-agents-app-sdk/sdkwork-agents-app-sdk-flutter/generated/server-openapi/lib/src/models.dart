@@ -12,6 +12,362 @@ List<dynamic>? _sdkworkAsList(dynamic value) {
   return value is List ? value : null;
 }
 
+class AgentGrowthState {
+  final String tenantId;
+  final String organizationId;
+  final String agentId;
+  final String stage;
+  final int level;
+  final String experiencePoints;
+  final int satiety;
+  final int energy;
+  final int mood;
+  final int hygiene;
+  final int health;
+  final int affection;
+  final List<String> traits;
+  final String? lastInteractionAt;
+  final String? evolvedAt;
+  final String createdAt;
+  final String updatedAt;
+  final String version;
+
+  AgentGrowthState({
+    required this.tenantId,
+    required this.organizationId,
+    required this.agentId,
+    required this.stage,
+    required this.level,
+    required this.experiencePoints,
+    required this.satiety,
+    required this.energy,
+    required this.mood,
+    required this.hygiene,
+    required this.health,
+    required this.affection,
+    required this.traits,
+    required this.lastInteractionAt,
+    required this.evolvedAt,
+    required this.createdAt,
+    required this.updatedAt,
+    required this.version
+  });
+
+  factory AgentGrowthState.fromJson(Map<String, dynamic> json) {
+    return AgentGrowthState(
+      tenantId: (() {
+        final value = json['tenantId']?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthState.tenantId is required');
+        }
+        return value;
+      })(),
+      organizationId: (() {
+        final value = json['organizationId']?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthState.organizationId is required');
+        }
+        return value;
+      })(),
+      agentId: (() {
+        final value = json['agentId']?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthState.agentId is required');
+        }
+        return value;
+      })(),
+      stage: (() {
+        final value = json['stage']?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthState.stage is required');
+        }
+        return value;
+      })(),
+      level: (() {
+        final value = json['level'];
+        if (value is! int) {
+          throw FormatException('AgentGrowthState.level is required');
+        }
+        return value;
+      })(),
+      experiencePoints: (() {
+        final value = json['experiencePoints']?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthState.experiencePoints is required');
+        }
+        return value;
+      })(),
+      satiety: (() {
+        final value = json['satiety'];
+        if (value is! int) {
+          throw FormatException('AgentGrowthState.satiety is required');
+        }
+        return value;
+      })(),
+      energy: (() {
+        final value = json['energy'];
+        if (value is! int) {
+          throw FormatException('AgentGrowthState.energy is required');
+        }
+        return value;
+      })(),
+      mood: (() {
+        final value = json['mood'];
+        if (value is! int) {
+          throw FormatException('AgentGrowthState.mood is required');
+        }
+        return value;
+      })(),
+      hygiene: (() {
+        final value = json['hygiene'];
+        if (value is! int) {
+          throw FormatException('AgentGrowthState.hygiene is required');
+        }
+        return value;
+      })(),
+      health: (() {
+        final value = json['health'];
+        if (value is! int) {
+          throw FormatException('AgentGrowthState.health is required');
+        }
+        return value;
+      })(),
+      affection: (() {
+        final value = json['affection'];
+        if (value is! int) {
+          throw FormatException('AgentGrowthState.affection is required');
+        }
+        return value;
+      })(),
+      traits: (() {
+        final list = _sdkworkAsList(json['traits']);
+        if (list == null) {
+          throw FormatException('AgentGrowthState.traits is required');
+        }
+        return list
+            .map((item) => item?.toString())
+            .whereType<String>()
+            .toList();
+      })(),
+      lastInteractionAt: (() {
+        if (!json.containsKey('lastInteractionAt')) {
+          throw FormatException('AgentGrowthState.lastInteractionAt is required');
+        }
+        final _sdkworkRequiredValue = json['lastInteractionAt'];
+        if (_sdkworkRequiredValue == null) {
+          return null;
+        }
+        return (() {
+        final value = _sdkworkRequiredValue?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthState.lastInteractionAt is required');
+        }
+        return value;
+      })();
+      })(),
+      evolvedAt: (() {
+        if (!json.containsKey('evolvedAt')) {
+          throw FormatException('AgentGrowthState.evolvedAt is required');
+        }
+        final _sdkworkRequiredValue = json['evolvedAt'];
+        if (_sdkworkRequiredValue == null) {
+          return null;
+        }
+        return (() {
+        final value = _sdkworkRequiredValue?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthState.evolvedAt is required');
+        }
+        return value;
+      })();
+      })(),
+      createdAt: (() {
+        final value = json['createdAt']?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthState.createdAt is required');
+        }
+        return value;
+      })(),
+      updatedAt: (() {
+        final value = json['updatedAt']?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthState.updatedAt is required');
+        }
+        return value;
+      })(),
+      version: (() {
+        final value = json['version']?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthState.version is required');
+        }
+        return value;
+      })()
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'tenantId': tenantId,
+      'organizationId': organizationId,
+      'agentId': agentId,
+      'stage': stage,
+      'level': level,
+      'experiencePoints': experiencePoints,
+      'satiety': satiety,
+      'energy': energy,
+      'mood': mood,
+      'hygiene': hygiene,
+      'health': health,
+      'affection': affection,
+      'traits': traits.map((item) => item).toList(),
+      'lastInteractionAt': lastInteractionAt,
+      'evolvedAt': evolvedAt,
+      'createdAt': createdAt,
+      'updatedAt': updatedAt,
+      'version': version,
+    };
+  }
+}
+
+class AgentGrowthStateResponse {
+  final int code;
+  final dynamic data;
+  final String traceId;
+
+  AgentGrowthStateResponse({
+    required this.code,
+    required this.data,
+    required this.traceId
+  });
+
+  factory AgentGrowthStateResponse.fromJson(Map<String, dynamic> json) {
+    return AgentGrowthStateResponse(
+      code: (() {
+        final value = json['code'];
+        if (value is! int) {
+          throw FormatException('AgentGrowthStateResponse.code is required');
+        }
+        return value;
+      })(),
+      data: (() {
+        final map = _sdkworkAsMap(json['data']);
+        if (map == null) {
+          throw FormatException('AgentGrowthStateResponse.data is required');
+        }
+        return map;
+      })(),
+      traceId: (() {
+        final value = json['traceId']?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthStateResponse.traceId is required');
+        }
+        return value;
+      })()
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'code': code,
+      'data': data,
+      'traceId': traceId,
+    };
+  }
+}
+
+class AgentGrowthInteractionRequest {
+  final String kind;
+  final String? idempotencyKey;
+  final String? source;
+  final List<String>? traits;
+
+  AgentGrowthInteractionRequest({
+    required this.kind,
+    this.idempotencyKey,
+    this.source,
+    this.traits
+  });
+
+  factory AgentGrowthInteractionRequest.fromJson(Map<String, dynamic> json) {
+    return AgentGrowthInteractionRequest(
+      kind: (() {
+        final value = json['kind']?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthInteractionRequest.kind is required');
+        }
+        return value;
+      })(),
+      idempotencyKey: json['idempotencyKey']?.toString(),
+      source: json['source']?.toString(),
+      traits: (() {
+        final list = _sdkworkAsList(json['traits']);
+        if (list == null) {
+          return null;
+        }
+        return list
+            .map((item) => item?.toString())
+            .whereType<String>()
+            .toList();
+      })()
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'kind': kind,
+      'idempotencyKey': idempotencyKey,
+      'source': source,
+      'traits': traits?.map((item) => item).toList(),
+    };
+  }
+}
+
+class AgentGrowthInteractionResponse {
+  final int code;
+  final dynamic data;
+  final String traceId;
+
+  AgentGrowthInteractionResponse({
+    required this.code,
+    required this.data,
+    required this.traceId
+  });
+
+  factory AgentGrowthInteractionResponse.fromJson(Map<String, dynamic> json) {
+    return AgentGrowthInteractionResponse(
+      code: (() {
+        final value = json['code'];
+        if (value is! int) {
+          throw FormatException('AgentGrowthInteractionResponse.code is required');
+        }
+        return value;
+      })(),
+      data: (() {
+        final map = _sdkworkAsMap(json['data']);
+        if (map == null) {
+          throw FormatException('AgentGrowthInteractionResponse.data is required');
+        }
+        return map;
+      })(),
+      traceId: (() {
+        final value = json['traceId']?.toString();
+        if (value == null) {
+          throw FormatException('AgentGrowthInteractionResponse.traceId is required');
+        }
+        return value;
+      })()
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return <String, dynamic>{
+      'code': code,
+      'data': data,
+      'traceId': traceId,
+    };
+  }
+}
+
 class MediaToolDirectoryResponse {
   final int code;
   final dynamic data;

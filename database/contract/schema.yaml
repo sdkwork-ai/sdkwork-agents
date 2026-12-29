@@ -2,7 +2,7 @@ schema_version: 1
 kind: sdkwork.database.schema
 database_role: authoritative-server
 module_id: agents
-contract_version: 7.10.0
+contract_version: 7.11.0
 owner_team: agents-platform
 compliance_level: L2
 engines:
@@ -281,6 +281,30 @@ tables:
     description: Locale-specific expert-category display text. One row per
       `(category_code, locale, field_name)`; the base category row keeps the
       default-locale display as the fallback.
+  - name: ai_agent_growth_state
+    profile: tenant_entity
+    lifecycle_status: active
+    owner: agents-platform
+    description: Reusable per-agent pet-raising growth state (stage, level,
+      experience, needs, traits, optimistic-concurrency version) keyed by
+      `(tenant_id, organization_id, agent_id)`. Hardware/device ids are never
+      stored; electronic pets, simulated characters, assistants, and
+      hardware-bound agents share the same agent-scoped growth row.
+  - name: ai_agent_automation_task
+    profile: operational_state
+    lifecycle_status: active
+    owner: agents-platform
+    description: Cloud automation task compatible with the sdkwork-birdcoder2 client `schedule` storage domain v3 (compatible v1/v2). Stores seven timing kinds, session target kinds, task-embedded delivery history, server next-fire cursor, and scheduling policy.
+  - name: ai_agent_automation_run
+    profile: operational_state
+    lifecycle_status: active
+    owner: agents-platform
+    description: One logical cloud automation occurrence or manual/source/retry trigger with idempotency identity, delivery target, lease, fencing, and reconciliation state.
+  - name: ai_agent_automation_run_attempt
+    profile: operational_state
+    lifecycle_status: active
+    owner: agents-platform
+    description: One infrastructure delivery attempt for an automation run with worker, hashed lease token, fencing token, and bounded diagnostics.
   - name: ai_expert_team
     profile: tenant_entity
     lifecycle_status: active
