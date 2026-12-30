@@ -109,7 +109,7 @@ are indexed with GIN for role-membership filtering.
 This module is in **initialization state** for greenfield deployments:
 
 1. **Baseline** — `database/ddl/baseline/{engine}/0001_agents_baseline.sql` contains the full DDL snapshot.
-2. **Migrations** — `database/migrations/{engine}/` carries the documented ordered catch-up set so shared development schemas converge on the folded baseline; fresh baseline installs no-op them through `IF NOT EXISTS`.
+2. **Migrations** - `database/migrations/{engine}/` carries 48 ordered incremental migration(s); the committed baseline plus these migrations replay to the current contract.
 3. **Drift** — run `pnpm db:drift:check` before release.
 
 
