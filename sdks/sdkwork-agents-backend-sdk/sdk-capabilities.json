@@ -1,0 +1,1237 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.sdk.capabilities",
+  "templateVersion": "1",
+  "sourceFingerprint": "sha256:0f2889c7ee6e5ffe7e3c01d4d8f0348fd812d46ab0f4eb40b93531af42278c0f",
+  "generatedBy": "sdkwork-specs/tools/sync-sdk-docs.mjs",
+  "sdkFamily": "sdkwork-agents-backend-sdk",
+  "sdkName": "sdkwork-agents-backend-sdk",
+  "title": "SDKWork Agent Business Backend API",
+  "sdkOwner": "sdkwork-agents",
+  "apiAuthority": "sdkwork-agents-backend-api",
+  "apiPrefix": "/backend/v3/api",
+  "surface": "backend-api",
+  "protocol": "http-openapi",
+  "authModes": [
+    "dual-token"
+  ],
+  "primaryClient": "SdkworkBackendClient",
+  "packageName": "@sdkwork/agents-backend-sdk",
+  "languages": [
+    {
+      "language": "typescript",
+      "packageName": "@sdkwork/agents-backend-sdk",
+      "transportPackageName": "sdkwork-agents-backend-sdk-generated-typescript",
+      "workspace": "sdkwork-agents-backend-sdk-typescript",
+      "generatedOutput": "sdkwork-agents-backend-sdk-typescript/generated/server-openapi",
+      "generatedReadme": "sdkwork-agents-backend-sdk-typescript/generated/server-openapi/README.md",
+      "install": "npm install @sdkwork/agents-backend-sdk",
+      "status": "materialized",
+      "version": "0.1.0"
+    }
+  ],
+  "resources": [
+    {
+      "name": "ai.agentCategories",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agentCategories.list",
+          "callPath": "ai.agentCategories.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agent_categories",
+          "auth": "dual-token",
+          "summary": "List managed agent categories (admin)"
+        },
+        {
+          "operationId": "agentCategories.bulkStatus",
+          "callPath": "ai.agentCategories.bulkStatus",
+          "action": "bulkStatus",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agent_categories/bulk_status",
+          "auth": "dual-token",
+          "summary": "Bulk-update agent category statuses (admin)"
+        },
+        {
+          "operationId": "agentCategories.update",
+          "callPath": "ai.agentCategories.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/ai/agent_categories/{categoryCode}",
+          "auth": "dual-token",
+          "summary": "Upsert one managed agent category (admin)"
+        },
+        {
+          "operationId": "agentCategories.delete",
+          "callPath": "ai.agentCategories.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/ai/agent_categories/{categoryCode}",
+          "auth": "dual-token",
+          "summary": "Soft-delete one managed agent category (admin)"
+        },
+        {
+          "operationId": "agentCategories.move",
+          "callPath": "ai.agentCategories.move",
+          "action": "move",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agent_categories/{categoryCode}/move",
+          "auth": "dual-token",
+          "summary": "Move one managed agent category among its siblings (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agentCategories.public",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agentCategories.public.list",
+          "callPath": "ai.agentCategories.public.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agent_categories/public",
+          "auth": "dual-token",
+          "summary": "List public-market expert categories (admin)"
+        },
+        {
+          "operationId": "agentCategories.public.import",
+          "callPath": "ai.agentCategories.public.import",
+          "action": "import",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agent_categories/public/{categoryCode}/import",
+          "auth": "dual-token",
+          "summary": "Import one public-market expert category (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agentCategories.templates",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agentCategories.templates.retrieve",
+          "callPath": "ai.agentCategories.templates.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agent_categories/templates",
+          "auth": "dual-token",
+          "summary": "Retrieve expert category templates (admin)"
+        },
+        {
+          "operationId": "agentCategories.templates.apply",
+          "callPath": "ai.agentCategories.templates.apply",
+          "action": "apply",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agent_categories/templates/{templateCode}/apply",
+          "auth": "dual-token",
+          "summary": "Apply an expert category template (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.list",
+          "callPath": "ai.agents.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents",
+          "auth": "dual-token",
+          "summary": "List managed agents for backend administration"
+        },
+        {
+          "operationId": "agents.create",
+          "callPath": "ai.agents.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents",
+          "auth": "dual-token",
+          "summary": "Create a managed agent"
+        },
+        {
+          "operationId": "agents.retrieve",
+          "callPath": "ai.agents.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one managed agent"
+        },
+        {
+          "operationId": "agents.update",
+          "callPath": "ai.agents.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/backend/v3/api/ai/agents/{agentId}",
+          "auth": "dual-token",
+          "summary": "Update one managed agent"
+        },
+        {
+          "operationId": "agents.bulkStatus",
+          "callPath": "ai.agents.bulkStatus",
+          "action": "bulkStatus",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/bulk_status",
+          "auth": "dual-token",
+          "summary": "Bulk-update managed agent statuses"
+        },
+        {
+          "operationId": "agents.restore",
+          "callPath": "ai.agents.restore",
+          "action": "restore",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/restore",
+          "auth": "dual-token",
+          "summary": "Restore one soft-deleted managed agent"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.auditEvents",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.auditEvents.list",
+          "callPath": "ai.agents.auditEvents.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/audit_events",
+          "auth": "dual-token",
+          "summary": "List managed agent audit events"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.checkpoints",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.checkpoints.list",
+          "callPath": "ai.agents.checkpoints.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints",
+          "auth": "dual-token",
+          "summary": "List resumable checkpoints for one agent session"
+        },
+        {
+          "operationId": "agents.checkpoints.create",
+          "callPath": "ai.agents.checkpoints.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints",
+          "auth": "dual-token",
+          "summary": "Create one bounded agent session checkpoint"
+        },
+        {
+          "operationId": "agents.checkpoints.retrieve",
+          "callPath": "ai.agents.checkpoints.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one agent session checkpoint"
+        },
+        {
+          "operationId": "agents.checkpoints.restore",
+          "callPath": "ai.agents.checkpoints.restore",
+          "action": "restore",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/restore",
+          "auth": "dual-token",
+          "summary": "Restore one resumable agent session checkpoint"
+        },
+        {
+          "operationId": "agents.checkpoints.invalidate",
+          "callPath": "ai.agents.checkpoints.invalidate",
+          "action": "invalidate",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/invalidate",
+          "auth": "dual-token",
+          "summary": "Invalidate one agent session checkpoint"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.compositionSlots",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.compositionSlots.list",
+          "callPath": "ai.agents.compositionSlots.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/composition_slots",
+          "auth": "dual-token",
+          "summary": "List composition slots for one managed agent"
+        },
+        {
+          "operationId": "agents.compositionSlots.create",
+          "callPath": "ai.agents.compositionSlots.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/composition_slots",
+          "auth": "dual-token",
+          "summary": "Create a composition slot for one managed agent"
+        },
+        {
+          "operationId": "agents.compositionSlots.retrieve",
+          "callPath": "ai.agents.compositionSlots.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/composition_slots/{slotId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one managed agent composition slot"
+        },
+        {
+          "operationId": "agents.compositionSlots.update",
+          "callPath": "ai.agents.compositionSlots.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/backend/v3/api/ai/agents/{agentId}/composition_slots/{slotId}",
+          "auth": "dual-token",
+          "summary": "Update one managed agent composition slot"
+        },
+        {
+          "operationId": "agents.compositionSlots.delete",
+          "callPath": "ai.agents.compositionSlots.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/ai/agents/{agentId}/composition_slots/{slotId}",
+          "auth": "dual-token",
+          "summary": "Delete one managed agent composition slot"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.expertCollections",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.expertCollections.list",
+          "callPath": "ai.agents.expertCollections.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/expert_collections",
+          "auth": "dual-token",
+          "summary": "List expert collections (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.expertPersonas",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.expertPersonas.list",
+          "callPath": "ai.agents.expertPersonas.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/expert_personas",
+          "auth": "dual-token",
+          "summary": "List expert personas for one locale (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.experts",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.experts.list",
+          "callPath": "ai.agents.experts.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/experts",
+          "auth": "dual-token",
+          "summary": "List experts (admin)"
+        },
+        {
+          "operationId": "agents.experts.retrieve",
+          "callPath": "ai.agents.experts.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/experts/{slug}",
+          "auth": "dual-token",
+          "summary": "Retrieve one expert (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.experts.divisions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.experts.divisions.list",
+          "callPath": "ai.agents.experts.divisions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/expert_divisions",
+          "auth": "dual-token",
+          "summary": "List expert catalog divisions (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.experts.public",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.experts.public.list",
+          "callPath": "ai.agents.experts.public.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/experts/public",
+          "auth": "dual-token",
+          "summary": "List public-market experts (admin)"
+        },
+        {
+          "operationId": "agents.experts.public.import",
+          "callPath": "ai.agents.experts.public.import",
+          "action": "import",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/experts/public/{slug}/import",
+          "auth": "dual-token",
+          "summary": "Import one public-market expert (admin)"
+        },
+        {
+          "operationId": "agents.experts.public.publish",
+          "callPath": "ai.agents.experts.public.publish",
+          "action": "publish",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/experts/public/{slug}/publish",
+          "auth": "dual-token",
+          "summary": "Publish one organization expert to the public market (admin)"
+        },
+        {
+          "operationId": "agents.experts.public.unpublish",
+          "callPath": "ai.agents.experts.public.unpublish",
+          "action": "unpublish",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/experts/public/{slug}/unpublish",
+          "auth": "dual-token",
+          "summary": "Unpublish one organization expert from the public market (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.experts.public.publications",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.experts.public.publications.list",
+          "callPath": "ai.agents.experts.public.publications.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/experts/public/publications",
+          "auth": "dual-token",
+          "summary": "List organization public-market expert publications (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.experts.summary",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.experts.summary.retrieve",
+          "callPath": "ai.agents.experts.summary.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/experts/summary",
+          "auth": "dual-token",
+          "summary": "Summarize experts (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.expertTeamRoles",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.expertTeamRoles.update",
+          "callPath": "ai.agents.expertTeamRoles.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/ai/expert_teams/{teamId}/roles",
+          "auth": "dual-token",
+          "summary": "Replace the IAM roles of one expert team (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.expertTeams",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.expertTeams.list",
+          "callPath": "ai.agents.expertTeams.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/expert_teams",
+          "auth": "dual-token",
+          "summary": "List expert teams (admin)"
+        },
+        {
+          "operationId": "agents.expertTeams.create",
+          "callPath": "ai.agents.expertTeams.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/expert_teams",
+          "auth": "dual-token",
+          "summary": "Create one expert team (admin)"
+        },
+        {
+          "operationId": "agents.expertTeams.retrieve",
+          "callPath": "ai.agents.expertTeams.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/expert_teams/{teamId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one expert team (admin)"
+        },
+        {
+          "operationId": "agents.expertTeams.update",
+          "callPath": "ai.agents.expertTeams.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/ai/expert_teams/{teamId}",
+          "auth": "dual-token",
+          "summary": "Replace one expert team (admin)"
+        },
+        {
+          "operationId": "agents.expertTeams.delete",
+          "callPath": "ai.agents.expertTeams.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/ai/expert_teams/{teamId}",
+          "auth": "dual-token",
+          "summary": "Delete one expert team (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.featuredShelves",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.featuredShelves.list",
+          "callPath": "ai.agents.featuredShelves.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/experts/featured_shelves",
+          "auth": "dual-token",
+          "summary": "List curated expert shelves (admin)"
+        },
+        {
+          "operationId": "agents.featuredShelves.update",
+          "callPath": "ai.agents.featuredShelves.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}",
+          "auth": "dual-token",
+          "summary": "Place or replace one curated expert shelf (admin)"
+        },
+        {
+          "operationId": "agents.featuredShelves.delete",
+          "callPath": "ai.agents.featuredShelves.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/backend/v3/api/experts/featured_shelves/{scope}/{shelfCode}",
+          "auth": "dual-token",
+          "summary": "Remove one curated expert shelf (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.featuredShelves.public",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.featuredShelves.public.list",
+          "callPath": "ai.agents.featuredShelves.public.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/experts/featured_shelves/public",
+          "auth": "dual-token",
+          "summary": "List public-market curated expert shelves (admin)"
+        },
+        {
+          "operationId": "agents.featuredShelves.public.import",
+          "callPath": "ai.agents.featuredShelves.public.import",
+          "action": "import",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/experts/featured_shelves/public/{shelfCode}/import",
+          "auth": "dual-token",
+          "summary": "Import one public-market curated expert shelf (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.interactions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.interactions.list",
+          "callPath": "ai.agents.interactions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions",
+          "auth": "dual-token",
+          "summary": "List durable interactions for one agent session"
+        },
+        {
+          "operationId": "agents.interactions.create",
+          "callPath": "ai.agents.interactions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions",
+          "auth": "dual-token",
+          "summary": "Create one durable typed or legacy agent interaction"
+        },
+        {
+          "operationId": "agents.interactions.retrieve",
+          "callPath": "ai.agents.interactions.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one durable agent interaction"
+        },
+        {
+          "operationId": "agents.interactions.claim",
+          "callPath": "ai.agents.interactions.claim",
+          "action": "claim",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/claim",
+          "auth": "dual-token",
+          "summary": "Claim one pending agent interaction for exclusive resolution"
+        },
+        {
+          "operationId": "agents.interactions.approve",
+          "callPath": "ai.agents.interactions.approve",
+          "action": "approve",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/approve",
+          "auth": "dual-token",
+          "summary": "Approve or reject one approval interaction"
+        },
+        {
+          "operationId": "agents.interactions.answer",
+          "callPath": "ai.agents.interactions.answer",
+          "action": "answer",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/answer",
+          "auth": "dual-token",
+          "summary": "Answer or reject one user-question interaction"
+        },
+        {
+          "operationId": "agents.interactions.resolve",
+          "callPath": "ai.agents.interactions.resolve",
+          "action": "resolve",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/resolve",
+          "auth": "dual-token",
+          "summary": "Resolve one typed agent interaction"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.organizationSessions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.organizationSessions.list",
+          "callPath": "ai.agents.organizationSessions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/sessions",
+          "auth": "dual-token",
+          "summary": "List managed agent sessions for the verified organization"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.providerBindings",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.providerBindings.list",
+          "callPath": "ai.agents.providerBindings.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/provider_bindings",
+          "auth": "dual-token",
+          "summary": "List provider bindings for one managed agent"
+        },
+        {
+          "operationId": "agents.providerBindings.create",
+          "callPath": "ai.agents.providerBindings.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/provider_bindings",
+          "auth": "dual-token",
+          "summary": "Create a provider binding for one managed agent"
+        },
+        {
+          "operationId": "agents.providerBindings.activate",
+          "callPath": "ai.agents.providerBindings.activate",
+          "action": "activate",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/provider_bindings/{bindingId}/activate",
+          "auth": "dual-token",
+          "summary": "Activate one managed agent provider binding"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.sessionItems",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.sessionItems.list",
+          "callPath": "ai.agents.sessionItems.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items",
+          "auth": "dual-token",
+          "summary": "List ordered items for one agent session"
+        },
+        {
+          "operationId": "agents.sessionItems.retrieve",
+          "callPath": "ai.agents.sessionItems.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one agent session item"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.sessionRuntimeBindings",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.sessionRuntimeBindings.list",
+          "callPath": "ai.agents.sessionRuntimeBindings.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings",
+          "auth": "dual-token",
+          "summary": "List runtime bindings for one agent session"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.create",
+          "callPath": "ai.agents.sessionRuntimeBindings.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings",
+          "auth": "dual-token",
+          "summary": "Create the current runtime binding for one agent session"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.retrieve",
+          "callPath": "ai.agents.sessionRuntimeBindings.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one agent session runtime binding"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.update",
+          "callPath": "ai.agents.sessionRuntimeBindings.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}",
+          "auth": "dual-token",
+          "summary": "Update one agent session runtime binding"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.activate",
+          "callPath": "ai.agents.sessionRuntimeBindings.activate",
+          "action": "activate",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/activate",
+          "auth": "dual-token",
+          "summary": "Activate one agent session runtime binding as current"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.deactivate",
+          "callPath": "ai.agents.sessionRuntimeBindings.deactivate",
+          "action": "deactivate",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/deactivate",
+          "auth": "dual-token",
+          "summary": "Deactivate one agent session runtime binding"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.sessions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.sessions.list",
+          "callPath": "ai.agents.sessions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions",
+          "auth": "dual-token",
+          "summary": "List agent sessions for one managed agent"
+        },
+        {
+          "operationId": "agents.sessions.create",
+          "callPath": "ai.agents.sessions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions",
+          "auth": "dual-token",
+          "summary": "Create a agent session for one managed agent"
+        },
+        {
+          "operationId": "agents.sessions.retrieve",
+          "callPath": "ai.agents.sessions.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one agent session"
+        },
+        {
+          "operationId": "agents.sessions.close",
+          "callPath": "ai.agents.sessions.close",
+          "action": "close",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/close",
+          "auth": "dual-token",
+          "summary": "Close one agent session"
+        },
+        {
+          "operationId": "agents.sessions.archive",
+          "callPath": "ai.agents.sessions.archive",
+          "action": "archive",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/archive",
+          "auth": "dual-token",
+          "summary": "Archive one agent session"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.status",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.status.create",
+          "callPath": "ai.agents.status.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/status",
+          "auth": "dual-token",
+          "summary": "Update managed agent status"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.summary",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.summary.retrieve",
+          "callPath": "ai.agents.summary.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/summary",
+          "auth": "dual-token",
+          "summary": "Summarize managed agents for backend administration"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.taskRunAttempts",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.taskRunAttempts.list",
+          "callPath": "ai.agents.taskRunAttempts.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/attempts",
+          "auth": "dual-token",
+          "summary": "List execution Attempts for one scheduled task Run"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.taskRuns",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.taskRuns.list",
+          "callPath": "ai.agents.taskRuns.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs",
+          "auth": "dual-token",
+          "summary": "List Runs for one scheduled task using opaque keyset pagination"
+        },
+        {
+          "operationId": "agents.taskRuns.retrieve",
+          "callPath": "ai.agents.taskRuns.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one scheduled task Run"
+        },
+        {
+          "operationId": "agents.taskRuns.retry",
+          "callPath": "ai.agents.taskRuns.retry",
+          "action": "retry",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/retry",
+          "auth": "dual-token",
+          "summary": "Create an idempotent business retry Run from a terminal Run"
+        },
+        {
+          "operationId": "agents.taskRuns.cancel",
+          "callPath": "ai.agents.taskRuns.cancel",
+          "action": "cancel",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/cancel",
+          "auth": "dual-token",
+          "summary": "Cancel a pending Run or request cancellation and reconciliation for an active Run"
+        },
+        {
+          "operationId": "agents.taskRuns.reconcile",
+          "callPath": "ai.agents.taskRuns.reconcile",
+          "action": "reconcile",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/reconcile",
+          "auth": "dual-token",
+          "summary": "Reconcile an indeterminate task Run to a verified terminal outcome"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.tasks",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.tasks.list",
+          "callPath": "ai.agents.tasks.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks",
+          "auth": "dual-token",
+          "summary": "List scheduled tasks for one managed agent"
+        },
+        {
+          "operationId": "agents.tasks.create",
+          "callPath": "ai.agents.tasks.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks",
+          "auth": "dual-token",
+          "summary": "Create a scheduled task for one managed agent"
+        },
+        {
+          "operationId": "agents.tasks.retrieve",
+          "callPath": "ai.agents.tasks.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.update",
+          "callPath": "ai.agents.tasks.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}",
+          "auth": "dual-token",
+          "summary": "Replace one scheduled task definition and execution policy"
+        },
+        {
+          "operationId": "agents.tasks.pause",
+          "callPath": "ai.agents.tasks.pause",
+          "action": "pause",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/pause",
+          "auth": "dual-token",
+          "summary": "Pause future materialization for one scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.resume",
+          "callPath": "ai.agents.tasks.resume",
+          "action": "resume",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/resume",
+          "auth": "dual-token",
+          "summary": "Resume future materialization for one paused scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.cancel",
+          "callPath": "ai.agents.tasks.cancel",
+          "action": "cancel",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/cancel",
+          "auth": "dual-token",
+          "summary": "Cancel one scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.execute",
+          "callPath": "ai.agents.tasks.execute",
+          "action": "execute",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/tasks/{taskId}/execute",
+          "auth": "dual-token",
+          "summary": "Materialize one idempotent manual Run for an active scheduled task"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.tools",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.tools.list",
+          "callPath": "ai.agents.tools.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/tools",
+          "auth": "dual-token",
+          "summary": "List media tool directory with tenant configuration (admin)"
+        },
+        {
+          "operationId": "agents.tools.update",
+          "callPath": "ai.agents.tools.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/ai/tools/{toolId}/configuration",
+          "auth": "dual-token",
+          "summary": "Update one media tool tenant configuration (admin)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.turns",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.turns.list",
+          "callPath": "ai.agents.turns.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns",
+          "auth": "dual-token",
+          "summary": "List durable turns for one agent session"
+        },
+        {
+          "operationId": "agents.turns.stream",
+          "callPath": "ai.agents.turns.stream",
+          "action": "stream",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns",
+          "auth": "dual-token",
+          "summary": "Create one idempotent agent turn"
+        },
+        {
+          "operationId": "agents.turns.retrieve",
+          "callPath": "ai.agents.turns.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one durable agent turn"
+        },
+        {
+          "operationId": "agents.turns.cancel",
+          "callPath": "ai.agents.turns.cancel",
+          "action": "cancel",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}/cancel",
+          "auth": "dual-token",
+          "summary": "Request cancellation of one agent turn"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.usage.exports",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.usage.exports.create",
+          "callPath": "ai.agents.usage.exports.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/usage/exports",
+          "auth": "dual-token",
+          "summary": "Create an audited bounded CSV export of turn-level AI usage records"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.usage.records",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.usage.records.list",
+          "callPath": "ai.agents.usage.records.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/usage/records",
+          "auth": "dual-token",
+          "summary": "List turn-level AI usage records with member, department, and application filters"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.usage.summary",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.usage.summary.retrieve",
+          "callPath": "ai.agents.usage.summary.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/usage/summary",
+          "auth": "dual-token",
+          "summary": "Aggregate AI usage totals with member, department, and application dimensions"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.visibilityPolicy",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.visibilityPolicy.retrieve",
+          "callPath": "ai.agents.visibilityPolicy.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/agents/visibility_policy",
+          "auth": "dual-token",
+          "summary": "Retrieve the Agent catalog role-visibility policy"
+        },
+        {
+          "operationId": "agents.visibilityPolicy.update",
+          "callPath": "ai.agents.visibilityPolicy.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/ai/agents/visibility_policy",
+          "auth": "dual-token",
+          "summary": "Update the Agent catalog role-visibility policy"
+        }
+      ]
+    },
+    {
+      "name": "ai.executionHosts",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "executionHosts.list",
+          "callPath": "ai.executionHosts.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/execution_hosts",
+          "auth": "dual-token",
+          "summary": "List execution hosts for scheduler administration"
+        },
+        {
+          "operationId": "executionHosts.retrieve",
+          "callPath": "ai.executionHosts.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/execution_hosts/{hostId}",
+          "auth": "dual-token",
+          "summary": "Read one execution host"
+        },
+        {
+          "operationId": "executionHosts.update",
+          "callPath": "ai.executionHosts.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/backend/v3/api/ai/execution_hosts/{hostId}",
+          "auth": "dual-token",
+          "summary": "Register or update one execution host"
+        }
+      ]
+    },
+    {
+      "name": "ai.expertDataTemplates",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "expertDataTemplates.retrieve",
+          "callPath": "ai.expertDataTemplates.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/backend/v3/api/ai/expert_data_templates",
+          "auth": "dual-token",
+          "summary": "Retrieve expert data templates (admin)"
+        },
+        {
+          "operationId": "expertDataTemplates.apply",
+          "callPath": "ai.expertDataTemplates.apply",
+          "action": "apply",
+          "httpMethod": "POST",
+          "path": "/backend/v3/api/ai/expert_data_templates/{templateCode}/apply",
+          "auth": "dual-token",
+          "summary": "Apply an expert data template (admin)"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "workspace": "sdkwork-iam-backend-sdk",
+      "role": "appbase-backend-management-capability",
+      "required": true,
+      "apiAuthority": "sdkwork-iam-backend-api",
+      "apiPrefix": "/backend/v3/api",
+      "packageByLanguage": {
+        "typescript": "@sdkwork/iam-backend-sdk"
+      }
+    }
+  ],
+  "docs": {
+    "readme": "README.md",
+    "agents": "AGENTS.md",
+    "capabilities": "sdk-capabilities.json",
+    "skill": "skills/agents-backend-sdk-integration/SKILL.md",
+    "repoIndex": "sdks/README.md",
+    "generatedReadmes": [
+      "sdkwork-agents-backend-sdk-typescript/generated/server-openapi/README.md"
+    ]
+  },
+  "regenerate": {
+    "generate": null,
+    "syncDocs": "node ../sdkwork-specs/tools/sync-sdk-docs.mjs --repo .",
+    "checkDocs": "node ../sdkwork-specs/tools/check-sdk-docs-standard.mjs --repo .",
+    "verify": [
+      "node sdks/materialize-agent-v3-openapi-boundaries.mjs",
+      "node sdks/sdkwork-agents-backend-sdk/bin/verify-sdk.mjs",
+      "node sdks/test/verify-agent-sdk-ownership-boundaries.test.mjs",
+      "node scripts/check-agent-sdk-workspace.mjs"
+    ]
+  },
+  "constraints": [
+    "no-raw-http-for-missing-methods",
+    "no-generated-output-edits",
+    "no-local-dto-forks",
+    "no-manual-auth-headers",
+    "no-tenant-selector-parameters",
+    "no-client-generated-trace-id",
+    "no-dependency-api-regeneration",
+    "no-backend-sdk-outside-backend-admin",
+    "no-hardcoded-credentials"
+  ]
+}

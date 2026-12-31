@@ -1,0 +1,686 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.sdk.capabilities",
+  "templateVersion": "1",
+  "sourceFingerprint": "sha256:9d2453e7a199f222397a0f3f2ab8cb59f039665ad5f7982621f6fe71c146a5ad",
+  "generatedBy": "sdkwork-specs/tools/sync-sdk-docs.mjs",
+  "sdkFamily": "sdkwork-agents-sdk",
+  "sdkName": "sdkwork-agents-sdk",
+  "title": "SDKWork Agent Open API",
+  "sdkOwner": "sdkwork-agents",
+  "apiAuthority": "sdkwork-agents-open-api",
+  "apiPrefix": "/agent/v3/api",
+  "surface": "open-api",
+  "protocol": "http-openapi",
+  "authModes": [
+    "api-key"
+  ],
+  "primaryClient": "SdkworkAgentClient",
+  "packageName": "@sdkwork/agents-sdk",
+  "languages": [
+    {
+      "language": "typescript",
+      "packageName": "@sdkwork/agents-sdk",
+      "transportPackageName": "sdkwork-agents-sdk-generated-typescript",
+      "workspace": "sdkwork-agents-sdk-typescript",
+      "generatedOutput": "sdkwork-agents-sdk-typescript/generated/server-openapi",
+      "generatedReadme": "sdkwork-agents-sdk-typescript/generated/server-openapi/README.md",
+      "install": "npm install @sdkwork/agents-sdk",
+      "status": "materialized",
+      "version": "0.1.0"
+    }
+  ],
+  "resources": [
+    {
+      "name": "ai.agents",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.list",
+          "callPath": "ai.agents.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents",
+          "auth": "api-key",
+          "summary": "List managed agents"
+        },
+        {
+          "operationId": "agents.create",
+          "callPath": "ai.agents.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents",
+          "auth": "api-key",
+          "summary": "Create a managed agent"
+        },
+        {
+          "operationId": "agents.retrieve",
+          "callPath": "ai.agents.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}",
+          "auth": "api-key",
+          "summary": "Retrieve one managed agent"
+        },
+        {
+          "operationId": "agents.update",
+          "callPath": "ai.agents.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/agent/v3/api/ai/agents/{agentId}",
+          "auth": "api-key",
+          "summary": "Update one managed agent"
+        },
+        {
+          "operationId": "agents.delete",
+          "callPath": "ai.agents.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/agent/v3/api/ai/agents/{agentId}",
+          "auth": "api-key",
+          "summary": "Soft-delete one managed agent"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.checkpoints",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.checkpoints.list",
+          "callPath": "ai.agents.checkpoints.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints",
+          "auth": "api-key",
+          "summary": "List resumable checkpoints for one agent session"
+        },
+        {
+          "operationId": "agents.checkpoints.create",
+          "callPath": "ai.agents.checkpoints.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints",
+          "auth": "api-key",
+          "summary": "Create one bounded agent session checkpoint"
+        },
+        {
+          "operationId": "agents.checkpoints.retrieve",
+          "callPath": "ai.agents.checkpoints.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}",
+          "auth": "api-key",
+          "summary": "Retrieve one agent session checkpoint"
+        },
+        {
+          "operationId": "agents.checkpoints.restore",
+          "callPath": "ai.agents.checkpoints.restore",
+          "action": "restore",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/restore",
+          "auth": "api-key",
+          "summary": "Restore one resumable agent session checkpoint"
+        },
+        {
+          "operationId": "agents.checkpoints.invalidate",
+          "callPath": "ai.agents.checkpoints.invalidate",
+          "action": "invalidate",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/invalidate",
+          "auth": "api-key",
+          "summary": "Invalidate one agent session checkpoint"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.compositionSlots",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.compositionSlots.list",
+          "callPath": "ai.agents.compositionSlots.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/composition_slots",
+          "auth": "api-key",
+          "summary": "List composition slots for one managed agent"
+        },
+        {
+          "operationId": "agents.compositionSlots.create",
+          "callPath": "ai.agents.compositionSlots.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/composition_slots",
+          "auth": "api-key",
+          "summary": "Create a composition slot for one managed agent"
+        },
+        {
+          "operationId": "agents.compositionSlots.retrieve",
+          "callPath": "ai.agents.compositionSlots.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/composition_slots/{slotId}",
+          "auth": "api-key",
+          "summary": "Retrieve one managed agent composition slot"
+        },
+        {
+          "operationId": "agents.compositionSlots.update",
+          "callPath": "ai.agents.compositionSlots.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/agent/v3/api/ai/agents/{agentId}/composition_slots/{slotId}",
+          "auth": "api-key",
+          "summary": "Update one managed agent composition slot"
+        },
+        {
+          "operationId": "agents.compositionSlots.delete",
+          "callPath": "ai.agents.compositionSlots.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/agent/v3/api/ai/agents/{agentId}/composition_slots/{slotId}",
+          "auth": "api-key",
+          "summary": "Delete one managed agent composition slot"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.growth",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.growth.retrieve",
+          "callPath": "ai.agents.growth.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/growth",
+          "auth": "api-key",
+          "summary": "Retrieve per-agent growth (pet-raising) state"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.growth.interactions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.growth.interactions.create",
+          "callPath": "ai.agents.growth.interactions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/growth/interactions",
+          "auth": "api-key",
+          "summary": "Apply a pet-raising interaction to per-agent growth"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.interactions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.interactions.list",
+          "callPath": "ai.agents.interactions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions",
+          "auth": "api-key",
+          "summary": "List durable interactions for one agent session"
+        },
+        {
+          "operationId": "agents.interactions.create",
+          "callPath": "ai.agents.interactions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions",
+          "auth": "api-key",
+          "summary": "Create one durable typed or legacy agent interaction"
+        },
+        {
+          "operationId": "agents.interactions.retrieve",
+          "callPath": "ai.agents.interactions.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}",
+          "auth": "api-key",
+          "summary": "Retrieve one durable agent interaction"
+        },
+        {
+          "operationId": "agents.interactions.claim",
+          "callPath": "ai.agents.interactions.claim",
+          "action": "claim",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/claim",
+          "auth": "api-key",
+          "summary": "Claim one pending agent interaction for exclusive resolution"
+        },
+        {
+          "operationId": "agents.interactions.approve",
+          "callPath": "ai.agents.interactions.approve",
+          "action": "approve",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/approve",
+          "auth": "api-key",
+          "summary": "Approve or reject one approval interaction"
+        },
+        {
+          "operationId": "agents.interactions.answer",
+          "callPath": "ai.agents.interactions.answer",
+          "action": "answer",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/answer",
+          "auth": "api-key",
+          "summary": "Answer or reject one user-question interaction"
+        },
+        {
+          "operationId": "agents.interactions.resolve",
+          "callPath": "ai.agents.interactions.resolve",
+          "action": "resolve",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/resolve",
+          "auth": "api-key",
+          "summary": "Resolve one typed agent interaction"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.previewResponses",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.previewResponses.create",
+          "callPath": "ai.agents.previewResponses.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/preview_responses",
+          "auth": "api-key",
+          "summary": "Create a preview response for one managed agent"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.promptOptimizations",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.promptOptimizations.create",
+          "callPath": "ai.agents.promptOptimizations.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/prompt_optimizations",
+          "auth": "api-key",
+          "summary": "Create a prompt optimization for one managed agent"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.providerBindings",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.providerBindings.list",
+          "callPath": "ai.agents.providerBindings.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/provider_bindings",
+          "auth": "api-key",
+          "summary": "List provider bindings for one managed agent"
+        },
+        {
+          "operationId": "agents.providerBindings.create",
+          "callPath": "ai.agents.providerBindings.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/provider_bindings",
+          "auth": "api-key",
+          "summary": "Create a provider binding for one managed agent"
+        },
+        {
+          "operationId": "agents.providerBindings.activate",
+          "callPath": "ai.agents.providerBindings.activate",
+          "action": "activate",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/provider_bindings/{bindingId}/activate",
+          "auth": "api-key",
+          "summary": "Activate one managed agent provider binding"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.sessionItems",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.sessionItems.list",
+          "callPath": "ai.agents.sessionItems.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items",
+          "auth": "api-key",
+          "summary": "List ordered items for one agent session"
+        },
+        {
+          "operationId": "agents.sessionItems.retrieve",
+          "callPath": "ai.agents.sessionItems.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}",
+          "auth": "api-key",
+          "summary": "Retrieve one agent session item"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.sessionRuntimeBindings",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.sessionRuntimeBindings.list",
+          "callPath": "ai.agents.sessionRuntimeBindings.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings",
+          "auth": "api-key",
+          "summary": "List runtime bindings for one agent session"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.create",
+          "callPath": "ai.agents.sessionRuntimeBindings.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings",
+          "auth": "api-key",
+          "summary": "Create the current runtime binding for one agent session"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.retrieve",
+          "callPath": "ai.agents.sessionRuntimeBindings.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}",
+          "auth": "api-key",
+          "summary": "Retrieve one agent session runtime binding"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.update",
+          "callPath": "ai.agents.sessionRuntimeBindings.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}",
+          "auth": "api-key",
+          "summary": "Update one agent session runtime binding"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.activate",
+          "callPath": "ai.agents.sessionRuntimeBindings.activate",
+          "action": "activate",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/activate",
+          "auth": "api-key",
+          "summary": "Activate one agent session runtime binding as current"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.deactivate",
+          "callPath": "ai.agents.sessionRuntimeBindings.deactivate",
+          "action": "deactivate",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/deactivate",
+          "auth": "api-key",
+          "summary": "Deactivate one agent session runtime binding"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.sessions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.sessions.list",
+          "callPath": "ai.agents.sessions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions",
+          "auth": "api-key",
+          "summary": "List agent sessions for one managed agent"
+        },
+        {
+          "operationId": "agents.sessions.create",
+          "callPath": "ai.agents.sessions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions",
+          "auth": "api-key",
+          "summary": "Create a agent session for one managed agent"
+        },
+        {
+          "operationId": "agents.sessions.retrieve",
+          "callPath": "ai.agents.sessions.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}",
+          "auth": "api-key",
+          "summary": "Retrieve one agent session"
+        },
+        {
+          "operationId": "agents.sessions.close",
+          "callPath": "ai.agents.sessions.close",
+          "action": "close",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/close",
+          "auth": "api-key",
+          "summary": "Close one agent session"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.taskRunAttempts",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.taskRunAttempts.list",
+          "callPath": "ai.agents.taskRunAttempts.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/attempts",
+          "auth": "api-key",
+          "summary": "List execution Attempts for one scheduled task Run"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.taskRuns",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.taskRuns.list",
+          "callPath": "ai.agents.taskRuns.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs",
+          "auth": "api-key",
+          "summary": "List Runs for one scheduled task using opaque keyset pagination"
+        },
+        {
+          "operationId": "agents.taskRuns.retrieve",
+          "callPath": "ai.agents.taskRuns.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}",
+          "auth": "api-key",
+          "summary": "Retrieve one scheduled task Run"
+        },
+        {
+          "operationId": "agents.taskRuns.retry",
+          "callPath": "ai.agents.taskRuns.retry",
+          "action": "retry",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/retry",
+          "auth": "api-key",
+          "summary": "Create an idempotent business retry Run from a terminal Run"
+        },
+        {
+          "operationId": "agents.taskRuns.cancel",
+          "callPath": "ai.agents.taskRuns.cancel",
+          "action": "cancel",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/cancel",
+          "auth": "api-key",
+          "summary": "Cancel a pending Run or request cancellation and reconciliation for an active Run"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.tasks",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.tasks.list",
+          "callPath": "ai.agents.tasks.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks",
+          "auth": "api-key",
+          "summary": "List scheduled tasks for one managed agent"
+        },
+        {
+          "operationId": "agents.tasks.create",
+          "callPath": "ai.agents.tasks.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks",
+          "auth": "api-key",
+          "summary": "Create a scheduled task for one managed agent"
+        },
+        {
+          "operationId": "agents.tasks.retrieve",
+          "callPath": "ai.agents.tasks.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}",
+          "auth": "api-key",
+          "summary": "Retrieve one scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.update",
+          "callPath": "ai.agents.tasks.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}",
+          "auth": "api-key",
+          "summary": "Replace one scheduled task definition and execution policy"
+        },
+        {
+          "operationId": "agents.tasks.pause",
+          "callPath": "ai.agents.tasks.pause",
+          "action": "pause",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/pause",
+          "auth": "api-key",
+          "summary": "Pause future materialization for one scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.resume",
+          "callPath": "ai.agents.tasks.resume",
+          "action": "resume",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/resume",
+          "auth": "api-key",
+          "summary": "Resume future materialization for one paused scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.cancel",
+          "callPath": "ai.agents.tasks.cancel",
+          "action": "cancel",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/cancel",
+          "auth": "api-key",
+          "summary": "Cancel one scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.execute",
+          "callPath": "ai.agents.tasks.execute",
+          "action": "execute",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/tasks/{taskId}/execute",
+          "auth": "api-key",
+          "summary": "Materialize one idempotent manual Run for an active scheduled task"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.turns",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.turns.list",
+          "callPath": "ai.agents.turns.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns",
+          "auth": "api-key",
+          "summary": "List durable turns for one agent session"
+        },
+        {
+          "operationId": "agents.turns.stream",
+          "callPath": "ai.agents.turns.stream",
+          "action": "stream",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns",
+          "auth": "api-key",
+          "summary": "Create one idempotent agent turn"
+        },
+        {
+          "operationId": "agents.turns.retrieve",
+          "callPath": "ai.agents.turns.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}",
+          "auth": "api-key",
+          "summary": "Retrieve one durable agent turn"
+        },
+        {
+          "operationId": "agents.turns.cancel",
+          "callPath": "ai.agents.turns.cancel",
+          "action": "cancel",
+          "httpMethod": "POST",
+          "path": "/agent/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}/cancel",
+          "auth": "api-key",
+          "summary": "Request cancellation of one agent turn"
+        }
+      ]
+    }
+  ],
+  "dependencies": [],
+  "docs": {
+    "readme": "README.md",
+    "agents": "AGENTS.md",
+    "capabilities": "sdk-capabilities.json",
+    "skill": "skills/agents-sdk-integration/SKILL.md",
+    "repoIndex": "sdks/README.md",
+    "generatedReadmes": [
+      "sdkwork-agents-sdk-typescript/generated/server-openapi/README.md"
+    ]
+  },
+  "regenerate": {
+    "generate": null,
+    "syncDocs": "node ../sdkwork-specs/tools/sync-sdk-docs.mjs --repo .",
+    "checkDocs": "node ../sdkwork-specs/tools/check-sdk-docs-standard.mjs --repo .",
+    "verify": [
+      "node sdks/materialize-agent-v3-openapi-boundaries.mjs",
+      "node sdks/sdkwork-agents-sdk/bin/verify-sdk.mjs",
+      "node sdks/test/verify-agent-sdk-ownership-boundaries.test.mjs",
+      "node scripts/check-agent-sdk-workspace.mjs"
+    ]
+  },
+  "constraints": [
+    "no-raw-http-for-missing-methods",
+    "no-generated-output-edits",
+    "no-local-dto-forks",
+    "no-manual-auth-headers",
+    "no-tenant-selector-parameters",
+    "no-client-generated-trace-id",
+    "no-dependency-api-regeneration",
+    "no-backend-sdk-outside-backend-admin",
+    "no-hardcoded-credentials"
+  ]
+}

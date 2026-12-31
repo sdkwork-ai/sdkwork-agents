@@ -1,0 +1,1607 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.sdk.capabilities",
+  "templateVersion": "1",
+  "sourceFingerprint": "sha256:5fc2a450e6f28e411d3bf8187f17e761f8c54804ea4fa0b2fda69aec53bb64d6",
+  "generatedBy": "sdkwork-specs/tools/sync-sdk-docs.mjs",
+  "sdkFamily": "sdkwork-agents-app-sdk",
+  "sdkName": "sdkwork-agents-app-sdk",
+  "title": "SDKWork Agent Business App API",
+  "sdkOwner": "sdkwork-agents",
+  "apiAuthority": "sdkwork-agents-app-api",
+  "apiPrefix": "/app/v3/api",
+  "surface": "app-api",
+  "protocol": "http-openapi",
+  "authModes": [
+    "dual-token"
+  ],
+  "primaryClient": "SdkworkAppClient",
+  "packageName": "@sdkwork/agents-app-sdk",
+  "languages": [
+    {
+      "language": "typescript",
+      "packageName": "@sdkwork/agents-app-sdk",
+      "transportPackageName": "sdkwork-agents-app-sdk-generated-typescript",
+      "workspace": "sdkwork-agents-app-sdk-typescript",
+      "generatedOutput": "sdkwork-agents-app-sdk-typescript/generated/server-openapi",
+      "generatedReadme": "sdkwork-agents-app-sdk-typescript/generated/server-openapi/README.md",
+      "install": "npm install @sdkwork/agents-app-sdk",
+      "status": "materialized",
+      "version": "0.1.0"
+    },
+    {
+      "language": "flutter",
+      "packageName": "sdkwork_agents_app_sdk",
+      "transportPackageName": "sdkwork-agents-app-sdk-generated-typescript",
+      "workspace": "sdkwork-agents-app-sdk-flutter",
+      "generatedOutput": "sdkwork-agents-app-sdk-flutter/generated/server-openapi",
+      "generatedReadme": "sdkwork-agents-app-sdk-flutter/generated/server-openapi/README.md",
+      "install": "flutter pub add sdkwork_agents_app_sdk",
+      "status": "materialized",
+      "version": "0.1.0"
+    }
+  ],
+  "resources": [
+    {
+      "name": "ai.agents",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.list",
+          "callPath": "ai.agents.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents",
+          "auth": "dual-token",
+          "summary": "List managed agents"
+        },
+        {
+          "operationId": "agents.create",
+          "callPath": "ai.agents.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents",
+          "auth": "dual-token",
+          "summary": "Create a managed agent"
+        },
+        {
+          "operationId": "agents.retrieve",
+          "callPath": "ai.agents.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one managed agent"
+        },
+        {
+          "operationId": "agents.update",
+          "callPath": "ai.agents.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/ai/agents/{agentId}",
+          "auth": "dual-token",
+          "summary": "Update one managed agent"
+        },
+        {
+          "operationId": "agents.delete",
+          "callPath": "ai.agents.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/ai/agents/{agentId}",
+          "auth": "dual-token",
+          "summary": "Soft-delete one managed agent"
+        },
+        {
+          "operationId": "agents.restore",
+          "callPath": "ai.agents.restore",
+          "action": "restore",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/restore",
+          "auth": "dual-token",
+          "summary": "Restore one soft-deleted managed agent"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.agentEngines",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.agentEngines.list",
+          "callPath": "ai.agents.agentEngines.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agent_engines",
+          "auth": "dual-token",
+          "summary": "List canonical agent-engine catalog"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.assets",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.assets.list",
+          "callPath": "ai.agents.assets.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/assets",
+          "auth": "dual-token",
+          "summary": "List generated media assets persisted to Drive"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.calls",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.calls.list",
+          "callPath": "ai.agents.calls.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/calls",
+          "auth": "dual-token",
+          "summary": "List structured agent calls"
+        },
+        {
+          "operationId": "agents.calls.create",
+          "callPath": "ai.agents.calls.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/calls",
+          "auth": "dual-token",
+          "summary": "Execute one structured agent call"
+        },
+        {
+          "operationId": "agents.calls.retrieve",
+          "callPath": "ai.agents.calls.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/calls/{executionId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one structured agent call"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.checkpoints",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.checkpoints.list",
+          "callPath": "ai.agents.checkpoints.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints",
+          "auth": "dual-token",
+          "summary": "List resumable checkpoints for one agent session"
+        },
+        {
+          "operationId": "agents.checkpoints.create",
+          "callPath": "ai.agents.checkpoints.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints",
+          "auth": "dual-token",
+          "summary": "Create one bounded agent session checkpoint"
+        },
+        {
+          "operationId": "agents.checkpoints.retrieve",
+          "callPath": "ai.agents.checkpoints.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one agent session checkpoint"
+        },
+        {
+          "operationId": "agents.checkpoints.restore",
+          "callPath": "ai.agents.checkpoints.restore",
+          "action": "restore",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/restore",
+          "auth": "dual-token",
+          "summary": "Restore one resumable agent session checkpoint"
+        },
+        {
+          "operationId": "agents.checkpoints.invalidate",
+          "callPath": "ai.agents.checkpoints.invalidate",
+          "action": "invalidate",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/checkpoints/{checkpointId}/invalidate",
+          "auth": "dual-token",
+          "summary": "Invalidate one agent session checkpoint"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.compositionSlots",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.compositionSlots.list",
+          "callPath": "ai.agents.compositionSlots.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/composition_slots",
+          "auth": "dual-token",
+          "summary": "List composition slots for one managed agent"
+        },
+        {
+          "operationId": "agents.compositionSlots.create",
+          "callPath": "ai.agents.compositionSlots.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/composition_slots",
+          "auth": "dual-token",
+          "summary": "Create a composition slot for one managed agent"
+        },
+        {
+          "operationId": "agents.compositionSlots.retrieve",
+          "callPath": "ai.agents.compositionSlots.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/composition_slots/{slotId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one managed agent composition slot"
+        },
+        {
+          "operationId": "agents.compositionSlots.update",
+          "callPath": "ai.agents.compositionSlots.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/ai/agents/{agentId}/composition_slots/{slotId}",
+          "auth": "dual-token",
+          "summary": "Update one managed agent composition slot"
+        },
+        {
+          "operationId": "agents.compositionSlots.delete",
+          "callPath": "ai.agents.compositionSlots.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/ai/agents/{agentId}/composition_slots/{slotId}",
+          "auth": "dual-token",
+          "summary": "Delete one managed agent composition slot"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.growth",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.growth.retrieve",
+          "callPath": "ai.agents.growth.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/growth",
+          "auth": "dual-token",
+          "summary": "Retrieve per-agent growth (pet-raising) state"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.growth.interactions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.growth.interactions.create",
+          "callPath": "ai.agents.growth.interactions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/growth/interactions",
+          "auth": "dual-token",
+          "summary": "Apply a pet-raising interaction to per-agent growth"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.interactions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.interactions.list",
+          "callPath": "ai.agents.interactions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions",
+          "auth": "dual-token",
+          "summary": "List durable interactions for one agent session"
+        },
+        {
+          "operationId": "agents.interactions.create",
+          "callPath": "ai.agents.interactions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions",
+          "auth": "dual-token",
+          "summary": "Create one durable typed or legacy agent interaction"
+        },
+        {
+          "operationId": "agents.interactions.retrieve",
+          "callPath": "ai.agents.interactions.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one durable agent interaction"
+        },
+        {
+          "operationId": "agents.interactions.claim",
+          "callPath": "ai.agents.interactions.claim",
+          "action": "claim",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/claim",
+          "auth": "dual-token",
+          "summary": "Claim one pending agent interaction for exclusive resolution"
+        },
+        {
+          "operationId": "agents.interactions.approve",
+          "callPath": "ai.agents.interactions.approve",
+          "action": "approve",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/approve",
+          "auth": "dual-token",
+          "summary": "Approve or reject one approval interaction"
+        },
+        {
+          "operationId": "agents.interactions.answer",
+          "callPath": "ai.agents.interactions.answer",
+          "action": "answer",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/answer",
+          "auth": "dual-token",
+          "summary": "Answer or reject one user-question interaction"
+        },
+        {
+          "operationId": "agents.interactions.resolve",
+          "callPath": "ai.agents.interactions.resolve",
+          "action": "resolve",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/interactions/{interactionId}/resolve",
+          "auth": "dual-token",
+          "summary": "Resolve one typed agent interaction"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.itemFeedback",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.itemFeedback.list",
+          "callPath": "ai.agents.itemFeedback.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/item_feedback",
+          "auth": "dual-token",
+          "summary": "List item feedback for one agent session"
+        },
+        {
+          "operationId": "agents.itemFeedback.update",
+          "callPath": "ai.agents.itemFeedback.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}/feedback",
+          "auth": "dual-token",
+          "summary": "Create, update, or clear feedback for one agent session item"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.mcpServers",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.mcpServers.list",
+          "callPath": "ai.agents.mcpServers.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/mcp_servers",
+          "auth": "dual-token",
+          "summary": "List MCP marketplace entries from agent composition slots"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.modelConfigurations",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.modelConfigurations.apply",
+          "callPath": "ai.agents.modelConfigurations.apply",
+          "action": "apply",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/model_configurations/apply",
+          "auth": "dual-token",
+          "summary": "Apply one unified model configuration to an Agent provider"
+        },
+        {
+          "operationId": "agents.modelConfigurations.list",
+          "callPath": "ai.agents.modelConfigurations.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/model_configurations",
+          "auth": "dual-token",
+          "summary": "List applied model configuration profiles"
+        },
+        {
+          "operationId": "agents.modelConfigurations.retrieve",
+          "callPath": "ai.agents.modelConfigurations.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/model_configurations/{engineId}/{profileId}",
+          "auth": "dual-token",
+          "summary": "Get one applied model configuration profile"
+        },
+        {
+          "operationId": "agents.modelConfigurations.list",
+          "callPath": "ai.agents.modelConfigurations.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/model_configurations/{engineId}/config_file",
+          "auth": "dual-token",
+          "summary": "Read the provider-native configuration file with credentials masked"
+        },
+        {
+          "operationId": "agents.modelConfigurations.retrieve",
+          "callPath": "ai.agents.modelConfigurations.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/model_configurations/{engineId}/{profileId}/status",
+          "auth": "dual-token",
+          "summary": "Read back the provider-native config state and detect drift"
+        },
+        {
+          "operationId": "agents.modelConfigurations.archive",
+          "callPath": "ai.agents.modelConfigurations.archive",
+          "action": "archive",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/model_configurations/{engineId}/{profileId}/archive",
+          "auth": "dual-token",
+          "summary": "Archive a model configuration profile and dematerialize the provider config"
+        },
+        {
+          "operationId": "agents.modelConfigurations.migrate",
+          "callPath": "ai.agents.modelConfigurations.migrate",
+          "action": "migrate",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/model_configurations/migrate",
+          "auth": "dual-token",
+          "summary": "Plan and execute a model configuration profile upgrade"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.modelSelections",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.modelSelections.apply",
+          "callPath": "ai.agents.modelSelections.apply",
+          "action": "apply",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/model_selections/apply",
+          "auth": "dual-token",
+          "summary": "Apply a catalog or saved custom model selection to an Agent provider"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.previewResponses",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.previewResponses.create",
+          "callPath": "ai.agents.previewResponses.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/preview_responses",
+          "auth": "dual-token",
+          "summary": "Create a preview response for one managed agent"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.projectCompositionSlots",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.projectCompositionSlots.list",
+          "callPath": "ai.agents.projectCompositionSlots.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/projects/{projectId}/composition_slots",
+          "auth": "dual-token",
+          "summary": "List composition slots for an agent project"
+        },
+        {
+          "operationId": "agents.projectCompositionSlots.create",
+          "callPath": "ai.agents.projectCompositionSlots.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/projects/{projectId}/composition_slots",
+          "auth": "dual-token",
+          "summary": "Add a composition slot to an agent project"
+        },
+        {
+          "operationId": "agents.projectCompositionSlots.retrieve",
+          "callPath": "ai.agents.projectCompositionSlots.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/projects/{projectId}/composition_slots/{slotId}",
+          "auth": "dual-token",
+          "summary": "Retrieve a project composition slot"
+        },
+        {
+          "operationId": "agents.projectCompositionSlots.update",
+          "callPath": "ai.agents.projectCompositionSlots.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/ai/projects/{projectId}/composition_slots/{slotId}",
+          "auth": "dual-token",
+          "summary": "Update a project composition slot"
+        },
+        {
+          "operationId": "agents.projectCompositionSlots.delete",
+          "callPath": "ai.agents.projectCompositionSlots.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/ai/projects/{projectId}/composition_slots/{slotId}",
+          "auth": "dual-token",
+          "summary": "Soft-delete a project composition slot"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.projects",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.projects.list",
+          "callPath": "ai.agents.projects.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/projects",
+          "auth": "dual-token",
+          "summary": "List agent projects for the current user"
+        },
+        {
+          "operationId": "agents.projects.create",
+          "callPath": "ai.agents.projects.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/projects",
+          "auth": "dual-token",
+          "summary": "Create an agent project"
+        },
+        {
+          "operationId": "agents.projects.import",
+          "callPath": "ai.agents.projects.import",
+          "action": "import",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/projects/import",
+          "auth": "dual-token",
+          "summary": "Import or reopen a Workspace-scoped Drive sandbox project"
+        },
+        {
+          "operationId": "agents.projects.retrieve",
+          "callPath": "ai.agents.projects.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/projects/{projectId}",
+          "auth": "dual-token",
+          "summary": "Retrieve an agent project"
+        },
+        {
+          "operationId": "agents.projects.update",
+          "callPath": "ai.agents.projects.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/ai/projects/{projectId}",
+          "auth": "dual-token",
+          "summary": "Update an agent project"
+        },
+        {
+          "operationId": "agents.projects.delete",
+          "callPath": "ai.agents.projects.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/ai/projects/{projectId}",
+          "auth": "dual-token",
+          "summary": "Soft-delete an agent project"
+        },
+        {
+          "operationId": "agents.projects.archive",
+          "callPath": "ai.agents.projects.archive",
+          "action": "archive",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/projects/{projectId}/archive",
+          "auth": "dual-token",
+          "summary": "Archive an agent project"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.projectSessions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.projectSessions.list",
+          "callPath": "ai.agents.projectSessions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/projects/{projectId}/sessions",
+          "auth": "dual-token",
+          "summary": "List agent sessions for one project"
+        },
+        {
+          "operationId": "agents.projectSessions.create",
+          "callPath": "ai.agents.projectSessions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/projects/{projectId}/sessions",
+          "auth": "dual-token",
+          "summary": "Create an agent session in one project"
+        },
+        {
+          "operationId": "agents.projectSessions.synchronize",
+          "callPath": "ai.agents.projectSessions.synchronize",
+          "action": "synchronize",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/projects/{projectId}/sessions/synchronize",
+          "auth": "dual-token",
+          "summary": "Synchronize provider Session inventory for one project"
+        },
+        {
+          "operationId": "agents.projectSessions.retrieve",
+          "callPath": "ai.agents.projectSessions.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/projects/{projectId}/sessions/{sessionId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one project-scoped agent Session"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.promptOptimizations",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.promptOptimizations.create",
+          "callPath": "ai.agents.promptOptimizations.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/prompt_optimizations",
+          "auth": "dual-token",
+          "summary": "Create a prompt optimization for one managed agent"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.providerBindings",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.providerBindings.list",
+          "callPath": "ai.agents.providerBindings.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/provider_bindings",
+          "auth": "dual-token",
+          "summary": "List provider bindings for one managed agent"
+        },
+        {
+          "operationId": "agents.providerBindings.create",
+          "callPath": "ai.agents.providerBindings.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/provider_bindings",
+          "auth": "dual-token",
+          "summary": "Create a provider binding for one managed agent"
+        },
+        {
+          "operationId": "agents.providerBindings.activate",
+          "callPath": "ai.agents.providerBindings.activate",
+          "action": "activate",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/provider_bindings/{bindingId}/activate",
+          "auth": "dual-token",
+          "summary": "Activate one managed agent provider binding"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.sessionActivitySummaries",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.sessionActivitySummaries.list",
+          "callPath": "ai.agents.sessionActivitySummaries.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/session_activity_summaries",
+          "auth": "dual-token",
+          "summary": "List the authenticated owner's current Session activity snapshot"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.sessionItems",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.sessionItems.list",
+          "callPath": "ai.agents.sessionItems.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items",
+          "auth": "dual-token",
+          "summary": "List ordered items for one agent session"
+        },
+        {
+          "operationId": "agents.sessionItems.synchronize",
+          "callPath": "ai.agents.sessionItems.synchronize",
+          "action": "synchronize",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/synchronize",
+          "auth": "dual-token",
+          "summary": "Synchronize provider Session history for one Session"
+        },
+        {
+          "operationId": "agents.sessionItems.retrieve",
+          "callPath": "ai.agents.sessionItems.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/items/{itemId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one agent session item"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.sessionRuntimeBindings",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.sessionRuntimeBindings.list",
+          "callPath": "ai.agents.sessionRuntimeBindings.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings",
+          "auth": "dual-token",
+          "summary": "List runtime bindings for one agent session"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.create",
+          "callPath": "ai.agents.sessionRuntimeBindings.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings",
+          "auth": "dual-token",
+          "summary": "Create the current runtime binding for one agent session"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.retrieve",
+          "callPath": "ai.agents.sessionRuntimeBindings.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one agent session runtime binding"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.update",
+          "callPath": "ai.agents.sessionRuntimeBindings.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}",
+          "auth": "dual-token",
+          "summary": "Update one agent session runtime binding"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.activate",
+          "callPath": "ai.agents.sessionRuntimeBindings.activate",
+          "action": "activate",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/activate",
+          "auth": "dual-token",
+          "summary": "Activate one agent session runtime binding as current"
+        },
+        {
+          "operationId": "agents.sessionRuntimeBindings.deactivate",
+          "callPath": "ai.agents.sessionRuntimeBindings.deactivate",
+          "action": "deactivate",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/runtime_bindings/{runtimeBindingId}/deactivate",
+          "auth": "dual-token",
+          "summary": "Deactivate one agent session runtime binding"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.sessions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.sessions.list",
+          "callPath": "ai.agents.sessions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions",
+          "auth": "dual-token",
+          "summary": "List agent sessions for one managed agent"
+        },
+        {
+          "operationId": "agents.sessions.create",
+          "callPath": "ai.agents.sessions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions",
+          "auth": "dual-token",
+          "summary": "Create a agent session for one managed agent"
+        },
+        {
+          "operationId": "agents.sessions.retrieve",
+          "callPath": "ai.agents.sessions.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one agent session"
+        },
+        {
+          "operationId": "agents.sessions.update",
+          "callPath": "ai.agents.sessions.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}",
+          "auth": "dual-token",
+          "summary": "Rename or move one agent session"
+        },
+        {
+          "operationId": "agents.sessions.delete",
+          "callPath": "ai.agents.sessions.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}",
+          "auth": "dual-token",
+          "summary": "Soft delete one agent session"
+        },
+        {
+          "operationId": "agents.sessions.close",
+          "callPath": "ai.agents.sessions.close",
+          "action": "close",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/close",
+          "auth": "dual-token",
+          "summary": "Close one agent session"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.sessionUserStates",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.sessionUserStates.list",
+          "callPath": "ai.agents.sessionUserStates.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/user_states",
+          "auth": "dual-token",
+          "summary": "List per-user state for agent sessions owned by the authenticated user"
+        },
+        {
+          "operationId": "agents.sessionUserStates.retrieve",
+          "callPath": "ai.agents.sessionUserStates.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/user_state",
+          "auth": "dual-token",
+          "summary": "Retrieve the authenticated user's state for one agent session"
+        },
+        {
+          "operationId": "agents.sessionUserStates.update",
+          "callPath": "ai.agents.sessionUserStates.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/user_state",
+          "auth": "dual-token",
+          "summary": "Update the authenticated user's state for one agent session"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.taskRunAttempts",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.taskRunAttempts.list",
+          "callPath": "ai.agents.taskRunAttempts.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/attempts",
+          "auth": "dual-token",
+          "summary": "List execution Attempts for one scheduled task Run"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.taskRuns",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.taskRuns.list",
+          "callPath": "ai.agents.taskRuns.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs",
+          "auth": "dual-token",
+          "summary": "List Runs for one scheduled task using opaque keyset pagination"
+        },
+        {
+          "operationId": "agents.taskRuns.retrieve",
+          "callPath": "ai.agents.taskRuns.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one scheduled task Run"
+        },
+        {
+          "operationId": "agents.taskRuns.retry",
+          "callPath": "ai.agents.taskRuns.retry",
+          "action": "retry",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/retry",
+          "auth": "dual-token",
+          "summary": "Create an idempotent business retry Run from a terminal Run"
+        },
+        {
+          "operationId": "agents.taskRuns.cancel",
+          "callPath": "ai.agents.taskRuns.cancel",
+          "action": "cancel",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/runs/{runId}/cancel",
+          "auth": "dual-token",
+          "summary": "Cancel a pending Run or request cancellation and reconciliation for an active Run"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.tasks",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.tasks.list",
+          "callPath": "ai.agents.tasks.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks",
+          "auth": "dual-token",
+          "summary": "List scheduled tasks for one managed agent"
+        },
+        {
+          "operationId": "agents.tasks.create",
+          "callPath": "ai.agents.tasks.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks",
+          "auth": "dual-token",
+          "summary": "Create a scheduled task for one managed agent"
+        },
+        {
+          "operationId": "agents.tasks.retrieve",
+          "callPath": "ai.agents.tasks.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks/{taskId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.update",
+          "callPath": "ai.agents.tasks.update",
+          "action": "update",
+          "httpMethod": "PUT",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks/{taskId}",
+          "auth": "dual-token",
+          "summary": "Replace one scheduled task definition and execution policy"
+        },
+        {
+          "operationId": "agents.tasks.pause",
+          "callPath": "ai.agents.tasks.pause",
+          "action": "pause",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/pause",
+          "auth": "dual-token",
+          "summary": "Pause future materialization for one scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.resume",
+          "callPath": "ai.agents.tasks.resume",
+          "action": "resume",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/resume",
+          "auth": "dual-token",
+          "summary": "Resume future materialization for one paused scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.cancel",
+          "callPath": "ai.agents.tasks.cancel",
+          "action": "cancel",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/cancel",
+          "auth": "dual-token",
+          "summary": "Cancel one scheduled task"
+        },
+        {
+          "operationId": "agents.tasks.execute",
+          "callPath": "ai.agents.tasks.execute",
+          "action": "execute",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/tasks/{taskId}/execute",
+          "auth": "dual-token",
+          "summary": "Materialize one idempotent manual Run for an active scheduled task"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.toolkit",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.toolkit.retrieve",
+          "callPath": "ai.agents.toolkit.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/toolkit",
+          "auth": "dual-token",
+          "summary": "Retrieve the effective MCP toolkit of one managed agent"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.tools",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.tools.list",
+          "callPath": "ai.agents.tools.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/tools",
+          "auth": "dual-token",
+          "summary": "List media tool directory with effective tenant configuration"
+        },
+        {
+          "operationId": "agents.tools.invoke",
+          "callPath": "ai.agents.tools.invoke",
+          "action": "invoke",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/tools/{toolId}/invoke",
+          "auth": "dual-token",
+          "summary": "Invoke one media tool (optional saveToDrive persistence)"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.turnInputQueueEntries",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.turnInputQueueEntries.list",
+          "callPath": "ai.agents.turnInputQueueEntries.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue",
+          "auth": "dual-token",
+          "summary": "List durable queued Turn inputs for one Session"
+        },
+        {
+          "operationId": "agents.turnInputQueueEntries.create",
+          "callPath": "ai.agents.turnInputQueueEntries.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue",
+          "auth": "dual-token",
+          "summary": "Persist one user input in the Session Turn queue"
+        },
+        {
+          "operationId": "agents.turnInputQueueEntries.clear",
+          "callPath": "ai.agents.turnInputQueueEntries.clear",
+          "action": "clear",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/clear",
+          "auth": "dual-token",
+          "summary": "Remove all non-executing inputs from the Session Turn queue"
+        },
+        {
+          "operationId": "agents.turnInputQueueEntries.reorder",
+          "callPath": "ai.agents.turnInputQueueEntries.reorder",
+          "action": "reorder",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/reorder",
+          "auth": "dual-token",
+          "summary": "Atomically reorder all non-executing inputs in the Session Turn queue"
+        },
+        {
+          "operationId": "agents.turnInputQueueEntries.claimNext",
+          "callPath": "ai.agents.turnInputQueueEntries.claimNext",
+          "action": "claimNext",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/claim_next",
+          "auth": "dual-token",
+          "summary": "Reconcile and lease the FIFO head when the Session has no active Turn"
+        },
+        {
+          "operationId": "agents.turnInputQueueEntries.update",
+          "callPath": "ai.agents.turnInputQueueEntries.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}",
+          "auth": "dual-token",
+          "summary": "Update one non-executing queued Turn input"
+        },
+        {
+          "operationId": "agents.turnInputQueueEntries.delete",
+          "callPath": "ai.agents.turnInputQueueEntries.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}",
+          "auth": "dual-token",
+          "summary": "Delete one non-executing queued Turn input"
+        },
+        {
+          "operationId": "agents.turnInputQueueEntries.fail",
+          "callPath": "ai.agents.turnInputQueueEntries.fail",
+          "action": "fail",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}/fail",
+          "auth": "dual-token",
+          "summary": "Mark one claimed queue entry failed and pause automatic execution"
+        },
+        {
+          "operationId": "agents.turnInputQueueEntries.retry",
+          "callPath": "ai.agents.turnInputQueueEntries.retry",
+          "action": "retry",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turn_input_queue/{queueEntryId}/retry",
+          "auth": "dual-token",
+          "summary": "Reset one failed queued Turn input for an explicit retry"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.turns",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.turns.list",
+          "callPath": "ai.agents.turns.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns",
+          "auth": "dual-token",
+          "summary": "List durable turns for one agent session"
+        },
+        {
+          "operationId": "agents.turns.stream",
+          "callPath": "ai.agents.turns.stream",
+          "action": "stream",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns",
+          "auth": "dual-token",
+          "summary": "Create one idempotent agent turn"
+        },
+        {
+          "operationId": "agents.turns.retrieve",
+          "callPath": "ai.agents.turns.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one durable agent turn"
+        },
+        {
+          "operationId": "agents.turns.cancel",
+          "callPath": "ai.agents.turns.cancel",
+          "action": "cancel",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/sessions/{sessionId}/turns/{turnId}/cancel",
+          "auth": "dual-token",
+          "summary": "Request cancellation of one agent turn"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.usage.records",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.usage.records.list",
+          "callPath": "ai.agents.usage.records.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/usage/records",
+          "auth": "dual-token",
+          "summary": "List usage records"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.usage.summary",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.usage.summary.retrieve",
+          "callPath": "ai.agents.usage.summary.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/usage/summary",
+          "auth": "dual-token",
+          "summary": "Aggregate usage totals"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.versions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.versions.list",
+          "callPath": "ai.agents.versions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/versions",
+          "auth": "dual-token",
+          "summary": "List agent versions"
+        },
+        {
+          "operationId": "agents.versions.create",
+          "callPath": "ai.agents.versions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/versions",
+          "auth": "dual-token",
+          "summary": "Snapshot the current agent definition as a version"
+        },
+        {
+          "operationId": "agents.versions.retrieve",
+          "callPath": "ai.agents.versions.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/agents/{agentId}/versions/{versionId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one agent version"
+        },
+        {
+          "operationId": "agents.versions.activate",
+          "callPath": "ai.agents.versions.activate",
+          "action": "activate",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/agents/{agentId}/versions/{versionId}/activate",
+          "auth": "dual-token",
+          "summary": "Activate an agent version"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.webhooks",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.webhooks.list",
+          "callPath": "ai.agents.webhooks.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/webhooks",
+          "auth": "dual-token",
+          "summary": "List webhook subscriptions"
+        },
+        {
+          "operationId": "agents.webhooks.create",
+          "callPath": "ai.agents.webhooks.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/webhooks",
+          "auth": "dual-token",
+          "summary": "Register a webhook subscription"
+        },
+        {
+          "operationId": "agents.webhooks.retrieve",
+          "callPath": "ai.agents.webhooks.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/webhooks/{webhookId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one webhook subscription"
+        },
+        {
+          "operationId": "agents.webhooks.delete",
+          "callPath": "ai.agents.webhooks.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/ai/webhooks/{webhookId}",
+          "auth": "dual-token",
+          "summary": "Delete a webhook subscription"
+        },
+        {
+          "operationId": "agents.webhooks.test",
+          "callPath": "ai.agents.webhooks.test",
+          "action": "test",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/webhooks/{webhookId}/test",
+          "auth": "dual-token",
+          "summary": "Send a signed test delivery"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.workspaces",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.workspaces.list",
+          "callPath": "ai.agents.workspaces.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/workspaces",
+          "auth": "dual-token",
+          "summary": "List Workspaces for the current user"
+        },
+        {
+          "operationId": "agents.workspaces.create",
+          "callPath": "ai.agents.workspaces.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/workspaces",
+          "auth": "dual-token",
+          "summary": "Create a Workspace for the current user"
+        },
+        {
+          "operationId": "agents.workspaces.default",
+          "callPath": "ai.agents.workspaces.default",
+          "action": "default",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/workspaces/default",
+          "auth": "dual-token",
+          "summary": "Ensure the current user has a default Workspace"
+        },
+        {
+          "operationId": "agents.workspaces.retrieve",
+          "callPath": "ai.agents.workspaces.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/workspaces/{workspaceId}",
+          "auth": "dual-token",
+          "summary": "Retrieve a Workspace owned by the current user"
+        },
+        {
+          "operationId": "agents.workspaces.update",
+          "callPath": "ai.agents.workspaces.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/ai/workspaces/{workspaceId}",
+          "auth": "dual-token",
+          "summary": "Update a Workspace owned by the current user"
+        },
+        {
+          "operationId": "agents.workspaces.delete",
+          "callPath": "ai.agents.workspaces.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/ai/workspaces/{workspaceId}",
+          "auth": "dual-token",
+          "summary": "Soft-delete an empty, non-default Workspace"
+        },
+        {
+          "operationId": "agents.workspaces.archive",
+          "callPath": "ai.agents.workspaces.archive",
+          "action": "archive",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/ai/workspaces/{workspaceId}/archive",
+          "auth": "dual-token",
+          "summary": "Archive an empty, non-default Workspace"
+        }
+      ]
+    },
+    {
+      "name": "ai.agents.workspaceSessions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "agents.workspaceSessions.list",
+          "callPath": "ai.agents.workspaceSessions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/workspaces/{workspaceId}/sessions",
+          "auth": "dual-token",
+          "summary": "List agent sessions for one workspace"
+        }
+      ]
+    },
+    {
+      "name": "ai.expertCollections",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "expertCollections.list",
+          "callPath": "ai.expertCollections.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/expert_collections",
+          "auth": "dual-token",
+          "summary": "List expert collections"
+        }
+      ]
+    },
+    {
+      "name": "ai.expertPersonas",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "expertPersonas.list",
+          "callPath": "ai.expertPersonas.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/expert_personas",
+          "auth": "dual-token",
+          "summary": "List expert personas for one locale"
+        }
+      ]
+    },
+    {
+      "name": "ai.experts",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "experts.list",
+          "callPath": "ai.experts.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/experts",
+          "auth": "dual-token",
+          "summary": "List experts"
+        },
+        {
+          "operationId": "experts.retrieve",
+          "callPath": "ai.experts.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/experts/{slug}",
+          "auth": "dual-token",
+          "summary": "Retrieve one expert"
+        }
+      ]
+    },
+    {
+      "name": "ai.experts.divisions",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "experts.divisions.list",
+          "callPath": "ai.experts.divisions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/expert_divisions",
+          "auth": "dual-token",
+          "summary": "List expert divisions"
+        }
+      ]
+    },
+    {
+      "name": "ai.expertTeams",
+      "tag": "ai",
+      "operations": [
+        {
+          "operationId": "expertTeams.list",
+          "callPath": "ai.expertTeams.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/expert_teams",
+          "auth": "dual-token",
+          "summary": "List expert teams"
+        },
+        {
+          "operationId": "expertTeams.retrieve",
+          "callPath": "ai.expertTeams.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/ai/expert_teams/{teamId}",
+          "auth": "dual-token",
+          "summary": "Retrieve one expert team"
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "workspace": "sdkwork-iam-app-sdk",
+      "role": "appbase-identity-and-session-capability",
+      "required": true,
+      "apiAuthority": "sdkwork-iam-app-api",
+      "apiPrefix": "/app/v3/api",
+      "packageByLanguage": {
+        "typescript": "@sdkwork/iam-app-sdk"
+      }
+    },
+    {
+      "workspace": "sdkwork-drive-app-sdk",
+      "role": "drive-uploader-file-storage-capability",
+      "required": true,
+      "apiAuthority": "sdkwork-drive.app",
+      "apiPrefix": "/app/v3/api",
+      "packageByLanguage": {
+        "typescript": "@sdkwork/drive-app-sdk"
+      }
+    },
+    {
+      "workspace": "sdkwork-prompts-app-sdk",
+      "role": "project-instructions-capability",
+      "required": true,
+      "apiAuthority": "sdkwork-prompts-app-api",
+      "apiPrefix": "/app/v3/api",
+      "packageByLanguage": {
+        "typescript": "@sdkwork/prompts-app-sdk"
+      }
+    },
+    {
+      "workspace": "sdkwork-memory-app-sdk",
+      "role": "project-memory-selection-capability",
+      "required": true,
+      "apiAuthority": "sdkwork-memory.app",
+      "apiPrefix": "/app/v3/api",
+      "packageByLanguage": {
+        "typescript": "@sdkwork/memory-app-sdk"
+      }
+    },
+    {
+      "workspace": "sdkwork-documents-app-sdk",
+      "role": "project-document-selection-capability",
+      "required": true,
+      "apiAuthority": "sdkwork-documents-app-api",
+      "apiPrefix": "/app/v3/api",
+      "packageByLanguage": {
+        "typescript": "@sdkwork/documents-app-sdk"
+      }
+    }
+  ],
+  "docs": {
+    "readme": "README.md",
+    "agents": "AGENTS.md",
+    "capabilities": "sdk-capabilities.json",
+    "skill": "skills/agents-app-sdk-integration/SKILL.md",
+    "repoIndex": "sdks/README.md",
+    "generatedReadmes": [
+      "sdkwork-agents-app-sdk-typescript/generated/server-openapi/README.md",
+      "sdkwork-agents-app-sdk-flutter/generated/server-openapi/README.md"
+    ]
+  },
+  "regenerate": {
+    "generate": null,
+    "syncDocs": "node ../sdkwork-specs/tools/sync-sdk-docs.mjs --repo .",
+    "checkDocs": "node ../sdkwork-specs/tools/check-sdk-docs-standard.mjs --repo .",
+    "verify": [
+      "node sdks/materialize-agent-v3-openapi-boundaries.mjs",
+      "node sdks/sdkwork-agents-app-sdk/bin/verify-sdk.mjs",
+      "node sdks/test/verify-agent-sdk-ownership-boundaries.test.mjs",
+      "node scripts/check-agent-sdk-workspace.mjs"
+    ]
+  },
+  "constraints": [
+    "no-raw-http-for-missing-methods",
+    "no-generated-output-edits",
+    "no-local-dto-forks",
+    "no-manual-auth-headers",
+    "no-tenant-selector-parameters",
+    "no-client-generated-trace-id",
+    "no-dependency-api-regeneration",
+    "no-backend-sdk-outside-backend-admin",
+    "no-hardcoded-credentials"
+  ]
+}
