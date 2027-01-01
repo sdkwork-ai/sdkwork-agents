@@ -400,11 +400,20 @@ check(
 );
 
 const shellSource = read(join(flutterRoot, "lib", "app", "tab_hosts.dart"));
-const hostCount = [...shellSource.matchAll(/return _ControllerTabHost</g)].length;
+const tabHostClasses = [
+  "AgentsConversationTab",
+  "AgentsCatalogTab",
+  "AgentsCreativeTab",
+  "AgentsDiscoverTab",
+  "AgentsProfileTab",
+];
+const missingTabHosts = tabHostClasses.filter(
+  (name) => !new RegExp(`class ${name} extends StatelessWidget`).test(shellSource),
+);
 check(
   "tab hosts cover all five tabs",
-  hostCount === 5,
-  `found ${hostCount} host widgets`,
+  missingTabHosts.length === 0,
+  `missing tab hosts: ${missingTabHosts.join(", ")}`,
 );
 
 // ---------------------------------------------------------------------------

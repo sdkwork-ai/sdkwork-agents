@@ -34,6 +34,7 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -43,11 +44,18 @@ import { fileURLToPath } from 'node:url';
 import {
   canonicalRepositoryRoot,
   createTopologyRuntime,
+  loadEnvFile,
   loadTopologySpec,
   removeRuntimeStateFile,
   resolveRepositoryRuntimeStateDirectory,
   writePrivateJsonAtomically,
 } from '@sdkwork/app-topology';
+import {
+  assertApplicationAccessToken,
+  isApplicationAccessTokenPendingAppId,
+} from '../../sdkwork-specs/tools/app-access-token.mjs';
+import { resolveSelectedOem } from '../../sdkwork-specs/tools/oem-binding.mjs';
+import { assertOemSurfaceConfigFile } from '../../sdkwork-specs/tools/oem-surface-config.mjs';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ONLINE_PROFILE_ID = 'cloud.production';
 const ONLINE_DEPLOYMENT_PROFILE = 'cloud';
@@ -139,6 +147,37 @@ function readSurfacePorts(profileEnv, overrides = {}) {
     ports[surface.id] = port;
   }
   return ports;
+}
+
+function resolveViteBin(appRelativeRoot) {
+  const appRoot = path.resolve(REPO_ROOT, appRelativeRoot);
+  const directCandidates = [
+    path.join(appRoot, 'node_modules', 'vite', 'bin', 'vite.js'),
+    path.join(REPO_ROOT, 'node_modules', 'vite', 'bin', 'vite.js'),
+  ];
+  const direct = directCandidates.find((candidate) => fs.existsSync(candidate));
+  if (direct) return direct;
+  try {
+    const resolver = createRequire(path.join(appRoot, 'package.json'));
+    let cursor = path.dirname(resolver.resolve('vite'));
+    while (cursor !== path.dirname(cursor)) {
+      const manifest = path.join(cursor, 'package.json');
+      if (fs.existsSync(manifest)) {
+        try {
+          if (JSON.parse(fs.readFileSync(manifest, 'utf8')).name === 'vite') {
+            const bin = path.join(cursor, 'bin', 'vite.js');
+            if (fs.existsSync(bin)) return bin;
+          }
+        } catch {
+          // Keep walking to the package root.
+        }
+      }
+      cursor = path.dirname(cursor);
+    }
+  } catch {
+    // Report the installation hint from the caller.
+  }
+  return '';
 }
 
 /**
@@ -467,6 +506,7 @@ export function buildOnlineDevPlan({
         ? resolveRendererBaseUrl({ crossOrigin: '', rendererOrigin })
         : cloudBaseUrl;
       const env = createOnlineRendererEnv({ surface, baseUrl, edgeOrigin });
+      const viteBin = resolveViteBin(surface.appRoot);
       return {
         surface,
         kind: surface.kind,
@@ -477,7 +517,16 @@ export function buildOnlineDevPlan({
         mode: sameOriginFanout ? 'same-origin-dev-server-fan-out' : 'cloud-edge-base',
         env,
         envKeys: Object.keys(env).sort(),
-        runner: {
+        runner: viteBin ? {
+          command: process.execPath,
+          args: [
+            viteBin,
+            '--host', '127.0.0.1',
+            '--port', String(ports[surface.id]),
+            '--strictPort',
+            '--mode', ONLINE_PROFILE_ID,
+          ],
+        } : {
           command: 'pnpm',
           args: [
             'exec', 'vite',
@@ -540,6 +589,7 @@ function parseCli(argv) {
     options: {
       architecture: { type: 'string' },
       'client-architecture': { type: 'string' },
+      'oem-domain': { type: 'string' },
       'api-origin': { type: 'string' },
       'browser-api-origin': { type: 'string' },
       'same-origin-fanout': { type: 'boolean', default: false },
@@ -570,6 +620,7 @@ function parseCli(argv) {
   const port = values.port === undefined ? undefined : String(values.port);
   return {
     architecture,
+    'oem-domain': values['oem-domain'],
     'api-origin': values['api-origin'],
     'browser-api-origin': values['browser-api-origin'],
     'same-origin-fanout': values['same-origin-fanout'],
@@ -603,8 +654,14 @@ function clearSession() {
 
 function pnpmInvocation(args) {
   const execPath = process.env.npm_execpath;
-  if (execPath && /\.(?:cjs|mjs|js)$/u.test(execPath)) {
-    return { command: process.execPath, args: [execPath, ...args], shell: false };
+  if (execPath && fs.existsSync(execPath)) {
+    if (/\.(?:cjs|mjs|js)$/u.test(execPath)) {
+      return { command: process.execPath, args: [execPath, ...args], shell: false };
+    }
+    // pnpm 12 may be installed as a native standalone executable instead of a
+    // JS entrypoint. Spawn it directly; Windows cmd shims are unnecessary and
+    // are not always resolvable from pnpm lifecycle child environments.
+    return { command: execPath, args, shell: false };
   }
   const pnpm = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
   return { command: pnpm, args, shell: process.platform === 'win32' };
@@ -679,6 +736,8 @@ function printUsage() {
     'Usage: pnpm prod [-- <options>]',
     '',
     'Options:',
+    '  --oem-domain <domain>            start verified PC + H5 against that binding edge',
+    '                                   (or set SDKWORK_OEM_DOMAIN; cannot combine with generic flags)',
     '  --architecture <id[,id]|all>     surface(s) to start (default: pc); ids: pc, h5, mini-program,',
     '                                   flutter, harmony; `all` selects every automated runner',
     `  --api-origin <https origin>      declared online edge (default: first ${EDGE_ORIGIN_ENV})`,
@@ -697,6 +756,101 @@ function printUsage() {
   ].join('\n'));
 }
 
+function trimmed(value) {
+  return String(value ?? '').trim();
+}
+
+export function resolveAgentsOemPlan({ oemDomain, profileEnv }) {
+  const selectedOem = resolveSelectedOem({ rootDir: REPO_ROOT, domain: oemDomain, env: {} });
+  if (!selectedOem) {
+    throw new Error(`OEM domain ${oemDomain} does not resolve to a declared binding.`);
+  }
+  if (selectedOem.binding.release?.enabled === false) {
+    throw new Error(`OEM binding ${selectedOem.key} is staged (release.enabled=false).`);
+  }
+  const domainName = trimmed(selectedOem.binding.brand?.primaryDomain);
+  const environmentBinding = selectedOem.binding.environments?.[ONLINE_ENVIRONMENT];
+  if (!environmentBinding) {
+    throw new Error(`OEM binding ${selectedOem.key} declares no ${ONLINE_ENVIRONMENT} environment.`);
+  }
+  const edgeOrigin = normalizeOnlineEdgeOrigin(
+    environmentBinding.apiBaseUrl,
+    `OEM ${selectedOem.key} ${ONLINE_ENVIRONMENT}.apiBaseUrl`,
+  );
+  const surfaces = ['pc', 'h5'].map((id) => ONLINE_DEVELOPMENT_SURFACES[id]);
+  const ports = readSurfacePorts(profileEnv);
+  const plan = buildOnlineDevPlan({
+    surfaces,
+    ports,
+    edgeOrigin,
+    sameOriginFanout: false,
+  });
+  const configPaths = {};
+  for (const entry of plan) {
+    const surfaceId = `sdkwork-agents-${entry.surface.id}`;
+    const appId = trimmed(selectedOem.binding.surfaces?.[surfaceId]?.deployApplicationId);
+    if (!appId || isApplicationAccessTokenPendingAppId(appId)) {
+      throw new Error(`OEM binding ${selectedOem.key} has no provisioned deploy application anchor for ${surfaceId}.`);
+    }
+    const verified = assertOemSurfaceConfigFile({
+      rootDir: REPO_ROOT,
+      domain: domainName,
+      surfaceId,
+      profileId: ONLINE_PROFILE_ID,
+      format: 'vite',
+    });
+    const values = loadEnvFile(verified.filePath);
+    const expected = {
+      VITE_SDKWORK_OEM: selectedOem.key,
+      VITE_SDKWORK_PRIMARY_DOMAIN: domainName,
+      VITE_SDKWORK_PROFILE_ID: ONLINE_PROFILE_ID,
+      VITE_SDKWORK_DEPLOYMENT_PROFILE: ONLINE_DEPLOYMENT_PROFILE,
+      VITE_SDKWORK_ENVIRONMENT: ONLINE_ENVIRONMENT,
+      VITE_SDKWORK_AGENTS_PLATFORM_API_GATEWAY_HTTP_URL: edgeOrigin,
+    };
+    for (const [key, expectedValue] of Object.entries(expected)) {
+      if (values[key] !== expectedValue) {
+        throw new Error(
+          `OEM surface config ${verified.filePath} declares ${key}=${values[key] ?? '<missing>'}, `
+          + `expected ${expectedValue}.`,
+        );
+      }
+    }
+    const token = trimmed(values.SDKWORK_ACCESS_TOKEN);
+    if (!token) {
+      throw new Error(`OEM surface config ${verified.filePath} is missing SDKWORK_ACCESS_TOKEN.`);
+    }
+    const organizationId = trimmed(environmentBinding.organizationId ?? '0') || '0';
+    assertApplicationAccessToken(token, {
+      appId,
+      tenantId: trimmed(environmentBinding.tenantId),
+      organizationId,
+      environment: ONLINE_ENVIRONMENT,
+      deploymentProfile: ONLINE_DEPLOYMENT_PROFILE,
+      runtimeTarget: 'browser',
+      loginScope: organizationId === '0' ? 'TENANT' : 'ORGANIZATION',
+      ownershipScope: trimmed(selectedOem.binding.tokens?.ownershipScope) || 'TENANT',
+    });
+    entry.env = { ...entry.env, ...values };
+    entry.envKeys = Object.keys(entry.env).sort();
+    configPaths[entry.surface.id] = verified.filePath;
+  }
+  return {
+    edgeOrigin,
+    plan,
+    oem: {
+      key: selectedOem.key,
+      domain: domainName,
+      profileId: ONLINE_PROFILE_ID,
+      edgeOrigin,
+      surfaceConfigs: Object.fromEntries(Object.entries(configPaths).map(([id, file]) => [
+        id,
+        path.relative(REPO_ROOT, file).replaceAll('\\', '/'),
+      ])),
+    },
+  };
+}
+
 async function main(argv) {
   const options = parseCli(argv);
   if (options.help) {
@@ -709,54 +863,81 @@ async function main(argv) {
     REPO_ROOT,
   );
   const profileEnv = topology.loadProfile(ONLINE_PROFILE_ID);
-  const declared = resolveDeclaredDevEdges(profileEnv);
-  const edgeOrigin = selectDeclaredDevEdge({
-    requested: options['api-origin'],
-    declared,
-    flag: '--api-origin',
-  });
-  const browserApiOrigin = options['browser-api-origin']
-    ? selectDeclaredDevEdge({
-      requested: options['browser-api-origin'],
+  const oemDomain = trimmed(options['oem-domain'] ?? process.env.SDKWORK_OEM_DOMAIN);
+  let edgeOrigin;
+  let browserApiOrigin = '';
+  let sameOriginFanout = false;
+  let plan;
+  let oem;
+  let device = '';
+  if (oemDomain) {
+    const incompatible = [
+      ['--architecture', options.architecture],
+      ['--api-origin', options['api-origin']],
+      ['--browser-api-origin', options['browser-api-origin']],
+      ['--same-origin-fanout', options['same-origin-fanout'] ? 'set' : undefined],
+      ['--port', options.port],
+      ['--device', options.device],
+    ].filter(([, value]) => value !== undefined && value !== false && value !== '');
+    if (incompatible.length > 0) {
+      throw new Error(
+        'OEM online dev starts the verified PC/H5 pair against the selected binding edge; '
+        + `do not combine --oem-domain with ${incompatible.map(([flag]) => flag).join(', ')}.`,
+      );
+    }
+    const resolved = resolveAgentsOemPlan({ oemDomain, profileEnv });
+    edgeOrigin = resolved.edgeOrigin;
+    plan = resolved.plan;
+    oem = resolved.oem;
+  } else {
+    const declared = resolveDeclaredDevEdges(profileEnv);
+    edgeOrigin = selectDeclaredDevEdge({
+      requested: options['api-origin'],
       declared,
-      flag: '--browser-api-origin',
-    })
-    : '';
-  const sameOriginFanout = options['same-origin-fanout'] === true
-    || process.env.SDKWORK_ONLINE_DEV_SAME_ORIGIN_FANOUT === 'true';
-
-  const surfaces = resolveSelectedSurfaces(options.architecture);
-  if (sameOriginFanout && browserApiOrigin) {
-    throw new Error(
-      '--same-origin-fanout and --browser-api-origin are mutually exclusive: '
-      + 'choose the cloud edge base or the dev-server fan-out.',
-    );
+      flag: '--api-origin',
+    });
+    browserApiOrigin = options['browser-api-origin']
+      ? selectDeclaredDevEdge({
+        requested: options['browser-api-origin'],
+        declared,
+        flag: '--browser-api-origin',
+      })
+      : '';
+    sameOriginFanout = options['same-origin-fanout'] === true
+      || process.env.SDKWORK_ONLINE_DEV_SAME_ORIGIN_FANOUT === 'true';
+    const surfaces = resolveSelectedSurfaces(options.architecture);
+    if (sameOriginFanout && browserApiOrigin) {
+      throw new Error(
+        '--same-origin-fanout and --browser-api-origin are mutually exclusive: '
+        + 'choose the cloud edge base or the dev-server fan-out.',
+      );
+    }
+    if (browserApiOrigin && surfaces.some((surface) => surface.kind !== 'vite')) {
+      throw new Error('--browser-api-origin applies to browser (vite) surfaces only.');
+    }
+    if (options.port !== undefined
+      && (surfaces.length !== 1 || surfaces[0].kind !== 'vite')) {
+      throw new Error('--port is valid only when a single browser (vite) surface is selected.');
+    }
+    const ports = readSurfacePorts(profileEnv, options.port === undefined
+      ? {}
+      : { [surfaces[0].id]: options.port });
+    device = options.device ?? process.env.SDKWORK_AGENTS_FLUTTER_DEVICE ?? '';
+    plan = buildOnlineDevPlan({
+      surfaces,
+      ports,
+      edgeOrigin,
+      browserApiOrigin,
+      sameOriginFanout,
+      device,
+    });
   }
-  if (browserApiOrigin && surfaces.some((surface) => surface.kind !== 'vite')) {
-    throw new Error('--browser-api-origin applies to browser (vite) surfaces only.');
-  }
-  if (options.port !== undefined
-    && (surfaces.length !== 1 || surfaces[0].kind !== 'vite')) {
-    throw new Error('--port is valid only when a single browser (vite) surface is selected.');
-  }
-  const ports = readSurfacePorts(profileEnv, options.port === undefined
-    ? {}
-    : { [surfaces[0].id]: options.port });
-  const device = options.device ?? process.env.SDKWORK_AGENTS_FLUTTER_DEVICE ?? '';
-
-  const plan = buildOnlineDevPlan({
-    surfaces,
-    ports,
-    edgeOrigin,
-    browserApiOrigin,
-    sameOriginFanout,
-    device,
-  });
 
   if (options['dry-run']) {
     console.log(JSON.stringify({
       profileId: ONLINE_PROFILE_ID,
       edgeOrigin,
+      ...(oem ? { oem } : {}),
       browserApiOrigin: browserApiOrigin || null,
       mode: sameOriginFanout ? 'same-origin-dev-server-fan-out' : 'cloud-edge-base',
       surfaces: plan.map((entry) => ({
@@ -826,6 +1007,7 @@ async function main(argv) {
     .map((entry) => ({ host: '127.0.0.1', port: entry.port }));
   const sessionBase = {
     profileId: ONLINE_PROFILE_ID,
+    ...(oem ? { oemKey: oem.key, oemDomain: oem.domain, edgeOrigin: oem.edgeOrigin } : {}),
     runtimeTarget: plan.length === 1
       ? plan[0].surface.id
       : (plan.every((entry) => entry.kind === 'vite') ? 'browser' : 'mixed'),
@@ -885,9 +1067,13 @@ async function main(argv) {
       }
       continue;
     }
-    const invocation = entry.kind === 'vite'
+    const invocation = entry.kind === 'vite' && entry.runner.command === 'pnpm'
       ? pnpmInvocation(entry.runner.args)
-      : { command: entry.runner.command, args: entry.runner.args, shell: process.platform === 'win32' };
+      : {
+        command: entry.runner.command,
+        args: entry.runner.args,
+        shell: entry.kind === 'vite' ? false : process.platform === 'win32',
+      };
     const child = spawn(invocation.command, invocation.args, {
       cwd: surfaceRoot,
       env: { ...process.env, ...entry.env },

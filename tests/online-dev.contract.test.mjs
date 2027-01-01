@@ -12,6 +12,7 @@ import {
   createMiniProgramBuildArgs,
   createOnlineRendererEnv,
   normalizeOnlineEdgeOrigin,
+  resolveAgentsOemPlan,
   resolveDeclaredDevEdges,
   resolveFlutterProfileFile,
   resolveSelectedSurfaces,
@@ -102,6 +103,43 @@ test('edge origins stay domain-only and are confirmed against the declaration', 
   );
 });
 
+test('OEM online dev resolves birdcoder.com and isolates the PC/H5 surface configs and tokens', () => {
+  const resolved = resolveAgentsOemPlan({
+    oemDomain: 'birdcoder.com',
+    profileEnv: {
+      SDKWORK_AGENTS_PC_INTERNAL_DEV_PORT: '5324',
+      SDKWORK_AGENTS_H5_INTERNAL_DEV_PORT: '5325',
+    },
+  });
+  assert.equal(resolved.oem.key, 'birdcoder');
+  assert.equal(resolved.oem.domain, 'birdcoder.com');
+  assert.equal(resolved.edgeOrigin, EDGE);
+  assert.deepEqual(resolved.plan.map((entry) => entry.surface.id), ['pc', 'h5']);
+  assert.equal(resolved.oem.surfaceConfigs.pc, 'etc/oem/birdcoder/config/birdcoder.com/birdcoder.com.sdkwork-agents-pc.cloud.production.env');
+  assert.equal(resolved.oem.surfaceConfigs.h5, 'etc/oem/birdcoder/config/birdcoder.com/birdcoder.com.sdkwork-agents-h5.cloud.production.env');
+  const [pc, h5] = resolved.plan;
+  assert.equal(pc.env.VITE_SDKWORK_OEM, 'birdcoder');
+  assert.equal(pc.env.VITE_SDKWORK_PRIMARY_DOMAIN, 'birdcoder.com');
+  assert.equal(pc.env.VITE_SDKWORK_AGENTS_PLATFORM_API_GATEWAY_HTTP_URL, EDGE);
+  assert.equal(h5.env.VITE_SDKWORK_OEM, 'birdcoder');
+  assert.equal(h5.env.VITE_SDKWORK_PRIMARY_DOMAIN, 'birdcoder.com');
+  const appId = (entry) => JSON.parse(Buffer.from(
+    entry.env.SDKWORK_ACCESS_TOKEN.split('.')[1],
+    'base64url',
+  ).toString('utf8')).app_id;
+  assert.notEqual(appId(pc), appId(h5));
+  assert.throws(
+    () => resolveAgentsOemPlan({
+      oemDomain: 'missing-oem.example',
+      profileEnv: {
+        SDKWORK_AGENTS_PC_INTERNAL_DEV_PORT: '5324',
+        SDKWORK_AGENTS_H5_INTERNAL_DEV_PORT: '5325',
+      },
+    }),
+    /does not resolve|not declared|no OEM binding/u,
+  );
+});
+
 test('browser env keeps the edge as the API target for same-origin fan-out', () => {
   const env = createOnlineRendererEnv({
     surface: ONLINE_DEVELOPMENT_SURFACES.pc,
@@ -168,7 +206,8 @@ test('the plan wires every surface without starting a tool', () => {
     `${EDGE}/app/v3/api`,
     'cloud-style debugging must use the deployed API base, not the local renderer',
   );
-  assert.equal(pc.runner.command, 'pnpm');
+  assert.equal(pc.runner.command, process.execPath);
+  assert.ok(pc.runner.args[0].endsWith(path.join('vite', 'bin', 'vite.js')));
   assert.ok(pc.runner.args.includes('--mode'));
   assert.ok(pc.envKeys.includes('SDKWORK_DEV_API_PROXY_TARGET'));
   assert.ok(miniProgram.runner.args.includes('--api-origin'));

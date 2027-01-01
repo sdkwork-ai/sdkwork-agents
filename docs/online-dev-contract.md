@@ -150,6 +150,38 @@ node ../sdkwork-iam/scripts/dev/ensure-repo-bootstrap-access-token.mjs \
 - `prod` is not release, deploy, or packaging evidence.
 - `pnpm stop` reclaims only the session this repository registered.
 
+## OEM-selected PC/H5 mode
+
+The catalog and domain-named surface configs are owned by the OEM standard.
+Online dev selects an OEM only through `--oem-domain <domain>` or
+`SDKWORK_OEM_DOMAIN`; the catalog default and a binding key never select it.
+
+```bash
+pnpm prod -- --oem-domain birdcoder.com
+pnpm prod -- --oem-domain birdcoder.com --dry-run
+SDKWORK_OEM_DOMAIN=birdcoder.com pnpm prod
+```
+
+This mode starts the verified PC and H5 renderers together against the selected
+binding's `environments.production.apiBaseUrl` (for `birdcoder.com`,
+`https://api.birdcoder.com`). Before either renderer starts, the launcher
+verifies the domain-named `cloud.production` surface files, their binding and
+manifest, and each surface's public application access token claims. PC and H5
+receive their own surface overlays and tokens; one surface's token is never
+reused for the other. Files under `etc/oem/` and the committed default-brand
+carriers are read only by this development command.
+
+OEM mode does not rewrite carriers. A missing or stale context fails closed and
+reports the explicit
+`node ../sdkwork-specs/tools/oem-build-context.mjs --root . --oem-domain <domain>`
+materialization step. It cannot be combined with `--architecture`, `--port`,
+`--device`, `--api-origin`, `--browser-api-origin`, or
+`--same-origin-fanout`; those flags belong to the profile-driven plan. The OEM
+dry-run prints the binding key/domain, edge, and both verified surface-config
+paths without starting a process or making a network request. A real session
+still checks `/healthz`, records both renderer pids in the shared session file,
+and never widens the deployed CORS policy.
+
 ## Verification
 
 ```bash
@@ -158,4 +190,5 @@ node --test tests/online-dev.contract.test.mjs
 pnpm prod -- --architecture all --dry-run
 pnpm prod -- --architecture mini-program --dry-run
 pnpm prod -- --architecture flutter --dry-run
+pnpm prod -- --oem-domain birdcoder.com --dry-run
 ```
