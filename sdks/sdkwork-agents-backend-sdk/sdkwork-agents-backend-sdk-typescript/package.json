@@ -1,6 +1,6 @@
 {
   "name": "@sdkwork/agents-backend-sdk",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "SDKWork agent backend API TypeScript SDK boundary.",
   "type": "module",
   "private": false,
